@@ -159,6 +159,10 @@ begin
     return 'submitted';
   end if;
 
+  if v_expires_at <= pg_catalog.clock_timestamp() then
+    return 'expired';
+  end if;
+
   if v_status = 'delivering' then
     if v_report_hash = p_report_hash then
       return 'delivering';
