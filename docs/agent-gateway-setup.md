@@ -11,7 +11,7 @@
 3. یک Fine-grained Personal Access Token فقط برای مخزن blackwhiteorg/market-validation-engine ساخته شود. تنها مجوز Repository لازم برای این Gateway، Contents: Read and write است؛ مجوز Issues و Pull requests برای این Token لازم نیست.
 4. Token با نام GITHUB_DISPATCH_TOKEN در Edge Function Secrets پروژه مستقل ذخیره شود. مقدار آن هرگز در GitHub یا Skill قرار نگیرد.
 5. Edge Function با نام agent-gateway از فایل supabase/functions/agent-gateway/index.ts deploy شود و verify_jwt=false باشد. تابع خودش Ticket یک‌بارمصرف و اعتبارسنجی داخلی را انجام می‌دهد.
-6. URL واقعی پروژه به‌جای REPLACE_WITH_SUPABASE_PROJECT_REF در Skill قرار بگیرد.
+6. URL واقعی پروژه به‌جای hypvkvewzzbwnqoqokdx در Skill قرار بگیرد.
 
 ## تنظیم GitHub Actions
 
@@ -30,7 +30,7 @@
 
 Endpoint پس از ایجاد پروژه:
 
-https://PROJECT_REF.supabase.co/functions/v1/agent-gateway
+https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway
 
 درخواست Claim:
 
