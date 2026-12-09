@@ -166,16 +166,13 @@ def main() -> None:
         fail("Pull Request URL missing")
 
     label = "status:review"
-    try:
+    existing_labels = github_api("GET", "/repos/" + REPO + "/labels?per_page=100")
+    if not any(item.get("name") == label for item in existing_labels):
         github_api(
             "POST",
             "/repos/" + REPO + "/labels",
             {"name": label, "color": "D4C5F9", "description": "Agent report submitted for review"},
         )
-    except SystemExit:
-        existing_labels = github_api("GET", "/repos/" + REPO + "/labels?per_page=100")
-        if not any(item.get("name") == label for item in existing_labels):
-            raise
 
     github_api(
         "POST",
