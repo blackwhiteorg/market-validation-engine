@@ -19,6 +19,10 @@ create table if not exists agent_gateway.claims (
   submitted_at timestamptz
 );
 
+create unique index if not exists claims_agent_active_uid_idx
+  on agent_gateway.claims (agent_uid)
+  where status in ('claimed', 'delivering');
+
 create index if not exists claims_lease_idx
   on agent_gateway.claims (lease_expires_at)
   where status in ('claimed', 'delivering');
@@ -57,7 +61,7 @@ begin
   end if;
 
   v_window_start := pg_catalog.to_timestamp(
-    pg_catalog.floor(pg_catalog.extract(epoch from pg_catalog.clock_timestamp()) / 600) * 600
+    pg_catalog.floor(pg_catalog.date_part('epoch', pg_catalog.clock_timestamp()) / 600) * 600
   );
 
   insert into agent_gateway.rate_limits (bucket_key, window_start, request_count)
