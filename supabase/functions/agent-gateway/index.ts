@@ -20,7 +20,7 @@ function reply(status: number, payload: Record<string, unknown>): Response {
 
 function isUuid(value: unknown): value is string {
   return typeof value === 'string'
-    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -312,11 +312,15 @@ Deno.serve(async (req: Request) => {
 
   try {
     const raw = await req.text();
-    if (new TextEncoder().encode(raw).byteLength > 50 * 1024) {
+    if (new TextEncoder().encode(raw).byteLength > 300 * 1024) {
       return reply(413, { ok: false, error: 'request_too_large' });
     }
 
-    const input = JSON.parse(raw) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return reply(400, { ok: false, error: 'invalid_json_object' });
+    }
+    const input = parsed as Record<string, unknown>;
     const action = input.action;
     const agentUid = input.agent_uid;
 
