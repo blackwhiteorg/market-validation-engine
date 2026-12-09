@@ -17,9 +17,9 @@ language: Persian by default
 
 نشانی زیر پس از ساخت پروژه مستقل Supabase باید با URL واقعی تابع جایگزین شود:
 
-GATEWAY_URL = https://REPLACE_WITH_SUPABASE_PROJECT_REF.supabase.co/functions/v1/agent-gateway
+GATEWAY_URL = https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway
 
-اگر هنوز عبارت REPLACE_WITH_SUPABASE_PROJECT_REF در نشانی وجود دارد، Gateway آماده نیست. تسک را ادعا نکن و فقط پایان اجرا را اعلام کن.
+اگر هنوز عبارت hypvkvewzzbwnqoqokdx در نشانی وجود دارد، Gateway آماده نیست. تسک را ادعا نکن و فقط پایان اجرا را اعلام کن.
 
 ## ۱. ساخت شناسه اجرا
 
