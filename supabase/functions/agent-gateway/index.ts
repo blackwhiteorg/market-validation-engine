@@ -245,8 +245,11 @@ async function submit(
   if (reservation === 'submitted') {
     return reply(200, { ok: true, status: 'submitted' });
   }
+  // A previous request may have dispatched the event but failed before it
+  // could finalize the database row. Re-dispatch the same report; the
+  // GitHub workflow is idempotent for a given claim_id.
   if (reservation === 'delivering') {
-    return reply(202, { ok: true, status: 'delivery_in_progress' });
+    // Continue to dispatch below.
   }
   if (reservation !== 'reserved') {
     const code = reservation === 'expired' ? 410 : reservation === 'busy' ? 409 : 403;
