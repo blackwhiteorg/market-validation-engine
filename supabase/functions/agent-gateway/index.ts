@@ -54,7 +54,7 @@ async function databaseRpc(name: string, args: Record<string, unknown>): Promise
     method: 'POST',
     headers: {
       apikey: key,
-      Authorization: 'Bearer ' + key,
+      ...(key.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + key }),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(args),
