@@ -100,7 +100,7 @@ GATEWAY_URL = https://REPLACE_WITH_SUPABASE_PROJECT_REF.supabase.co/functions/v1
 
 مقادیر CLAIM_ID، TICKET و issue_number را دقیقاً از پاسخ claim بردار. گزارش را داخل report به‌صورت متن Markdown قرار بده. گزارش باید حداکثر 45 کیلوبایت UTF-8 باشد.
 
-ارسال فقط وقتی موفق است که پاسخ Gateway دارای ok=true و status=submitted باشد. اگر پاسخ delivery_in_progress بود، کمی صبر کن و وضعیت را دوباره از مسیر submit با همان Ticket و همان گزارش بررسی کن. اگر ticket منقضی یا نامعتبر شد، گزارش را موفق اعلام نکن.
+ارسال فقط وقتی موفق است که پاسخ Gateway دارای ok=true و status=submitted باشد. اگر خطای موقت شبکه یا 5xx رخ داد، همان درخواست و همان گزارش را با همان Ticket تا قبل از expires_at تکرار کن. اگر Ticket منقضی یا نامعتبر شد، گزارش را موفق اعلام نکن. پاسخ submitted یعنی Gateway رویداد را به GitHub تحویل داده است؛ تکمیل Workflow را می‌توان از وجود PR و کامنت Issue بررسی کرد.
 
 پس از پذیرش گزارش، Gateway رویداد ثبت گزارش را به GitHub می‌فرستد. GitHub Actions فایل گزارش را در Branch مستقل ثبت می‌کند، Pull Request باز می‌کند، Issue را به وضعیت review می‌برد و لینک PR را در Issue می‌گذارد.
 
