@@ -28,7 +28,4 @@ jobs:
       - name: Validate, commit report, and open review PR
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_EVENT_PATH: ${{ github.event_path }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 scripts/publish_agent_report.py
