@@ -15,11 +15,11 @@ language: Persian by default
 
 ## نشانی Gateway
 
-نشانی زیر پس از ساخت پروژه مستقل Supabase باید با URL واقعی تابع جایگزین شود:
+نشانی فعلی تابع مستقرشده:
 
 GATEWAY_URL = https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway
 
-اگر هنوز عبارت hypvkvewzzbwnqoqokdx در نشانی وجود دارد، Gateway آماده نیست. تسک را ادعا نکن و فقط پایان اجرا را اعلام کن.
+شناسه hypvkvewzzbwnqoqokdx شناسه واقعی پروژه Supabase است و بخشی عادی از URL محسوب می‌شود؛ آن را placeholder تلقی نکن و تغییر نده. اگر درخواست به Gateway خطای پیکربندی یا 503 داد، تسک را شروع نکن و گزارش موفقیت نساز.
 
 ## ۱. ساخت شناسه اجرا
 
