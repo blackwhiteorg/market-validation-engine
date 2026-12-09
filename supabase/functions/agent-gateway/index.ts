@@ -1,0 +1,332 @@
+// Public, capability-based agent gateway.
+// This endpoint is unauthenticated at the Supabase JWT layer. Writes are guarded
+// by a random, single-claim, 20-minute capability token.
+// Never log capability tokens, GitHub tokens, or report contents.
+
+const REPOSITORY = 'blackwhiteorg/market-validation-engine';
+const GITHUB_API = 'https://api.github.com';
+const MAX_REPORT_BYTES = 45 * 1024;
+const CLAIM_TTL_MS = 20 * 60 * 1000;
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Content-Type': 'application/json; charset=utf-8',
+};
+
+function reply(status: number, payload: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(payload), { status, headers: CORS_HEADERS });
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return bytesToHex(new Uint8Array(digest));
+}
+
+function serviceKey(): string {
+  const raw = Deno.env.get('SUPABASE_SECRET_KEYS');
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.default === 'string') return parsed.default;
+    } catch {
+      // Fall through to the legacy environment variable.
+    }
+  }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+}
+
+async function databaseRpc(name: string, args: Record<string, unknown>): Promise<unknown> {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = serviceKey();
+  if (!url || !key) throw new Error('gateway_database_not_configured');
+
+  const response = await fetch(url.replace(/\/$/, '') + '/rest/v1/rpc/' + name, {
+    method: 'POST',
+    headers: {
+      apikey: key,
+      Authorization: 'Bearer ' + key,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(args),
+  });
+
+  const text = await response.text();
+  if (!response.ok) {
+    throw new Error('gateway_database_error_' + response.status + ': ' + text.slice(0, 300));
+  }
+  if (!text) return null;
+  return JSON.parse(text);
+}
+
+async function checkRateLimit(req: Request, action: string): Promise<boolean> {
+  // Coarse abuse control only; forwarding headers do not prove caller identity.
+  const forwarded = req.headers.get('cf-connecting-ip')
+    ?? req.headers.get('x-real-ip')
+    ?? req.headers.get('x-forwarded-for')?.split(',')[0].trim()
+    ?? 'unknown';
+  const bucketHash = (await sha256('mve-rate:' + forwarded)).slice(0, 40);
+  return await databaseRpc('agent_check_rate_limit', {
+    p_bucket_key: action + ':' + bucketHash,
+    p_limit: 30,
+  }) === true;
+}
+
+function readRole(body: string): string | null {
+  const lines = body.split(/\r?\n/);
+  const headingIndex = lines.findIndex((line) => /^#{1,6}\s*Agent role\s*$/i.test(line.trim()));
+  if (headingIndex < 0) return null;
+
+  const backtick = String.fromCharCode(96);
+  for (let i = headingIndex + 1; i < lines.length; i++) {
+    const value = lines[i].trim();
+    if (!value) continue;
+    if (/^#{1,6}\s/.test(value)) return null;
+    if (value.startsWith(backtick.repeat(3))) continue;
+    let role = value;
+    if (role.startsWith(backtick) && role.endsWith(backtick)) {
+      role = role.slice(1, -1).trim();
+    }
+    return role.length > 0 && role.length <= 100 ? role : null;
+  }
+  return null;
+}
+
+function labelsFor(issue: Record<string, unknown>): string[] {
+  const labels = Array.isArray(issue.labels) ? issue.labels : [];
+  return labels.map((item) => {
+    if (typeof item === 'string') return item.toLowerCase();
+    if (item && typeof item === 'object' && 'name' in item) {
+      return String((item as { name: unknown }).name).toLowerCase();
+    }
+    return '';
+  });
+}
+
+async function getOpenAgentTasks(): Promise<Record<string, unknown>[]> {
+  const response = await fetch(
+    GITHUB_API + '/repos/' + REPOSITORY + '/issues?state=open&per_page=100&page=1',
+    {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'market-validation-engine-agent-gateway',
+      },
+    },
+  );
+
+  if (!response.ok) throw new Error('github_issue_read_failed_' + response.status);
+  const value = await response.json();
+  if (!Array.isArray(value)) throw new Error('github_issue_read_invalid_response');
+
+  return value
+    .filter((issue: Record<string, unknown>) => {
+      if (issue.pull_request || issue.state !== 'open') return false;
+      if (typeof issue.title !== 'string' || !issue.title.startsWith('[AGENT-TASK]')) return false;
+      const labels = labelsFor(issue);
+      const excluded = [
+        'status:claimed', 'status:in-progress', 'status:done',
+        'status:blocked', 'status:cancelled', 'status:review',
+      ];
+      if (labels.some((label) => excluded.includes(label))) return false;
+      return typeof issue.body === 'string' && readRole(issue.body) !== null;
+    })
+    .sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
+      Number(a.number) - Number(b.number)
+    );
+}
+
+function makeTicket(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+async function claim(req: Request, agentUid: string): Promise<Response> {
+  if (!await checkRateLimit(req, 'claim')) {
+    return reply(429, { ok: false, error: 'rate_limited' });
+  }
+
+  if (!Deno.env.get('GITHUB_DISPATCH_TOKEN')) {
+    return reply(503, { ok: false, error: 'gateway_not_fully_configured' });
+  }
+
+  const tasks = await getOpenAgentTasks();
+
+  for (const issue of tasks) {
+    const issueNumber = Number(issue.number);
+    if (!Number.isInteger(issueNumber) || issueNumber < 1) continue;
+
+    const ticket = makeTicket();
+    const ticketHash = await sha256(ticket);
+    const expiresAt = new Date(Date.now() + CLAIM_TTL_MS).toISOString();
+
+    const result = await databaseRpc('agent_try_claim', {
+      p_issue_number: issueNumber,
+      p_agent_uid: agentUid,
+      p_ticket_hash: ticketHash,
+      p_lease_expires_at: expiresAt,
+    });
+
+    const row = Array.isArray(result) ? result[0] : null;
+    if (!row || row.claimed !== true || typeof row.claim_id !== 'string') continue;
+
+    const body = String(issue.body ?? '');
+    return reply(200, {
+      ok: true,
+      status: 'claimed',
+      agent_uid: agentUid,
+      claim_id: row.claim_id,
+      ticket,
+      expires_at: expiresAt,
+      task: {
+        issue_number: issueNumber,
+        title: String(issue.title ?? ''),
+        url: String(issue.html_url ?? ''),
+        role: readRole(body),
+        body,
+      },
+    });
+  }
+
+  return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });
+}
+
+async function submit(
+  req: Request,
+  agentUid: string,
+  input: Record<string, unknown>,
+): Promise<Response> {
+  if (!await checkRateLimit(req, 'submit')) {
+    return reply(429, { ok: false, error: 'rate_limited' });
+  }
+
+  const claimId = input.claim_id;
+  const issueNumber = input.issue_number;
+  const ticket = input.ticket;
+  const report = input.report;
+
+  if (!isUuid(claimId) || !Number.isInteger(issueNumber) || Number(issueNumber) < 1) {
+    return reply(400, { ok: false, error: 'invalid_claim_reference' });
+  }
+  if (typeof ticket !== 'string' || !/^[0-9a-f]{64}$/i.test(ticket)) {
+    return reply(400, { ok: false, error: 'invalid_ticket' });
+  }
+  if (typeof report !== 'string' || report.trim().length === 0) {
+    return reply(400, { ok: false, error: 'empty_report' });
+  }
+  const reportBytes = new TextEncoder().encode(report);
+  if (reportBytes.byteLength > MAX_REPORT_BYTES) {
+    return reply(413, { ok: false, error: 'report_too_large', max_bytes: MAX_REPORT_BYTES });
+  }
+
+  const githubToken = Deno.env.get('GITHUB_DISPATCH_TOKEN');
+  if (!githubToken) return reply(503, { ok: false, error: 'gateway_not_fully_configured' });
+
+  const ticketHash = await sha256(ticket);
+  const reportHash = await sha256(report);
+  const reservation = await databaseRpc('agent_reserve_report', {
+    p_claim_id: claimId,
+    p_issue_number: issueNumber,
+    p_agent_uid: agentUid,
+    p_ticket_hash: ticketHash,
+    p_report_hash: reportHash,
+  });
+
+  if (reservation === 'submitted') {
+    return reply(200, { ok: true, status: 'submitted' });
+  }
+  if (reservation === 'delivering') {
+    return reply(202, { ok: true, status: 'delivery_in_progress' });
+  }
+  if (reservation !== 'reserved') {
+    const code = reservation === 'expired' ? 410 : reservation === 'busy' ? 409 : 403;
+    return reply(code, { ok: false, error: String(reservation ?? 'invalid_claim') });
+  }
+
+  const dispatchResponse = await fetch(
+    GITHUB_API + '/repos/' + REPOSITORY + '/dispatches',
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + githubToken,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+        'User-Agent': 'market-validation-engine-agent-gateway',
+      },
+      body: JSON.stringify({
+        event_type: 'agent_report',
+        client_payload: {
+          claim_id: claimId,
+          agent_uid: agentUid,
+          issue_number: issueNumber,
+          report_sha256: reportHash,
+          report,
+        },
+      }),
+    },
+  );
+
+  if (!dispatchResponse.ok) {
+    await databaseRpc('agent_finish_report', {
+      p_claim_id: claimId,
+      p_report_hash: reportHash,
+      p_success: false,
+    });
+    return reply(502, {
+      ok: false,
+      error: 'github_dispatch_failed',
+      github_status: dispatchResponse.status,
+    });
+  }
+
+  await databaseRpc('agent_finish_report', {
+    p_claim_id: claimId,
+    p_report_hash: reportHash,
+    p_success: true,
+  });
+
+  return reply(200, { ok: true, status: 'submitted' });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { status: 204, headers: CORS_HEADERS });
+  }
+  if (req.method !== 'POST') {
+    return reply(405, { ok: false, error: 'method_not_allowed' });
+  }
+
+  try {
+    const raw = await req.text();
+    if (new TextEncoder().encode(raw).byteLength > 50 * 1024) {
+      return reply(413, { ok: false, error: 'request_too_large' });
+    }
+
+    const input = JSON.parse(raw) as Record<string, unknown>;
+    const action = input.action;
+    const agentUid = input.agent_uid;
+
+    if (!isUuid(agentUid)) {
+      return reply(400, { ok: false, error: 'agent_uid_must_be_uuid_v4' });
+    }
+    if (action === 'claim') return await claim(req, agentUid);
+    if (action === 'submit') return await submit(req, agentUid, input);
+
+    return reply(400, { ok: false, error: 'unknown_action' });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'unknown_error';
+    console.error('agent-gateway:', message.slice(0, 300));
+    return reply(500, { ok: false, error: 'gateway_internal_error' });
+  }
+});
