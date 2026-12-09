@@ -47,7 +47,12 @@ GitHub Issues صف کارها هستند:
 
 جزئیات آماده‌سازی Supabase و GitHub در [راهنمای استقرار Gateway](docs/agent-gateway-setup.md) آمده است.
 
-**وضعیت:** کد Gateway و Workflow در این شاخه آماده می‌شوند؛ استقرار عملیاتی منوط به ایجاد پروژه مستقل Supabase، تنظیم Secret سمت سرور و جایگزینی نشانی Gateway در Skill است.
+## وضعیت اجرایی فعلی
+
+- پروژه مستقل Supabase با نام `market-agent-gateway` ایجاد شده و Migration دیتابیس اجرا شده است.
+- Edge Function با نام `agent-gateway` در وضعیت ACTIVE مستقر است.
+- Secret لازم و اجازه ساخت Pull Request توسط GitHub Actions توسط اپراتور تنظیم شده‌اند.
+- تست انتها‌به‌انتها هنوز انجام نشده است. Workflow مربوط به `repository_dispatch` باید روی شاخه پیش‌فرض `main` موجود باشد؛ در حال حاضر فایل آن در همین Pull Request است. پس از Merge این PR، می‌توان تست یک ایجنت را انجام داد.
 
 ## شواهد و کیفیت
 
