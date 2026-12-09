@@ -6,12 +6,16 @@
 
 ## پیش‌نیازها
 
-1. یک پروژه Supabase مستقل در سازمان مورد نظر ایجاد شود.
-2. مهاجرت supabase/migrations/20261209230000_agent_gateway.sql روی همان پروژه مستقل اجرا شود.
-3. یک Fine-grained Personal Access Token فقط برای مخزن blackwhiteorg/market-validation-engine ساخته شود. تنها مجوز Repository لازم برای این Gateway، Contents: Read and write است؛ مجوز Issues و Pull requests برای این Token لازم نیست.
-4. Token با نام GITHUB_DISPATCH_TOKEN در Edge Function Secrets پروژه مستقل ذخیره شود. مقدار آن هرگز در GitHub یا Skill قرار نگیرد.
-5. Edge Function با نام agent-gateway از فایل supabase/functions/agent-gateway/index.ts deploy شود و verify_jwt=false باشد. تابع خودش Ticket یک‌بارمصرف و اعتبارسنجی داخلی را انجام می‌دهد.
-6. URL واقعی پروژه به‌جای hypvkvewzzbwnqoqokdx در Skill قرار بگیرد.
+این محیط در پروژه مستقل `market-agent-gateway` مستقر شده است. این بخش برای بازسازی یا ممیزی استقرار است:
+
+1. پروژه Supabase باید مستقل از پروژه داده‌های محصول باشد.
+2. مهاجرت `supabase/migrations/20261209230000_agent_gateway.sql` فقط روی همین پروژه مستقل اجرا شود.
+3. Fine-grained Personal Access Token فقط برای مخزن `blackwhiteorg/market-validation-engine` ساخته شود. مجوز لازم: `Contents: Read and write`. مجوزهای Issues و Pull requests برای این Token لازم نیستند؛ Issueها از مخزن عمومی بدون احراز هویت خوانده می‌شوند.
+4. Token با نام دقیق `GITHUB_DISPATCH_TOKEN` در Edge Function Secrets ذخیره شود. مقدار آن هرگز در GitHub، Skill یا Issue قرار نگیرد.
+5. Edge Function با نام `agent-gateway` با `verify_jwt=false` مستقر باشد. دسترسی نوشتن با Ticket تصادفی موقت و RPCهای سمت سرور کنترل می‌شود.
+6. URL فعلی Gateway برابر است با:
+   `https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway`
+   شناسه پروژه بخشی از URL واقعی است و نباید به‌عنوان placeholder حذف شود.
 
 ## تنظیم GitHub Actions
 
@@ -54,9 +58,13 @@ https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway
 }
 ~~~~
 
+## نکته حیاتی درباره شاخه پیش‌فرض
+
+Workflow گوش‌به‌زنگ `repository_dispatch` فقط وقتی اجرا می‌شود که فایل آن روی شاخه پیش‌فرض مخزن وجود داشته باشد. به همین دلیل، فایل `.github/workflows/agent-report.yml` باید ابتدا به `main` برسد. مستندات رسمی: [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
+
 ## تست پذیرش قبل از اجرای ۱۰ ایجنت
 
-1. Endpoint با درخواست نامعتبر باید 400 بدهد.
+1. پس از Merge شدن Workflow به `main`، Endpoint با درخواست نامعتبر باید 400 بدهد.
 2. Claim باید یک Issue واجد شرایط را تحویل دهد.
 3. دو درخواست هم‌زمان نباید یک Issue را به دو Claim فعال تحویل دهند.
 4. Ticket باید پس از ۲۰ دقیقه منقضی شود.
