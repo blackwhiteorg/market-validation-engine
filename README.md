@@ -52,7 +52,10 @@ GitHub Issues صف کارها هستند:
 - پروژه مستقل Supabase با نام `market-agent-gateway` ایجاد شده و Migration دیتابیس اجرا شده است.
 - Edge Function با نام `agent-gateway` در وضعیت ACTIVE مستقر است.
 - Secret لازم و اجازه ساخت Pull Request توسط GitHub Actions توسط اپراتور تنظیم شده‌اند.
-- تست انتها‌به‌انتها هنوز انجام نشده است. Workflow مربوط به `repository_dispatch` باید روی شاخه پیش‌فرض `main` موجود باشد؛ در حال حاضر فایل آن در همین Pull Request است. پس از Merge این PR، می‌توان تست یک ایجنت را انجام داد.
+- تست واقعی یک اجرا در تاریخ 2026-12-10 با موفقیت انجام شد: Gateway یک Issue را Claim کرد، گزارش را با پاسخ `submitted` پذیرفت، رویداد `repository_dispatch` اجرا شد و Job با نتیجه `success` پایان یافت.
+- گزارش در Branch مستقل `agent-reports/issue-1-f9c82cc6` ثبت شد و Pull Request شمارهٔ ۳ ساخته شد: https://github.com/blackwhiteorg/market-validation-engine/pull/3
+- Issue شمارهٔ ۱ به برچسب `status:review` تغییر یافت و لینک PR در آن ثبت شد: https://github.com/blackwhiteorg/market-validation-engine/issues/1
+- تست هم‌زمانی ۱۰ Runtime مستقل هنوز انجام نشده است؛ تست یک اجرای واقعی و مسیر کامل گزارش‌دهی با موفقیت گذرانده شده است.
 
 ## شواهد و کیفیت
 
