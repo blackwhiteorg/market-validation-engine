@@ -1,4 +1,4 @@
-name: Publish agent report
+name: Publish and auto-merge agent report
 
 on:
   repository_dispatch:
@@ -25,7 +25,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Validate, commit report, and open review PR
+      - name: Validate report, merge the report-only PR, and auto-retry incomplete work
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_agent_report.py
