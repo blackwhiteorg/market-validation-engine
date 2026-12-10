@@ -147,7 +147,7 @@ async function getOpenAgentTasks(): Promise<Record<string, unknown>[]> {
 }
 
 function isAvailableIssueBody(body: string): boolean {
-  const match = body.match(/^Available after \\(UTC\\)\\s*:\\s*(\\S+)$/im);
+  const match = body.match(/^Available after \(UTC\)\s*:\s*(\S+)$/im);
   if (!match) return true;
   const timestamp = Date.parse(match[1]);
   // Fail closed on malformed scheduling metadata.
