@@ -65,3 +65,8 @@ Gateway در پروژه مستقل Supabase مستقر شده تا داده‌ه
 
 ## تست پذیرش
 نسخه قبلی مسیر واقعی Claim → Submit → repository_dispatch → ساخت Branch/PR را با پنج Claim واقعی قبلی طی کرده است. نسخه جدید auto-merge و retry پس از ادغام کد باید با یک تسک آزمایشی کم‌خطر دوباره آزمایش شود. تست هم‌زمانی ۱۰ Runtime مستقل نیز هنوز انجام نشده است.
+
+
+## کنترل خودکار کد انتشار
+
+هر Pull Request که اسکریپت انتشار، Skill یا فایل Workflow را تغییر دهد، GitHub Actions دستور `python3 -m py_compile scripts/publish_agent_report.py` را اجرا می‌کند.
