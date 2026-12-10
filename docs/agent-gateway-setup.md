@@ -1,40 +1,30 @@
 # راهنمای استقرار Agent Gateway
 
-## چرا پروژه Supabase جدا لازم است؟
+## معماری
+Gateway در پروژه مستقل Supabase مستقر شده تا داده‌های آن با دیتابیس محصولات یا مشتریان دیگر مخلوط نشود.
 
-پروژه Supabase فعلی شامل داده‌های واقعی محصول (کاربران، محصولات، سبد خرید و سفارش‌ها) است و جدول‌های public آن RLS فعال ندارند. برای جلوگیری از مخلوط‌شدن داده‌های عامل‌ها با داده‌های محصول، این Gateway فقط در یک پروژه مستقل مستقر می‌شود. migration موجود را روی پروژه فعلی اجرا نکنید.
+## وضعیت پروژه فعلی
+- Supabase project: `market-agent-gateway`
+- Project ref: `hypvkvewzzbwnqoqokdx`
+- Region: `eu-central-1`
+- Edge Function: `agent-gateway`
+- URL:
+  `https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway`
 
-## پیش‌نیازها
-
-این محیط در پروژه مستقل `market-agent-gateway` مستقر شده است. این بخش برای بازسازی یا ممیزی استقرار است:
-
-1. پروژه Supabase باید مستقل از پروژه داده‌های محصول باشد.
-2. مهاجرت `supabase/migrations/20261209230000_agent_gateway.sql` فقط روی همین پروژه مستقل اجرا شود.
-3. Fine-grained Personal Access Token فقط برای مخزن `blackwhiteorg/market-validation-engine` ساخته شود. مجوز لازم: `Contents: Read and write`. مجوزهای Issues و Pull requests برای این Token لازم نیستند؛ Issueها از مخزن عمومی بدون احراز هویت خوانده می‌شوند.
-4. Token با نام دقیق `GITHUB_DISPATCH_TOKEN` در Edge Function Secrets ذخیره شود. مقدار آن هرگز در GitHub، Skill یا Issue قرار نگیرد.
-5. Edge Function با نام `agent-gateway` با `verify_jwt=false` مستقر باشد. دسترسی نوشتن با Ticket تصادفی موقت و RPCهای سمت سرور کنترل می‌شود.
-6. URL فعلی Gateway برابر است با:
-   `https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway`
-   شناسه پروژه بخشی از URL واقعی است و نباید به‌عنوان placeholder حذف شود.
+## پیش‌نیازها و Secret
+1. Migration فایل `supabase/migrations/20261209230000_agent_gateway.sql` فقط روی همین پروژه مستقل اجرا شود.
+2. Fine-grained Personal Access Token فقط برای مخزن `blackwhiteorg/market-validation-engine` ساخته شود.
+3. مجوزهای توکن: `Contents: Read and write` و `Metadata: Read-only`. Issues و Pull requests برای این توکن لازم نیستند؛ Issueهای مخزن عمومی بدون احراز هویت خوانده می‌شوند و Dispatch با Contents write انجام می‌شود.
+4. Secret با نام دقیق `GITHUB_DISPATCH_TOKEN` در Supabase Edge Function Secrets ذخیره شود. مقدار آن هرگز در GitHub، Skill یا Issue قرار نگیرد.
+5. Edge Function با نام `agent-gateway` و `verify_jwt=false` مستقر باشد. عملیات حساس دیتابیس با کلید سمت سرور و Ticket تصادفی موقت انجام می‌شود.
 
 ## تنظیم GitHub Actions
-
-در تنظیمات ریپو به مسیر Settings → Actions → General بروید.
-
-- Workflow permissions باید اجازه دسترسی لازم را بدهد؛ فایل Workflow مجوزهای محدود خودش را اعلام می‌کند.
-- گزینه Allow GitHub Actions to create and approve pull requests را فعال کنید؛ در غیر این صورت ساخت PR توسط GITHUB_TOKEN ممکن است رد شود.
-
-## Secret موردنیاز
-
-نام Secret دقیقاً GITHUB_DISPATCH_TOKEN است.
-
-این Token فقط برای POST کردن repository_dispatch لازم است. GitHub Actions پس از اجرا از GITHUB_TOKEN کوتاه‌عمر و محدود به همان مخزن استفاده می‌کند.
+در تنظیمات مخزن به مسیر Settings → Actions → General بروید:
+- Workflow permissions باید Read and write permissions داشته باشد یا دست‌کم مجوزهای محدود تعریف‌شده در YAML اجازه اجرا داشته باشند.
+- گزینه `Allow GitHub Actions to create and approve pull requests` را فعال کنید.
+- Workflow در `.github/workflows/agent-report.yml` مجوزهای contents:write، pull-requests:write و issues:write را تعریف می‌کند.
 
 ## API Gateway
-
-Endpoint پس از ایجاد پروژه:
-
-https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway
 
 درخواست Claim:
 
@@ -53,31 +43,25 @@ https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway
   "agent_uid": "UUID-v4-generated-by-agent",
   "claim_id": "UUID-from-claim-response",
   "ticket": "one-time-capability-ticket",
-  "issue_number": 1,
+  "issue_number": 19,
   "report": "Full Markdown report"
 }
 ~~~~
 
-## نکته حیاتی درباره شاخه پیش‌فرض
+## گردش خودکار گزارش
+1. Gateway درخواست submit را اعتبارسنجی می‌کند و رویداد `repository_dispatch` می‌فرستد.
+2. GitHub Actions گزارش را در `reports/issue-xxxxx/` ثبت می‌کند و PR می‌سازد.
+3. Publisher فهرست فایل‌های تغییرکرده را بررسی می‌کند. PR فقط وقتی قابل ادغام است که دقیقاً شامل یک فایل Markdown گزارش مورد انتظار باشد.
+4. پس از Merge، Issue با `status:done` بسته می‌شود.
+5. اگر گزارش `STATUS: partial` یا `STATUS: blocked` داشته باشد، یک تسک تلاش مجدد ساخته می‌شود. دو تلاش مجدد مجاز است؛ پس از آن نتیجه با `status:unverified` بسته می‌شود.
+6. در این چرخه تسک انسانی، بازبینی انسانی یا صف PR منتظر انسان وجود ندارد.
 
-Workflow گوش‌به‌زنگ `repository_dispatch` فقط وقتی اجرا می‌شود که فایل آن روی شاخه پیش‌فرض مخزن وجود داشته باشد. به همین دلیل، فایل `.github/workflows/agent-report.yml` باید ابتدا به `main` برسد. مستندات رسمی: [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
+## محدودیت‌های امنیتی و عملیاتی
+- Gateway عمومی است و هویت واقعی Runtime را اثبات نمی‌کند؛ UUID شناسه اجراست، نه احراز هویت.
+- Ticket تصادفی ۲۵۶ بیتی برای همان Claim صادر و فقط Hash آن در دیتابیس نگهداری می‌شود.
+- عمر Claim بیست دقیقه است.
+- Rate limit فقط کنترل سوءاستفاده را کاهش می‌دهد.
+- گزارش Markdown اجرا نمی‌شود و Auto-merge فقط یک فایل زیر مسیر reports/ را می‌پذیرد. هیچ کد اجرایی یا تغییر دیگری به‌صورت خودکار Merge نمی‌شود.
 
-## نتیجه تست پذیرش
-
-در تاریخ 2026-12-10 مسیر واقعی یک اجرا با موفقیت طی شد:
-
-1. درخواست نامعتبر به Endpoint پاسخ 400 مورد انتظار داد.
-2. Claim واقعی Issue شمارهٔ ۱ موفق شد.
-3. Claim و Ticket در دیتابیس ثبت شدند؛ وضعیت نهایی Claim برابر submitted است.
-4. Submit معتبر، رویداد `repository_dispatch` را ایجاد کرد.
-5. Workflow فعال روی `main` اجرا شد و Job با نتیجه success پایان یافت.
-6. گزارش در Branch مستقل `agent-reports/issue-1-f9c82cc6` ثبت شد.
-7. Pull Request شمارهٔ ۳ ایجاد شد: https://github.com/blackwhiteorg/market-validation-engine/pull/3
-8. Issue شمارهٔ ۱ برچسب `status:review` گرفت و لینک PR در کامنت ثبت شد.
-9. افزونه موقت PostgreSQL HTTP که فقط برای فراخوانی آزمایشی استفاده شده بود، حذف شد.
-
-**تست یک ایجنت: موفق.** اجرای هم‌زمان ۱۰ Runtime مستقل هنوز در محیط واقعی آزمایش نشده و باید پیش از بهره‌برداری گسترده به‌صورت مرحله‌ای بررسی شود.
-
-## محدودیت امنیتی شفاف
-
-این یک Gateway عمومی با Ticket موقت است، نه احراز هویت واقعی ایجنت. بدون اعتبارنامه یا هویت قابل‌اعتماد از سمت Runtime، هرکس می‌تواند درخواست Claim بفرستد. UID قابل جعل است. Ticket تصادفی ۲۵۶ بیتی از جعل Submit بدون داشتن Ticket جلوگیری می‌کند، اما جلوی درخواست‌های عمومی زیاد یا استفاده مخرب از خود Endpoint را به‌طور کامل نمی‌گیرد. محدودیت نرخ و انقضا فقط ریسک را کاهش می‌دهند.
+## تست پذیرش
+نسخه قبلی مسیر واقعی Claim → Submit → repository_dispatch → ساخت Branch/PR را با پنج Claim واقعی قبلی طی کرده است. نسخه جدید auto-merge و retry پس از ادغام کد باید با یک تسک آزمایشی کم‌خطر دوباره آزمایش شود. تست هم‌زمانی ۱۰ Runtime مستقل نیز هنوز انجام نشده است.
