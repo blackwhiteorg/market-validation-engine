@@ -197,6 +197,9 @@ def main() -> None:
             fail("GitHub did not confirm report PR merge")
         already_merged = True
 
+    # Always load the task, including idempotent replays where its PR already exists.
+    issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
+
     # Partial/blocked outcomes are archived and automatically retried.
     status_match = re.search(
         r"(?im)^\s*STATUS\s*:\s*(completed|partial|blocked)\s*$",
