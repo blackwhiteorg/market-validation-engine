@@ -138,11 +138,20 @@ async function getOpenAgentTasks(): Promise<Record<string, unknown>[]> {
         'status:blocked', 'status:cancelled', 'status:review',
       ];
       if (labels.some((label) => excluded.includes(label))) return false;
-      return typeof issue.body === 'string' && readRole(issue.body) !== null;
+      if (typeof issue.body !== 'string' || readRole(issue.body) === null) return false;
+      return isAvailableIssueBody(issue.body);
     })
     .sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
       Number(a.number) - Number(b.number)
     );
+}
+
+function isAvailableIssueBody(body: string): boolean {
+  const match = body.match(/^Available after \(UTC\)\s*:\s*(\S+)$/im);
+  if (!match) return true;
+  const timestamp = Date.parse(match[1]);
+  // Fail closed on malformed scheduling metadata.
+  return Number.isFinite(timestamp) && timestamp <= Date.now();
 }
 
 function makeTicket(): string {
