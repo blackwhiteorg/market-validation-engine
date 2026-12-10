@@ -21,6 +21,25 @@ GitHub Issues صف کارها هستند:
 - Gateway فقط Issueهای باز و دارای نقش را بررسی می‌کند.
 - Claim فعال حداکثر ۲۰ دقیقه اعتبار دارد؛ Claim هم‌زمان برای یک Issue با قفل اتمیک دیتابیس جلوگیری می‌شود.
 
+## صف تسک‌های اعتبارسنجی اولیه
+
+این ۱۰ تسک مستقل برای اجرای موازی آماده‌اند:
+
+| شناسه | موضوع | Issue |
+|---|---|---|
+| MR-002 | رقبا و جایگزین‌ها | [#4](https://github.com/blackwhiteorg/market-validation-engine/issues/4) |
+| MR-003 | قیمت‌گذاری و تمایل به پرداخت | [#5](https://github.com/blackwhiteorg/market-validation-engine/issues/5) |
+| MR-004 | گردش سفارش، رنگ و سایز | [#6](https://github.com/blackwhiteorg/market-validation-engine/issues/6) |
+| MR-005 | بخش‌بندی مشتری و گروه هدف اولیه | [#7](https://github.com/blackwhiteorg/market-validation-engine/issues/7) |
+| MR-006 | مشکلات خریداران عمده | [#8](https://github.com/blackwhiteorg/market-validation-engine/issues/8) |
+| MR-007 | تقاضای جست‌وجو و کلیدواژه‌ها | [#9](https://github.com/blackwhiteorg/market-validation-engine/issues/9) |
+| MR-008 | کانال‌های جذب و بانک اطلاعاتی اصناف | [#10](https://github.com/blackwhiteorg/market-validation-engine/issues/10) |
+| MR-009 | موانع پذیرش و اعتماد | [#11](https://github.com/blackwhiteorg/market-validation-engine/issues/11) |
+| MR-010 | ارزش عملیاتی و بازگشت سرمایه | [#12](https://github.com/blackwhiteorg/market-validation-engine/issues/12) |
+| MR-011 | اندازه بازار و تمرکز جغرافیایی | [#13](https://github.com/blackwhiteorg/market-validation-engine/issues/13) |
+
+Gateway این تسک‌ها را به‌صورت اتمیک Claim می‌کند تا یک Issue هم‌زمان به بیش از یک اجرا واگذار نشود. تسک MR-001 در Issue شماره ۱ قبلاً گزارش شده و در وضعیت بررسی است.
+
 ## گردش کار گزارش
 
 1. ایجنت Skill را می‌خواند و UUID تصادفی برای اجرای خود ایجاد می‌کند.
