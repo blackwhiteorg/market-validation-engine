@@ -1,0 +1,68 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from publish_agent_tasks import ValidationError, parse_agent_tasks, status_of
+
+
+def report_for(tasks, status="completed"):
+    return (
+        "TASK: #19\n"
+        f"STATUS: {status}\n"
+        "<!-- AGENT_TASKS_START -->\n"
+        + json.dumps({"schema_version": 1, "tasks": tasks})
+        + "\n<!-- AGENT_TASKS_END -->\n"
+    )
+
+
+def one_task(key="research-customer-problem", **overrides):
+    task = {
+        "task_key": key,
+        "role": "market-researcher",
+        "title": "Validate the selected customer problem",
+        "objective": "Collect direct evidence that this customer group has this recurring problem.",
+        "scope": ["Find public first-hand discussions from the target customer group."],
+        "deliverables": ["A concise evidence report with source links."],
+        "acceptance_criteria": ["At least three independent first-hand sources are documented."],
+        "constraints": ["Do not invent demand or willingness to pay."],
+    }
+    task.update(overrides)
+    return task
+
+
+class AgentTaskTests(unittest.TestCase):
+    def test_one_agent_authored_task(self):
+        tasks = parse_agent_tasks(report_for([one_task()]))
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0]["task_key"], "research-customer-problem")
+
+    def test_agent_can_create_many_tasks_when_needed(self):
+        tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(8)]
+        parsed = parse_agent_tasks(report_for(tasks))
+        self.assertEqual(len(parsed), 8)
+
+    def test_empty_list_is_valid_when_no_followup_is_needed(self):
+        self.assertEqual(parse_agent_tasks(report_for([])), [])
+
+    def test_missing_block_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks("STATUS: completed\nNo task list.")
+
+    def test_duplicate_task_keys_are_rejected(self):
+        task = one_task()
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([task, dict(task)]))
+
+    def test_role_must_be_machine_readable(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(role="Researcher / analyst")]))
+
+
+    def test_invalid_status_falls_back_to_partial(self):
+        self.assertEqual(status_of("STATUS: completed!"), "partial")
+
+
+if __name__ == "__main__":
+    unittest.main()
