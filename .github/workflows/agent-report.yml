@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - "scripts/publish_agent_report.py"
-      - "scripts/advance_pipeline.py"
+      - "scripts/publish_agent_tasks.py"
       - "supabase/functions/agent-gateway/index.ts"
       - "tests/**"
       - ".github/workflows/agent-report.yml"
@@ -26,7 +26,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Check Python syntax
-        run: python3 -m py_compile scripts/publish_agent_report.py scripts/advance_pipeline.py
+        run: python3 -m py_compile scripts/publish_agent_report.py scripts/publish_agent_tasks.py
       - name: Run pipeline handoff tests
         run: python3 -m unittest discover -s tests -v
 
@@ -53,7 +53,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_agent_report.py
 
-  advance:
+  publish_tasks:
     if: github.event_name == 'repository_dispatch'
     needs: publish
     runs-on: ubuntu-latest
@@ -72,4 +72,4 @@ jobs:
       - name: Create validated follow-up tasks
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/advance_pipeline.py
+        run: python3 scripts/publish_agent_tasks.py
