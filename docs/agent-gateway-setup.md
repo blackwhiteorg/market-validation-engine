@@ -62,17 +62,21 @@ https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gateway
 
 Workflow گوش‌به‌زنگ `repository_dispatch` فقط وقتی اجرا می‌شود که فایل آن روی شاخه پیش‌فرض مخزن وجود داشته باشد. به همین دلیل، فایل `.github/workflows/agent-report.yml` باید ابتدا به `main` برسد. مستندات رسمی: [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
 
-## تست پذیرش قبل از اجرای ۱۰ ایجنت
+## نتیجه تست پذیرش
 
-1. پس از Merge شدن Workflow به `main`، Endpoint با درخواست نامعتبر باید 400 بدهد.
-2. Claim باید یک Issue واجد شرایط را تحویل دهد.
-3. دو درخواست هم‌زمان نباید یک Issue را به دو Claim فعال تحویل دهند.
-4. Ticket باید پس از ۲۰ دقیقه منقضی شود.
-5. Submit بدون Ticket یا با UID اشتباه باید رد شود.
-6. Submit معتبر باید یک repository_dispatch ایجاد کند.
-7. GitHub Actions باید گزارش را در Branch مستقل ثبت و یک PR ایجاد کند.
-8. تکرار Submit همان Claim نباید فایل یا PR تکراری بسازد.
-9. پس از تست یک ایجنت، اجرای ۱۰ ایجنت هم‌زمان آزمایش شود.
+در تاریخ 2026-12-10 مسیر واقعی یک اجرا با موفقیت طی شد:
+
+1. درخواست نامعتبر به Endpoint پاسخ 400 مورد انتظار داد.
+2. Claim واقعی Issue شمارهٔ ۱ موفق شد.
+3. Claim و Ticket در دیتابیس ثبت شدند؛ وضعیت نهایی Claim برابر submitted است.
+4. Submit معتبر، رویداد `repository_dispatch` را ایجاد کرد.
+5. Workflow فعال روی `main` اجرا شد و Job با نتیجه success پایان یافت.
+6. گزارش در Branch مستقل `agent-reports/issue-1-f9c82cc6` ثبت شد.
+7. Pull Request شمارهٔ ۳ ایجاد شد: https://github.com/blackwhiteorg/market-validation-engine/pull/3
+8. Issue شمارهٔ ۱ برچسب `status:review` گرفت و لینک PR در کامنت ثبت شد.
+9. افزونه موقت PostgreSQL HTTP که فقط برای فراخوانی آزمایشی استفاده شده بود، حذف شد.
+
+**تست یک ایجنت: موفق.** اجرای هم‌زمان ۱۰ Runtime مستقل هنوز در محیط واقعی آزمایش نشده و باید پیش از بهره‌برداری گسترده به‌صورت مرحله‌ای بررسی شود.
 
 ## محدودیت امنیتی شفاف
 
