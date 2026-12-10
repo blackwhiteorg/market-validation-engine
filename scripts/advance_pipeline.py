@@ -216,7 +216,13 @@ def main() -> int:
     if status_of(report) != "completed":
         print('{"ok":true,"created":0,"reason":"non_completed_report"}')
         return 0
-    handoff = parse_handoff(report)
+    try:
+        handoff = parse_handoff(report)
+    except ValidationError as exc:
+        # The publisher turns this into a retryable partial result. Do not fail
+        # this downstream job or create any unvalidated task.
+        print(json.dumps({"ok": True, "created": 0, "reason": "invalid_handoff", "detail": str(exc)}))
+        return 0
 
     issues = all_issues()
     source = next((x for x in issues if x.get("number") == number), None)
