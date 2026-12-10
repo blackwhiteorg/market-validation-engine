@@ -195,6 +195,10 @@ def main() -> int:
         raise RuntimeError("invalid issue_number")
     if not re.fullmatch(r"[0-9a-f-]{36}", agent_uid, re.I):
         raise RuntimeError("invalid agent_uid")
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", claim_id, re.I):
+        raise RuntimeError("invalid claim_id")
+    if not isinstance(report, str) or not report.strip():
+        raise RuntimeError("invalid report")
     if status_of(report) != "completed":
         print('{"ok":true,"created":0,"reason":"non_completed_report"}')
         return 0
