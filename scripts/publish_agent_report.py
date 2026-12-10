@@ -136,7 +136,7 @@ def main() -> None:
     head = urllib.parse.quote("blackwhiteorg:" + branch, safe="")
     pulls = github_api(
         "GET",
-        "/repos/" + REPO + "/pulls?state=open&head=" + head + "&base=main&per_page=100",
+        "/repos/" + REPO + "/pulls?state=all&head=" + head + "&base=main&per_page=100",
     )
     if pulls:
         pull_request = pulls[0]
@@ -153,7 +153,7 @@ def main() -> None:
             "- شناسه اجرا: " + chr(96) + agent_uid + chr(96) + "\n"
             "- شناسه Claim: " + chr(96) + claim_id + chr(96) + "\n"
             "- فایل گزارش: " + chr(96) + str(report_path) + chr(96) + "\n\n"
-            "این Pull Request برای بررسی اپراتور است و خودکار Merge نمی‌شود."
+            "این گزارش پس از کنترل ساختاری خودکار ادغام می‌شود؛ گزارش ناقص یا مسدود نیز به‌صورت خودکار برای تلاش مجدد وارد صف می‌شود."
         )
         pull_request = github_api(
             "POST",
@@ -165,26 +165,129 @@ def main() -> None:
     if not pr_url:
         fail("Pull Request URL missing")
 
-    label = "status:review"
+    # A report PR may contain only the report file generated for this claim.
+    # This prevents an ordinary agent report from silently merging arbitrary code.
+    pr_number = int(pull_request["number"])
+    current_pr = github_api("GET", "/repos/" + REPO + "/pulls/" + str(pr_number))
+    already_merged = bool(current_pr.get("merged"))
+
+    if not already_merged:
+        if current_pr.get("state") != "open":
+            fail("report pull request is not open")
+        if current_pr.get("draft"):
+            fail("report pull request is still a draft")
+        if (current_pr.get("base") or {}).get("ref") != "main":
+            fail("report pull request does not target main")
+
+        changed_files = github_api(
+            "GET",
+            "/repos/" + REPO + "/pulls/" + str(pr_number) + "/files?per_page=100",
+        )
+        changed_paths = [str(item.get("filename", "")) for item in changed_files]
+        if changed_paths != [str(report_path)]:
+            fail("refusing auto-merge: pull request contains unexpected files")
+
+        head_sha = (current_pr.get("head") or {}).get("sha")
+        merge_result = github_api(
+            "PUT",
+            "/repos/" + REPO + "/pulls/" + str(pr_number) + "/merge",
+            {"merge_method": "squash", "sha": head_sha},
+        )
+        if not merge_result or merge_result.get("merged") is not True:
+            fail("GitHub did not confirm report PR merge")
+        already_merged = True
+
+    # Always load the task, including idempotent replays where its PR already exists.
+    issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
+
+    # Partial/blocked outcomes are archived and automatically retried.
+    status_match = re.search(
+        r"(?im)^\s*STATUS\s*:\s*(completed|partial|blocked)\s*$",
+        report,
+    )
+    report_status = status_match.group(1).lower() if status_match else "partial"
+    retry_issue_url = None
+    final_label = "status:done" if report_status == "completed" else "status:unverified"
+
+    if report_status in ("partial", "blocked"):
+        previous_attempt = re.search(
+            r"(?im)^Retry attempt\s*:\s*(\d+)\s*/\s*(\d+)\s*$",
+            str(issue.get("body", "")),
+        )
+        attempt = int(previous_attempt.group(1)) if previous_attempt else 0
+        max_attempts = int(previous_attempt.group(2)) if previous_attempt else 2
+
+        if attempt < max_attempts:
+            role_match = re.search(
+                r"(?im)^#{1,6}\s*Agent role\s*\n+\s*`?([A-Za-z0-9._-]+)`?\s*$",
+                str(issue.get("body", "")),
+            )
+            role = role_match.group(1) if role_match else "generalist"
+            original_title = re.sub(r"^\[AGENT-TASK\]\s*", "", str(issue.get("title", "")))
+            retry_title = ("[AGENT-TASK] RETRY-" + str(issue_number)
+                           + " — " + original_title)[:240]
+            retry_body = (
+                "## Agent role\n" + role + "\n\n"
+                + "Retry attempt: " + str(attempt + 1) + "/" + str(max_attempts) + "\n\n"
+                + "## Objective\n"
+                + "تلاش قبلی خروجی partial یا blocked داده است. کار را با رفع محدودیت‌های مشخص‌شده دوباره انجام بده. "
+                + "به انسان ارجاع نده. اگر واقعاً قابل تکمیل نیست، وضعیت را صادقانه unverified اعلام کن.\n\n"
+                + "## Previous attempt\n"
+                + "- Status: " + report_status + "\n"
+                + "- Previous report PR: " + pr_url + "\n\n"
+                + "## Original task\n" + str(issue.get("body", ""))
+                + "\n\n## Retry constraints\n"
+                + "- دوباره‌کاری بی‌هدف نکن؛ دقیقاً شکاف‌های گزارش قبلی را رفع کن.\n"
+                + "- هیچ انسان یا اپراتوری را مسئول ادامه کار نکن.\n"
+                + "- گزارش جدید را از طریق Gateway ارسال کن؛ پاسخ نهایی فقط done است.\n"
+            )
+            retry_issue = github_api(
+                "POST",
+                "/repos/" + REPO + "/issues",
+                {"title": retry_title, "body": retry_body},
+            )
+            retry_issue_url = retry_issue.get("html_url")
+
+    # Ensure the terminal status label exists. No report is left waiting in a human review queue.
     existing_labels = github_api("GET", "/repos/" + REPO + "/labels?per_page=100")
-    if not any(item.get("name") == label for item in existing_labels):
+    if not any(item.get("name") == final_label for item in existing_labels):
+        color = "0E8A16" if final_label == "status:done" else "FBCA04"
+        description = (
+            "Agent task completed and report auto-merged"
+            if final_label == "status:done"
+            else "Report archived; automatic retry exhausted or still unverified"
+        )
         try:
             github_api(
                 "POST",
                 "/repos/" + REPO + "/labels",
-                {"name": label, "color": "D4C5F9", "description": "Agent report submitted for review"},
+                {"name": final_label, "color": color, "description": description},
             )
         except SystemExit:
-            # Several report jobs may try to create this shared label at once.
-            # Accept the race only when another job actually created the label.
             existing_labels = github_api("GET", "/repos/" + REPO + "/labels?per_page=100")
-            if not any(item.get("name") == label for item in existing_labels):
+            if not any(item.get("name") == final_label for item in existing_labels):
                 raise
 
+    current_issue = github_api(
+        "GET", "/repos/" + REPO + "/issues/" + str(issue_number)
+    )
+    current_labels = [
+        item.get("name", "")
+        for item in (current_issue.get("labels") or [])
+        if item.get("name") not in (
+            "status:review", "status:claimed", "status:in-progress",
+            "status:done", "status:unverified",
+        )
+    ]
+    current_labels.append(final_label)
     github_api(
-        "POST",
-        "/repos/" + REPO + "/issues/" + str(issue_number) + "/labels",
-        [label],
+        "PATCH",
+        "/repos/" + REPO + "/issues/" + str(issue_number),
+        {
+            "state": "closed",
+            "state_reason": "completed",
+            "labels": current_labels,
+        },
     )
 
     marker = "<!-- market-validation-engine-agent-report:" + claim_id + " -->"
@@ -193,10 +296,17 @@ def main() -> None:
         "/repos/" + REPO + "/issues/" + str(issue_number) + "/comments?per_page=100",
     )
     if not any(marker in str(item.get("body", "")) for item in comments):
+        comment_body = (
+            marker + "\nگزارش ثبت و کنترل ساختاری شد؛ Pull Request به‌صورت خودکار ادغام شد: "
+            + pr_url
+            + "\nوضعیت گزارش: " + report_status
+        )
+        if retry_issue_url:
+            comment_body += "\nبه‌دلیل ناقص بودن خروجی، تلاش مجدد به‌صورت خودکار ساخته شد: " + retry_issue_url
         github_api(
             "POST",
             "/repos/" + REPO + "/issues/" + str(issue_number) + "/comments",
-            {"body": marker + "\nگزارش ایجنت ثبت شد و برای بررسی آماده است: " + pr_url},
+            {"body": comment_body},
         )
 
     print(json.dumps({
@@ -205,6 +315,9 @@ def main() -> None:
         "report_path": str(report_path),
         "branch": branch,
         "pull_request": pr_url,
+        "merged": already_merged,
+        "report_status": report_status,
+        "retry_issue": retry_issue_url,
     }, ensure_ascii=False))
 
 
