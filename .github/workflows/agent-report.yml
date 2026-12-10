@@ -1,22 +1,41 @@
-name: Publish and auto-merge agent report
+name: MVE validation and report publisher
 
 on:
+  pull_request:
+    paths:
+      - "scripts/publish_agent_report.py"
+      - ".github/workflows/agent-report.yml"
+      - "skills/agent-entrypoint/SKILL.md"
+      - "README.md"
+      - "docs/agent-gateway-setup.md"
   repository_dispatch:
     types: [agent_report]
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-
-concurrency:
-  group: publish-agent-report-${{ github.event.client_payload.claim_id || github.run_id }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check Python syntax
+        run: python3 -m py_compile scripts/publish_agent_report.py
+
   publish:
+    if: github.event_name == 'repository_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: publish-agent-report-${{ github.event.client_payload.claim_id || github.run_id }}
+      cancel-in-progress: false
     steps:
       - name: Check out default branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -24,8 +43,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: true
-
-      - name: Validate report, merge the report-only PR, and auto-retry incomplete work
+      - name: Validate report, merge report-only PR, and auto-retry incomplete work
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_agent_report.py
