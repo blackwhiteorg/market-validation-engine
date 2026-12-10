@@ -225,7 +225,7 @@ def main() -> None:
                            + " — " + original_title)[:240]
             retry_body = (
                 "## Agent role\\n" + role + "\\n\\n"
-                + "## Retry attempt\\n" + str(attempt + 1) + "/" + str(max_attempts) + "\\n\\n"
+                + "Retry attempt: " + str(attempt + 1) + "/" + str(max_attempts) + "\\n\\n"
                 + "## Objective\\n"
                 + "تلاش قبلی خروجی partial یا blocked داده است. کار را با رفع محدودیت‌های مشخص‌شده دوباره انجام بده. "
                 + "به انسان ارجاع نده. اگر واقعاً قابل تکمیل نیست، وضعیت را صادقانه unverified اعلام کن.\\n\\n"
