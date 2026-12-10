@@ -14,6 +14,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from advance_pipeline import ValidationError, parse_handoff
+
 API = "https://api.github.com"
 REPO = "blackwhiteorg/market-validation-engine"
 MAX_REPORT_BYTES = 45 * 1024
@@ -206,6 +208,14 @@ def main() -> None:
         report,
     )
     report_status = status_match.group(1).lower() if status_match else "partial"
+    handoff_error = None
+    if report_status == "completed":
+        try:
+            parse_handoff(report)
+        except ValidationError as error:
+            # A completed report without a valid continuation decision is not complete.
+            report_status = "partial"
+            handoff_error = str(error)
     retry_issue_url = None
     final_label = "status:done" if report_status == "completed" else "status:unverified"
 
@@ -234,8 +244,9 @@ def main() -> None:
                 + "به انسان ارجاع نده. اگر واقعاً قابل تکمیل نیست، وضعیت را صادقانه unverified اعلام کن.\n\n"
                 + "## Previous attempt\n"
                 + "- Status: " + report_status + "\n"
-                + "- Previous report PR: " + pr_url + "\n\n"
-                + "## Original task\n" + str(issue.get("body", ""))
+                + "- Previous report PR: " + pr_url + "\n"
+                + ("- MVE_AUTOMATION handoff error: " + handoff_error + "\n" if handoff_error else "")
+                + "\n## Original task\n" + str(issue.get("body", ""))
                 + "\n\n## Retry constraints\n"
                 + "- دوباره‌کاری بی‌هدف نکن؛ دقیقاً شکاف‌های گزارش قبلی را رفع کن.\n"
                 + "- هیچ انسان یا اپراتوری را مسئول ادامه کار نکن.\n"
