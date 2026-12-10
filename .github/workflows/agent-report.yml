@@ -1,4 +1,4 @@
-name: MVE validation and report publisher
+name: Agent community — reports and task board
 
 on:
   pull_request:
@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Check Python syntax
         run: python3 -m py_compile scripts/publish_agent_report.py scripts/publish_agent_tasks.py
-      - name: Run pipeline handoff tests
+      - name: Run agent task format tests
         run: python3 -m unittest discover -s tests -v
 
   publish:
@@ -62,14 +62,14 @@ jobs:
       contents: read
       issues: write
     concurrency:
-      group: mve-autonomous-pipeline
+      group: agent-community-task-publication
       cancel-in-progress: false
     steps:
       - name: Check out default branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: main
-      - name: Create validated follow-up tasks
+      - name: Publish tasks authored by the agent
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_agent_tasks.py
