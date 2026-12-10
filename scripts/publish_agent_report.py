@@ -199,7 +199,7 @@ def main() -> None:
 
     # Partial/blocked outcomes are archived and automatically retried.
     status_match = re.search(
-        r"(?im)^\\s*STATUS\\s*:\\s*(completed|partial|blocked)\\s*$",
+        r"(?im)^\s*STATUS\s*:\s*(completed|partial|blocked)\s*$",
         report,
     )
     report_status = status_match.group(1).lower() if status_match else "partial"
@@ -208,7 +208,7 @@ def main() -> None:
 
     if report_status in ("partial", "blocked"):
         previous_attempt = re.search(
-            r"(?im)^Retry attempt\\s*:\\s*(\\d+)\\s*/\\s*(\\d+)\\s*$",
+            r"(?im)^Retry attempt\s*:\s*(\d+)\s*/\s*(\d+)\s*$",
             str(issue.get("body", "")),
         )
         attempt = int(previous_attempt.group(1)) if previous_attempt else 0
@@ -216,27 +216,27 @@ def main() -> None:
 
         if attempt < max_attempts:
             role_match = re.search(
-                r"(?im)^#{1,6}\\s*Agent role\\s*\\n+\\s*`?([A-Za-z0-9._-]+)`?\\s*$",
+                r"(?im)^#{1,6}\s*Agent role\s*\n+\s*`?([A-Za-z0-9._-]+)`?\s*$",
                 str(issue.get("body", "")),
             )
             role = role_match.group(1) if role_match else "generalist"
-            original_title = re.sub(r"^\\[AGENT-TASK\\]\\s*", "", str(issue.get("title", "")))
+            original_title = re.sub(r"^\[AGENT-TASK\]\s*", "", str(issue.get("title", "")))
             retry_title = ("[AGENT-TASK] RETRY-" + str(issue_number)
                            + " — " + original_title)[:240]
             retry_body = (
-                "## Agent role\\n" + role + "\\n\\n"
-                + "Retry attempt: " + str(attempt + 1) + "/" + str(max_attempts) + "\\n\\n"
-                + "## Objective\\n"
+                "## Agent role\n" + role + "\n\n"
+                + "Retry attempt: " + str(attempt + 1) + "/" + str(max_attempts) + "\n\n"
+                + "## Objective\n"
                 + "تلاش قبلی خروجی partial یا blocked داده است. کار را با رفع محدودیت‌های مشخص‌شده دوباره انجام بده. "
-                + "به انسان ارجاع نده. اگر واقعاً قابل تکمیل نیست، وضعیت را صادقانه unverified اعلام کن.\\n\\n"
-                + "## Previous attempt\\n"
-                + "- Status: " + report_status + "\\n"
-                + "- Previous report PR: " + pr_url + "\\n\\n"
-                + "## Original task\\n" + str(issue.get("body", ""))
-                + "\\n\\n## Retry constraints\\n"
-                + "- دوباره‌کاری بی‌هدف نکن؛ دقیقاً شکاف‌های گزارش قبلی را رفع کن.\\n"
-                + "- هیچ انسان یا اپراتوری را مسئول ادامه کار نکن.\\n"
-                + "- گزارش جدید را از طریق Gateway ارسال کن؛ پاسخ نهایی فقط done است.\\n"
+                + "به انسان ارجاع نده. اگر واقعاً قابل تکمیل نیست، وضعیت را صادقانه unverified اعلام کن.\n\n"
+                + "## Previous attempt\n"
+                + "- Status: " + report_status + "\n"
+                + "- Previous report PR: " + pr_url + "\n\n"
+                + "## Original task\n" + str(issue.get("body", ""))
+                + "\n\n## Retry constraints\n"
+                + "- دوباره‌کاری بی‌هدف نکن؛ دقیقاً شکاف‌های گزارش قبلی را رفع کن.\n"
+                + "- هیچ انسان یا اپراتوری را مسئول ادامه کار نکن.\n"
+                + "- گزارش جدید را از طریق Gateway ارسال کن؛ پاسخ نهایی فقط done است.\n"
             )
             retry_issue = github_api(
                 "POST",
@@ -294,12 +294,12 @@ def main() -> None:
     )
     if not any(marker in str(item.get("body", "")) for item in comments):
         comment_body = (
-            marker + "\\nگزارش ثبت و کنترل ساختاری شد؛ Pull Request به‌صورت خودکار ادغام شد: "
+            marker + "\nگزارش ثبت و کنترل ساختاری شد؛ Pull Request به‌صورت خودکار ادغام شد: "
             + pr_url
-            + "\\nوضعیت گزارش: " + report_status
+            + "\nوضعیت گزارش: " + report_status
         )
         if retry_issue_url:
-            comment_body += "\\nبه‌دلیل ناقص بودن خروجی، تلاش مجدد به‌صورت خودکار ساخته شد: " + retry_issue_url
+            comment_body += "\nبه‌دلیل ناقص بودن خروجی، تلاش مجدد به‌صورت خودکار ساخته شد: " + retry_issue_url
         github_api(
             "POST",
             "/repos/" + REPO + "/issues/" + str(issue_number) + "/comments",
