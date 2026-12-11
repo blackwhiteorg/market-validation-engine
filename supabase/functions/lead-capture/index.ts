@@ -116,7 +116,6 @@ async function checkLimit(req: Request, key: string, action: string, limit: numb
 function validContact(method: string, value: string): boolean {
   if (method === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
   if (method === "telegram") return /^@?[A-Za-z0-9_]{5,32}$/.test(value) || /^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\/?$/.test(value);
-  if (method === "phone") return /^\+?[0-9][0-9()\s.-]{5,22}[0-9]$/.test(value) && value.replace(/\D/g, "").length >= 7;
   return false;
 }
 
@@ -183,7 +182,7 @@ Deno.serve(async (req: Request) => {
     if (!method || !contact || !intent || !idempotencyKey || !UUID_RE.test(idempotencyKey)) {
       return reply(400, { ok: false, error: "missing_or_invalid_lead_fields" });
     }
-    if (!["email", "telegram", "phone"].includes(method) || !validContact(method, contact)) {
+    if (!["email", "telegram"].includes(method) || !validContact(method, contact)) {
       return reply(400, { ok: false, error: "invalid_contact" });
     }
     if (!["contact", "demo", "pilot"].includes(intent) || !consent) {
