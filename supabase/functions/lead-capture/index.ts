@@ -29,7 +29,7 @@ function serviceKey(): string {
   return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 }
 
-function serviceHeaders(key: string): HeadersInit {
+function serviceHeaders(key: string): Record<string, string> {
   return {
     apikey: key,
     ...(key.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + key }),
@@ -191,6 +191,7 @@ Deno.serve(async (req: Request) => {
     }
 
     let inserted: any;
+    let alreadyStored = false;
     try {
       const rows = await insertRow(url, key, "experiment_leads", {
         ...context,
@@ -217,15 +218,16 @@ Deno.serve(async (req: Request) => {
       if (!lookup.ok) throw new Error("idempotency_lookup_failed");
       const rows = await lookup.json();
       inserted = Array.isArray(rows) ? rows[0] : null;
+      alreadyStored = true;
     }
 
     if (!inserted?.id) throw new Error("lead_insert_missing_id");
 
-    // Event counters never block a successfully stored lead.
+    // Event counters never block a successfully stored lead; retries are idempotent.
     const eventTypes = ["lead_submit"];
     if (intent === "demo") eventTypes.push("demo_requested");
     if (intent === "pilot") eventTypes.push("pilot_requested");
-    for (const eventType of eventTypes) {
+    if (!alreadyStored) for (const eventType of eventTypes) {
       try {
         await insertRow(url, key, "experiment_events", {
           ...context,
