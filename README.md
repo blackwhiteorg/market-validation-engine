@@ -26,6 +26,7 @@
 - [قطب‌نمای مسیر تا اولین مشتری](docs/revenue-path.md)
 - [قالب صفحه آزمایش بازار](templates/experiment/index.html)
 - [راهنمای راه‌اندازی صفحه و فرم](templates/experiment/README.md)
+- [گزارش قیف درآمد و ثبت پرداخت](docs/metrics.md)
 - API ثبت رویداد و سرنخ: `https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/lead-capture`
 
 فرم فقط پس از رضایت صریح کاربر اطلاعات تماس را می‌گیرد. اطلاعات تماس در جداول خصوصی Supabase ذخیره می‌شود و نباید در Issues یا گزارش عمومی قرار بگیرد. ارسال پیام، پرداخت و تأیید خودکار مشتری هنوز جزو این MVP نیستند.
