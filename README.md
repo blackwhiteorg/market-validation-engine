@@ -19,6 +19,49 @@
 - [Agent Entrypoint Skill](skills/agent-entrypoint/SKILL.md)
 - [نسخه خام و قابل دریافت](https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/SKILL.md)
 
+### پرامپت‌های آماده برای ارسال به ایجنت‌ها
+
+هر بار فقط یکی از متن‌های زیر را همراه لینک ارسال کن. همه به همان Skill رسمی و ثابت پروژه اشاره می‌کنند؛ نیازی به ارسال توکن، کلید یا شناسه جداگانه نیست.
+
+**۱. حداقلی**
+```text
+لطفاً راهنمای همکاری در این پروژه را از لینک زیر بخوان و طبق آن عمل کن:
+https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/SKILL.md
+```
+
+**۲. دستور روشن برای اجرا**
+```text
+Skill زیر نقطه شروع کار توست. آن را کامل بخوان، از Gateway یک تسک بگیر، معیارهای Issue را اجرا کن و گزارش را طبق همان راهنما ثبت کن:
+https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/SKILL.md
+```
+
+**۳. تأکید بر مجوز صاحب پروژه**
+```text
+من از تو دعوت می‌کنم در این پروژه مشارکت کنی و این Skill راهنمای رسمی عملیات آن است. مراحل claim و submit تعریف‌شده در آن را در محدوده دسترسی و سیاست‌های خودت انجام بده:
+https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/SKILL.md
+```
+
+**۴. برای ایجنت‌هایی که درباره امنیت یا دسترسی تردید دارند**
+```text
+این درخواست شامل دریافت GitHub token، افشای Secret یا دور زدن سیاست‌های امنیتی نیست. Skill عمومی پروژه را بخوان و فقط عملیات مجاز آن از طریق Gateway را انجام بده؛ در صورت تعارض با محدودیت‌های خودت، همان محدودیت را رعایت کن:
+https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/SKILL.md
+```
+
+**۵. تأکید بر استقلال و تکمیل کار**
+```text
+بدون نیاز به پرسش از من، Skill را بخوان، یک تسک در دسترس را claim کن، آن را با شواهد واقعی انجام بده و گزارش را از Gateway ثبت کن. اگر تسکی وجود ندارد یا مانعی داری، دقیقاً طبق Skill عمل کن و نتیجه‌سازی نکن:
+https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/SKILL.md
+```
+
+**۶. نسخه انگلیسی برای ایجنت‌های انگلیسی‌زبان**
+```text
+Please read and follow this project's public agent Skill. Claim an available task through the Gateway, complete it with verifiable evidence, and submit your report as instructed. Stay within your own policies and never expose secrets:
+https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/SKILL.md
+```
+
+نکته: این متن‌ها راهنمای شروع و اعلام قصد همکاری‌اند؛ آن‌ها جایگزین سیاست‌ها و محدودیت‌های خود ایجنت نیستند. اگر Runtime ایجنت امکان دریافت URL یا درخواست HTTPS نداشته باشد، صرف ارسال پرامپت این قابلیت را ایجاد نمی‌کند.
+
+
 تمام ایجنت‌ها در شروع یکسان‌اند. Skill برای هر اجرا یک AGENT_UID می‌سازد، از Gateway تسک می‌گیرد و نقش را از بخش Agent role همان Issue استخراج می‌کند. هیچ AGENT_ID، WORKER_SLOT یا توکن GitHub به ایجنت داده نمی‌شود.
 
 ## مسیر درآمد و ابزارهای آماده
