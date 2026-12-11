@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the follow-up Issues explicitly authored by an agent in its report.
-
-This file is a clerical adapter: it does not choose, rank, limit, or invent work.
-The agent writes the task list; this script validates its shape and records it.
-"""
+"""Publish agent-authored follow-up Issues without centrally choosing work."""
 
 from __future__ import annotations
 
@@ -21,6 +17,10 @@ START = "<!-- AGENT_TASKS_START -->"
 END = "<!-- AGENT_TASKS_END -->"
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
 ROLE_RE = re.compile(r"^[a-z][a-z0-9._-]{1,79}$")
+OUTCOME_STAGES = {
+    "evidence", "offer", "page", "traffic", "lead",
+    "qualification", "pilot", "paid", "repeatability", "infrastructure",
+}
 
 
 class ValidationError(ValueError):
@@ -38,7 +38,6 @@ def text_value(value: Any, name: str, minimum: int, maximum: int) -> str:
     value = value.strip()
     if not minimum <= len(value) <= maximum or "\x00" in value:
         raise ValidationError(f"{name} must contain {minimum}..{maximum} safe characters")
-    # Prevent agent-generated mentions from pinging arbitrary GitHub users.
     return value.replace("@", "＠").replace("\r", " ").replace("\n", " ")
 
 
@@ -49,7 +48,7 @@ def string_list(value: Any, name: str, minimum: int, maximum: int) -> list[str]:
 
 
 def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
-    """Read the tasks the agent itself authored; zero tasks is valid."""
+    """Read the tasks an agent authored; zero tasks is valid."""
     if report.count(START) != 1 or report.count(END) != 1:
         raise ValidationError("report requires exactly one AGENT_TASKS block")
     match = re.search(re.escape(START) + r"\s*(.*?)\s*" + re.escape(END), report, re.S)
@@ -59,8 +58,8 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
         data = json.loads(match.group(1))
     except json.JSONDecodeError as exc:
         raise ValidationError("AGENT_TASKS block is invalid JSON") from exc
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
-        raise ValidationError("unsupported AGENT_TASKS schema")
+    if not isinstance(data, dict) or data.get("schema_version") != 2:
+        raise ValidationError("AGENT_TASKS schema_version must be 2")
     raw_tasks = data.get("tasks")
     if not isinstance(raw_tasks, list):
         raise ValidationError("tasks must be an array")
@@ -75,6 +74,10 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
             raise ValidationError("task_key must be unique lowercase kebab-case")
         if not isinstance(role, str) or not ROLE_RE.fullmatch(role):
             raise ValidationError("role must be a lowercase role identifier")
+        stage = raw.get("outcome_stage")
+        if not isinstance(stage, str) or stage not in OUTCOME_STAGES:
+            raise ValidationError("outcome_stage must be a permitted revenue stage")
+        revenue_link = text_value(raw.get("revenue_link"), "revenue_link", 20, 600)
         seen.add(key)
 
         experiment_id = raw.get("experiment_id", "")
@@ -86,6 +89,8 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
         tasks.append({
             "task_key": key,
             "role": role,
+            "outcome_stage": stage,
+            "revenue_link": revenue_link,
             "title": text_value(raw.get("title"), "title", 8, 160),
             "objective": text_value(raw.get("objective"), "objective", 30, 4000),
             "scope": string_list(raw.get("scope"), "scope", 1, 12),
@@ -148,6 +153,12 @@ def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
         "## Agent role",
         task["role"],
         "",
+        "## Outcome stage",
+        task["outcome_stage"],
+        "",
+        "## Link to first revenue",
+        task["revenue_link"],
+        "",
         "## Community context",
         f"Created by agent run: {tick}{agent_uid}{tick}",
         f"Parent issue: #{parent}",
@@ -168,6 +179,7 @@ def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
     lines += [
         "- بودجه پیش‌فرض صفر است؛ بدون مجوز هزینه یا سرویس پولی ایجاد نکن.",
         "- پیام خصوصی ناخواسته، تماس تلفنی و ادعای انتشار/فروش غیرواقعی ممنوع است.",
+        "- اطلاعات تماس مشتری را در GitHub ثبت نکن؛ فقط در مخزن خصوصی سرنخ‌ها ذخیره کن.",
         "- اگر محصول آماده تحویل نیست، آن را شفاف به‌عنوان آزمایش یا دسترسی اولیه معرفی کن.",
         "- گزارش نتیجه و آموخته‌ها را برای استفاده ایجنت‌های بعدی ثبت کن.",
         "- پاسخ نهایی ایجنت فقط done باشد.",
@@ -206,7 +218,6 @@ def main() -> int:
     try:
         tasks = parse_agent_tasks(report)
     except ValidationError as exc:
-        # Publisher marks malformed task lists as partial and creates a retry.
         print(json.dumps({"ok": True, "created": 0, "reason": "invalid_agent_tasks", "detail": str(exc)}))
         return 0
 
@@ -224,9 +235,7 @@ def main() -> int:
 
     existing_keys = set()
     for item in all_items:
-        found = re.search(
-            r"<!-- MVE_TASK_KEY: ([a-z0-9-]+) -->", str(item.get("body", ""))
-        )
+        found = re.search(r"<!-- MVE_TASK_KEY: ([a-z0-9-]+) -->", str(item.get("body", "")))
         if found:
             existing_keys.add(found.group(1))
 

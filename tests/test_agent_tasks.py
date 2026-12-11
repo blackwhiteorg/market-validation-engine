@@ -7,12 +7,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from publish_agent_tasks import ValidationError, parse_agent_tasks, status_of
 
 
-def report_for(tasks, status="completed"):
+def report_for(tasks, status="completed", schema_version=2):
     return (
         "TASK: #19\n"
         f"STATUS: {status}\n"
         "<!-- AGENT_TASKS_START -->\n"
-        + json.dumps({"schema_version": 1, "tasks": tasks})
+        + json.dumps({"schema_version": schema_version, "tasks": tasks})
         + "\n<!-- AGENT_TASKS_END -->\n"
     )
 
@@ -23,6 +23,8 @@ def one_task(key="research-customer-problem", **overrides):
         "role": "market-researcher",
         "title": "Validate the selected customer problem",
         "objective": "Collect direct evidence that this customer group has this recurring problem.",
+        "outcome_stage": "evidence",
+        "revenue_link": "This proves a costly customer problem and identifies a buyer for a testable offer.",
         "scope": ["Find public first-hand discussions from the target customer group."],
         "deliverables": ["A concise evidence report with source links."],
         "acceptance_criteria": ["At least three independent first-hand sources are documented."],
@@ -37,6 +39,7 @@ class AgentTaskTests(unittest.TestCase):
         tasks = parse_agent_tasks(report_for([one_task()]))
         self.assertEqual(len(tasks), 1)
         self.assertEqual(tasks[0]["task_key"], "research-customer-problem")
+        self.assertEqual(tasks[0]["outcome_stage"], "evidence")
 
     def test_agent_can_create_many_tasks_when_needed(self):
         tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(8)]
@@ -59,6 +62,17 @@ class AgentTaskTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for([one_task(role="Researcher / analyst")]))
 
+    def test_invalid_outcome_stage_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(outcome_stage="busywork")]))
+
+    def test_revenue_link_is_required(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(revenue_link="too short")]))
+
+    def test_old_schema_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task()], schema_version=1))
 
     def test_invalid_status_falls_back_to_partial(self):
         self.assertEqual(status_of("STATUS: completed!"), "partial")

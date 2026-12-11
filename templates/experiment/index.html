@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-experiment-id="replace-with-experiment-id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>قالب آزمایش بازار</title>
+  <style>
+    :root { color-scheme: light; font-family: Tahoma, Arial, sans-serif; background: #f5f7fb; color: #172033; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.8; }
+    .wrap { width: min(760px, calc(100% - 32px)); margin: 36px auto; }
+    .panel { background: white; border: 1px solid #e5e9f2; border-radius: 22px; padding: clamp(20px, 5vw, 42px); box-shadow: 0 18px 55px rgba(20,35,70,.06); }
+    .notice { margin-bottom: 16px; padding: 12px 16px; background: #fff4db; border: 1px solid #f1d8a1; border-radius: 12px; color: #664a10; font-size: 13px; }
+    h1 { font-size: clamp(27px, 5vw, 42px); line-height: 1.4; margin: 0 0 16px; }
+    h2 { font-size: 21px; margin: 28px 0 8px; }
+    p { color: #526078; }
+    .price { background: #f2f5fb; border-radius: 12px; padding: 14px 16px; color: #27344a; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+    button { border: 0; border-radius: 12px; background: #172f57; color: white; padding: 13px 20px; min-height: 48px; font: inherit; cursor: pointer; }
+    button.secondary { background: #e9eef7; color: #172f57; }
+    form { display: grid; gap: 12px; margin-top: 18px; }
+    label { display: grid; gap: 5px; font-weight: 600; }
+    input, select, textarea { width: 100%; border: 1px solid #d6dce8; border-radius: 10px; padding: 12px; font: inherit; background: white; color: #172033; }
+    textarea { min-height: 105px; resize: vertical; }
+    .check { display: flex; align-items: flex-start; gap: 9px; font-weight: 400; font-size: 13px; color: #526078; }
+    .check input { width: auto; margin-top: 7px; }
+    .muted { font-size: 12px; color: #768197; }
+    .success, .error { display: none; padding: 12px; border-radius: 10px; }
+    .success { background: #e8f7ed; color: #1b6331; }
+    .error { background: #fff0ef; color: #8f2922; }
+    footer { text-align: center; margin: 20px; color: #8a93a3; font-size: 12px; }
+    .trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  </style>
+</head>
+<body>
+  <main class="wrap" id="experiment"
+    data-endpoint="https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/lead-capture">
+    <div class="notice">قالب آماده آزمایش است؛ پیش از انتشار، تمام متن‌های نمونه، شناسه آزمایش، پیشنهاد، قیمت و شرایط را واقعی و دقیق جایگزین کنید.</div>
+    <section class="panel">
+      <p><strong>[نام برند یا ارائه‌دهنده]</strong></p>
+      <h1>[نتیجه مشخصی که برای یک گروه مشتری ایجاد می‌کنید]</h1>
+      <p>[مشکل مشخص مشتری را توضیح دهید. از ادعای اثبات‌نشده یا وعده غیرواقعی استفاده نکنید.]</p>
+
+      <div class="price"><strong>پیشنهاد و شرایط:</strong> [محدوده خدمت، زمان تحویل و قیمت یا قیمت پایلوت را شفاف بنویسید.]</div>
+
+      <h2>این پیشنهاد برای چه کسی مناسب است؟</h2>
+      <p>[مخاطب هدف و مواردی که این پیشنهاد پوشش نمی‌دهد.]</p>
+
+      <h2>در صورت درخواست چه اتفاقی می‌افتد؟</h2>
+      <p>[مراحل پاسخ‌گویی، دمو یا پایلوت را دقیق و بدون وعده‌ای که قادر به انجامش نیستید توضیح دهید.]</p>
+
+      <div class="actions">
+        <button type="button" data-intent="demo">درخواست دمو</button>
+        <button type="button" class="secondary" data-intent="pilot">درخواست پایلوت</button>
+      </div>
+
+      <h2 id="request">درخواست خود را ثبت کنید</h2>
+      <p>فقط برای پاسخ به همین درخواست و از راه ارتباطی انتخابی شما از اطلاعات تماس استفاده می‌شود.</p>
+      <form id="lead-form">
+        <label>روش تماس ترجیحی
+          <select name="contact_method" required>
+            <option value="email">ایمیل</option>
+            <option value="telegram">تلگرام</option>
+            <option value="phone">تلفن</option>
+          </select>
+        </label>
+        <label>راه ارتباطی شما
+          <input name="contact_value" maxlength="320" required placeholder="ایمیل، نام کاربری تلگرام یا شماره تماس">
+        </label>
+        <label>نام (اختیاری)
+          <input name="contact_name" maxlength="100">
+        </label>
+        <label>نیاز یا توضیح کوتاه (اختیاری)
+          <textarea name="need_description" maxlength="2000" placeholder="چه مسئله‌ای می‌خواهید حل شود؟"></textarea>
+        </label>
+        <label>نوع درخواست
+          <select name="intent" required>
+            <option value="contact">پرسش یا تماس درباره پیشنهاد</option>
+            <option value="demo">درخواست دمو</option>
+            <option value="pilot">درخواست اجرای پایلوت</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="consent" required>
+          <span>موافقم فقط برای پاسخ به همین درخواست، از راه ارتباطی انتخابی من تماس گرفته شود. این رضایت به معنی عضویت در خبرنامه یا دریافت پیام تبلیغاتی نیست.</span>
+        </label>
+        <label class="trap" aria-hidden="true">وب‌سایت
+          <input name="website" tabindex="-1" autocomplete="off">
+        </label>
+        <button id="submit-button" type="submit">ارسال درخواست</button>
+        <div id="success" class="success" role="status">درخواست شما ثبت شد.</div>
+        <div id="error" class="error" role="alert">ثبت درخواست انجام نشد. لطفاً دوباره تلاش کنید.</div>
+      </form>
+      <p class="muted">اطلاعات تماس در مخزن عمومی یا نشانی صفحه منتشر نمی‌شود.</p>
+    </section>
+    <footer>شناسه آزمایش: <span id="experiment-label"></span></footer>
+  </main>
+
+  <script>
+    (() => {
+      const root = document.getElementById("experiment");
+      const form = document.getElementById("lead-form");
+      const endpoint = root.dataset.endpoint;
+      const experimentId = document.documentElement.dataset.experimentId;
+      const label = document.getElementById("experiment-label");
+      const submit = document.getElementById("submit-button");
+      const success = document.getElementById("success");
+      const error = document.getElementById("error");
+      const intentField = form.elements.intent;
+      const params = new URLSearchParams(location.search);
+      label.textContent = experimentId;
+
+      const getSessionId = () => {
+        const key = "mve_session_" + experimentId;
+        let value = sessionStorage.getItem(key);
+        if (!value) {
+          value = crypto.randomUUID();
+          sessionStorage.setItem(key, value);
+        }
+        return value;
+      };
+
+      const context = () => ({
+        experiment_id: experimentId,
+        session_id: getSessionId(),
+        language: document.documentElement.lang || "fa",
+        page_path: location.pathname,
+        utm_source: params.get("utm_source") || "",
+        utm_medium: params.get("utm_medium") || "",
+        utm_campaign: params.get("utm_campaign") || "",
+        utm_content: params.get("utm_content") || "",
+        utm_term: params.get("utm_term") || ""
+      });
+
+      const sendEvent = (eventType) => {
+        if (!experimentId || experimentId === "replace-with-experiment-id") return;
+        fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "event", event_type: eventType, ...context() }),
+          keepalive: true
+        }).catch(() => {});
+      };
+
+      if (experimentId && experimentId !== "replace-with-experiment-id") {
+        sendEvent("page_view");
+        sendEvent("lead_form_view");
+      }
+
+      document.querySelectorAll("[data-intent]").forEach((button) => {
+        button.addEventListener("click", () => {
+          intentField.value = button.dataset.intent;
+          sendEvent("cta_click");
+          document.getElementById("request").scrollIntoView({ behavior: "smooth" });
+        });
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        success.style.display = "none";
+        error.style.display = "none";
+        if (!form.reportValidity()) return;
+        if (!experimentId || experimentId === "replace-with-experiment-id") {
+          error.textContent = "شناسه آزمایش هنوز تنظیم نشده است.";
+          error.style.display = "block";
+          return;
+        }
+        submit.disabled = true;
+        const values = new FormData(form);
+        const idempotencyKey = crypto.randomUUID();
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "lead",
+              ...context(),
+              idempotency_key: idempotencyKey,
+              contact_method: values.get("contact_method"),
+              contact_value: values.get("contact_value"),
+              contact_name: values.get("contact_name"),
+              need_description: values.get("need_description"),
+              intent: values.get("intent"),
+              consent: values.get("consent") === "on",
+              website: values.get("website")
+            })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || result.ok !== true) throw new Error(result.error || "submit_failed");
+          form.reset();
+          success.style.display = "block";
+        } catch {
+          error.style.display = "block";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
