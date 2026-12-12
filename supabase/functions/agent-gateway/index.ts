@@ -7,7 +7,6 @@ const REPOSITORY = 'blackwhiteorg/market-validation-engine';
 const GITHUB_API = 'https://api.github.com';
 const MAX_REPORT_BYTES = 45 * 1024;
 const CLAIM_TTL_MS = 20 * 60 * 1000;
-const MAX_CLAIM_LIFETIME_MS = 3 * 60 * 60 * 1000;
 const MAX_CHECKPOINT_BYTES = 16 * 1024;
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -273,8 +272,8 @@ async function renew(req: Request, agentUid: string, input: Record<string, unkno
   return reply(200, { ok: true, status: 'renewed', expires_at: expiry });
 }
 
-async function checkpoint(agentUid: string, input: Record<string, unknown>): Promise<Response> {
-  if (!await checkRateLimit(new Request('https://gateway.invalid', { headers: {} }), 'checkpoint')) {
+async function checkpoint(req: Request, agentUid: string, input: Record<string, unknown>): Promise<Response> {
+  if (!await checkRateLimit(req, 'checkpoint')) {
     return reply(429, { ok: false, error: 'rate_limited' });
   }
   const claimId = input.claim_id, issueNumber = input.issue_number, ticket = input.ticket;
@@ -421,7 +420,7 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'claim') return await claim(req, agentUid);
     if (action === 'renew') return await renew(req, agentUid, input);
-    if (action === 'checkpoint') return await checkpoint(agentUid, input);
+    if (action === 'checkpoint') return await checkpoint(req, agentUid, input);
     if (action === 'submit') return await submit(req, agentUid, input);
 
     return reply(400, { ok: false, error: 'unknown_action' });
