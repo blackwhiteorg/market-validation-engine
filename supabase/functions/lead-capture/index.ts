@@ -120,7 +120,7 @@ function validContact(method: string, value: string): boolean {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { status: 204, headers: HEADERS });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
   if (req.method !== "POST") return reply(405, { ok: false, error: "method_not_allowed" });
 
   try {
