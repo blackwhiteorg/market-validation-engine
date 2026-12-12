@@ -112,6 +112,12 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(issue_dependencies(issue), ["first-step", "second-step"])
         self.assertEqual(issue_dependencies({"body": "<!-- MVE_DEPENDS_ON: -->"}), [])
 
+    def test_older_reports_default_to_a_safe_ninety_minute_timebox(self):
+        old_task = one_task()
+        old_task.pop("timebox_minutes")
+        parsed = parse_agent_tasks(report_for([old_task]))
+        self.assertEqual(parsed[0]["timebox_minutes"], 90)
+
     def test_task_must_fit_the_two_hour_runtime_limit(self):
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for([one_task(timebox_minutes=121)]))
