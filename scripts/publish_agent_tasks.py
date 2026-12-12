@@ -98,8 +98,24 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
         ):
             raise ValidationError("experiment_id must be lowercase kebab-case")
 
+        timebox = raw.get("timebox_minutes")
+        if isinstance(timebox, bool) or not isinstance(timebox, int) or not 1 <= timebox <= 120:
+            raise ValidationError("timebox_minutes must be an integer from 1 to 120")
+
+        depends_on = raw.get("depends_on", [])
+        if (
+            not isinstance(depends_on, list)
+            or len(depends_on) > 5
+            or any(not isinstance(item, str) or not KEY_RE.fullmatch(item) for item in depends_on)
+            or len(set(depends_on)) != len(depends_on)
+            or key in depends_on
+        ):
+            raise ValidationError("depends_on must contain up to 5 unique, valid prior task keys")
+
         tasks.append({
             "task_key": key,
+            "timebox_minutes": timebox,
+            "depends_on": depends_on,
             "role": role,
             "outcome_stage": stage,
             "revenue_link": revenue_link,
@@ -159,6 +175,81 @@ def all_issues() -> list[dict[str, Any]]:
     return result
 
 
+def issue_task_key(issue: dict[str, Any]) -> str | None:
+    match = re.search(r"<!-- MVE_TASK_KEY: ([a-z0-9-]+) -->", str(issue.get("body", "")))
+    return match.group(1) if match else None
+
+
+def issue_labels(issue: dict[str, Any]) -> set[str]:
+    labels = issue.get("labels") or []
+    return {
+        str(item.get("name", "") if isinstance(item, dict) else item).lower()
+        for item in labels
+    }
+
+
+def issue_is_done(issue: dict[str, Any]) -> bool:
+    return str(issue.get("state", "")).lower() == "closed" and "status:done" in issue_labels(issue)
+
+
+def issue_dependencies(issue: dict[str, Any]) -> list[str]:
+    match = re.search(r"<!-- MVE_DEPENDS_ON: ([a-z0-9,-]*) -->", str(issue.get("body", "")))
+    if not match or not match.group(1):
+        return []
+    return match.group(1).split(",")
+
+
+def ensure_waiting_label() -> None:
+    labels = github_api("GET", f"/repos/{REPO}/labels?per_page=100")
+    if any(str(item.get("name", "")).lower() == "status:waiting" for item in labels):
+        return
+    try:
+        github_api(
+            "POST",
+            f"/repos/{REPO}/labels",
+            {
+                "name": "status:waiting",
+                "color": "D4C5F9",
+                "description": "Waiting for prerequisite task keys to be completed",
+            },
+        )
+    except RuntimeError:
+        # Another concurrent publisher may have created the same label.
+        labels = github_api("GET", f"/repos/{REPO}/labels?per_page=100")
+        if not any(str(item.get("name", "")).lower() == "status:waiting" for item in labels):
+            raise
+
+
+def activate_ready_waiting_tasks(items: list[dict[str, Any]]) -> list[int]:
+    """Release dependent Issues only after every prerequisite has status:done."""
+    by_key: dict[str, dict[str, Any]] = {}
+    for item in items:
+        key = issue_task_key(item)
+        if key:
+            by_key[key] = item
+
+    activated: list[int] = []
+    for item in items:
+        if item.get("state") != "open" or "status:waiting" not in issue_labels(item):
+            continue
+        dependencies = issue_dependencies(item)
+        if not dependencies:
+            continue
+        prerequisites = [by_key.get(key) for key in dependencies]
+        if any(prerequisite is None or not issue_is_done(prerequisite) for prerequisite in prerequisites):
+            continue
+
+        remaining_labels = sorted(issue_labels(item) - {"status:waiting"})
+        github_api(
+            "PATCH",
+            f"/repos/{REPO}/issues/{item['number']}",
+            {"labels": remaining_labels},
+        )
+        item["labels"] = [{"name": label} for label in remaining_labels]
+        activated.append(int(item["number"]))
+    return activated
+
+
 def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
     tick = chr(96)
     lines = [
@@ -175,7 +266,12 @@ def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
         f"Created by agent run: {tick}{agent_uid}{tick}",
         f"Parent issue: #{parent}",
         "Task key: " + tick + task["task_key"] + tick,
+        f"Timebox: {task['timebox_minutes']} minutes (single Runtime wake; maximum 120 minutes)",
     ]
+    if task["depends_on"]:
+        lines += ["", "## Depends on Task Keys"]
+        lines += ["- " + tick + key + tick for key in task["depends_on"]]
+    lines += ["", "<!-- MVE_DEPENDS_ON: " + ",".join(task["depends_on"]) + " -->"]
     if task["experiment_id"]:
         lines.append("Experiment ID: " + tick + task["experiment_id"] + tick)
     if task["market"]:
@@ -242,35 +338,72 @@ def main() -> int:
         "GET", f"/repos/{REPO}/issues/{issue_number}/comments?per_page=100"
     )
     if any(applied_marker in str(item.get("body", "")) for item in comments):
-        print('{"ok":true,"created":0,"reason":"already_published"}')
+        activated = activate_ready_waiting_tasks(all_items)
+        print(json.dumps({
+            "ok": True, "created": 0, "reason": "already_published",
+            "waiting_activated": activated,
+        }))
         return 0
 
     existing_keys = set()
+    by_key: dict[str, dict[str, Any]] = {}
     for item in all_items:
-        found = re.search(r"<!-- MVE_TASK_KEY: ([a-z0-9-]+) -->", str(item.get("body", "")))
-        if found:
-            existing_keys.add(found.group(1))
+        key = issue_task_key(item)
+        if key:
+            existing_keys.add(key)
+            by_key[key] = item
 
-    created, duplicates = [], []
+    created, duplicates, waiting = [], [], []
     for task in tasks:
         if task["task_key"] in existing_keys:
             duplicates.append(task["task_key"])
             continue
+
+        missing_dependencies = [key for key in task["depends_on"] if key not in by_key]
+        if missing_dependencies:
+            raise ValidationError(
+                "depends_on references unknown or not-yet-created task keys: "
+                + ", ".join(missing_dependencies)
+            )
+
+        waiting_for = [
+            key for key in task["depends_on"]
+            if not issue_is_done(by_key[key])
+        ]
+        if waiting_for:
+            ensure_waiting_label()
+
         result = github_api(
             "POST",
             f"/repos/{REPO}/issues",
             {
                 "title": ("[AGENT-TASK] " + task["title"])[:240],
                 "body": make_issue_body(task, issue_number, agent_uid),
+                **({"labels": ["status:waiting"]} if waiting_for else {}),
             },
         )
-        created.append({
-            "task_key": task["task_key"],
-            "number": result.get("number"),
-            "url": result.get("html_url"),
-        })
+        created_issue = result if isinstance(result, dict) else {}
+        created_issue.setdefault("number", None)
+        created_issue.setdefault("title", "[AGENT-TASK] " + task["title"])
+        created_issue.setdefault("body", make_issue_body(task, issue_number, agent_uid))
+        created_issue.setdefault("state", "open")
+        created_issue.setdefault("labels", [{"name": "status:waiting"}] if waiting_for else [])
+        all_items.append(created_issue)
+        by_key[task["task_key"]] = created_issue
         existing_keys.add(task["task_key"])
 
+        item_summary = {
+            "task_key": task["task_key"],
+            "number": created_issue.get("number"),
+            "url": created_issue.get("html_url"),
+            "timebox_minutes": task["timebox_minutes"],
+            "depends_on": task["depends_on"],
+        }
+        created.append(item_summary)
+        if waiting_for:
+            waiting.append({**item_summary, "waiting_for": waiting_for})
+
+    activated = activate_ready_waiting_tasks(all_items)
     lines = [
         applied_marker,
         "این تسک‌ها را خود ایجنت پیشنهاد داده است؛ این فرایند فقط آن‌ها را در تابلوی مشترک جامعه ثبت کرده است.",
@@ -280,6 +413,11 @@ def main() -> int:
         lines += [f"- [{item['task_key']} — #{item['number']}]({item['url']})" for item in created]
     if duplicates:
         lines.append("تسک‌های تکراری ثبت نشدند: " + ", ".join(duplicates))
+    if waiting:
+        lines.append("تسک‌های وابسته تا تکمیل پیش‌نیازها در وضعیت waiting می‌مانند:")
+        lines += [f"- #{item['number']} منتظر: " + ", ".join(item["waiting_for"]) for item in waiting]
+    if activated:
+        lines.append("تسک‌های آزادشده پس از تکمیل پیش‌نیاز: " + ", ".join("#" + str(n) for n in activated))
     if not created and not duplicates:
         lines.append("ایجنت کار ضروری دیگری برای واگذاری تشخیص نداده است.")
     github_api(
@@ -292,6 +430,8 @@ def main() -> int:
         "parent_issue": issue_number,
         "created": created,
         "duplicates_skipped": duplicates,
+        "waiting": waiting,
+        "waiting_activated": activated,
     }, ensure_ascii=False))
     return 0
 
