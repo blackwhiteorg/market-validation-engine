@@ -142,7 +142,7 @@ async function getOpenAgentTasks(page: number): Promise<{
   if (!Array.isArray(value)) throw new Error('github_issue_read_invalid_response');
 
   const linkHeader = response.headers.get('Link') ?? '';
-  const lastMatch = linkHeader.match(/[?&]page=(\\d+)[^>]*>;\\s*rel="last"/i);
+  const lastMatch = linkHeader.match(/[?&]page=(\d+)[^>]*>;\s*rel="last"/i);
   const lastPage = Math.min(
     MAX_TASK_PAGES,
     lastMatch ? Math.max(1, Number(lastMatch[1])) : page,
