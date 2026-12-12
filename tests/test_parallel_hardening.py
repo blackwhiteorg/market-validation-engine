@@ -44,7 +44,11 @@ class ParallelHardeningTests(unittest.TestCase):
         # The skill writes these calls as JSON, so match the real payload text.
         self.assertIn('"action": "renew"', protocol)
         self.assertIn('"action": "checkpoint"', protocol)
-        self.assertIn("۳ ساعت", protocol)
+        self.assertIn("دو ساعت", protocol)
+        migration_files = list((ROOT / "supabase/migrations").glob("*agent_claim_two_hour_limit.sql"))
+        self.assertTrue(migration_files)
+        migration = migration_files[0].read_text(encoding="utf-8")
+        self.assertIn("interval '2 hours'", migration)
 
     def test_short_entrypoint_exits_no_task_without_loading_protocol(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
