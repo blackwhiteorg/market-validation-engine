@@ -1,0 +1,367 @@
+#!/usr/bin/env python3
+"""Apply an agent-authored change mechanically, inside a hard allowlist.
+
+A report may carry one ``AGENT_APPLY`` block that holds a unified diff. This
+script reads that block from the gateway dispatch event, rejects every path
+that is not explicitly allowlisted, enforces size caps, proves the diff applies
+to the current ``main``, runs the repository test gate, and only then creates a
+branch. Paths in the ``auto`` tier are merged at once; every other path keeps
+the pull request open for one owner click and labels it.
+
+Ordinary report pull requests are untouched: ``publish_agent_report.py`` still
+refuses any report PR that contains more than the report file.
+"""
+
+from __future__ import annotations
+
+import datetime
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ALLOWLIST_PATH = ROOT / ".github" / "agent-apply-allowlist.json"
+API = "https://api.github.com"
+REPO = "blackwhiteorg/market-validation-engine"
+START = "<!-- AGENT_APPLY_START -->"
+END = "<!-- AGENT_APPLY_END -->"
+UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I
+)
+DANGEROUS_HEADERS = (
+    "GIT binary patch",
+    "old mode ",
+    "new mode ",
+    "similarity index",
+    "rename from ",
+    "rename to ",
+    "Subproject commit",
+)
+
+
+def fail(message: str) -> None:
+    print("ERROR: " + message, file=sys.stderr)
+    raise SystemExit(1)
+
+
+def run(*args: str, check: bool = True, stdin: str | None = None):
+    result = subprocess.run(
+        args, cwd=ROOT, text=True, capture_output=True, input=stdin
+    )
+    if check and result.returncode != 0:
+        fail("command failed: " + " ".join(args[:3]) + "\n" + result.stderr[-1500:])
+    return result
+
+
+def github_api(method: str, path: str, payload: object | None = None):
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not token:
+        fail("GITHUB_TOKEN is missing")
+    body = None if payload is None else json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        API + path,
+        data=body,
+        method=method,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer " + token,
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "market-validation-engine-apply",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            raw = response.read()
+            return json.loads(raw.decode("utf-8")) if raw else None
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace")
+        fail("GitHub API " + method + " " + path + " returned "
+             + str(error.code) + ": " + detail[:800])
+
+
+def read_payload() -> dict:
+    if os.environ.get("GITHUB_EVENT_NAME") != "repository_dispatch":
+        fail("unexpected event type")
+    event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if not event_path:
+        fail("GITHUB_EVENT_PATH is missing")
+    with open(event_path, "r", encoding="utf-8") as handle:
+        event = json.load(handle)
+    if event.get("action") != "agent_report":
+        fail("unexpected repository_dispatch event")
+    return event.get("client_payload") or {}
+
+
+def extract_change(report: str) -> tuple[str, str]:
+    """Return (summary, patch). Zero or several blocks are refused."""
+    if report.count(START) == 0 and report.count(END) == 0:
+        return "", ""
+    if report.count(START) != 1 or report.count(END) != 1:
+        fail("apply block must appear exactly once")
+    match = re.search(re.escape(START) + r"\s*(.*?)\s*" + re.escape(END), report, re.S)
+    if not match:
+        fail("malformed apply block")
+    body = match.group(1)
+    fenced = re.fullmatch(r"```[a-zA-Z]*\n(.*?)\n```", body, re.S)
+    if fenced:
+        body = fenced.group(1)
+    # Unified diffs must end with a newline; block markers strip it.
+    if not body.endswith("\n"):
+        body += "\n"
+    return body[:400], body
+
+
+def check_path(path: str) -> None:
+    if not path or path.startswith("/") or "\\" in path:
+        fail("absolute or malformed path: " + path)
+    parts = Path(path).parts
+    if ".." in parts or ".git" in parts:
+        fail("path escapes the repository: " + path)
+    target = ROOT / path
+    if target.is_symlink():
+        fail("symlink is not allowed: " + path)
+
+
+def parse_patch(patch: str, limits: dict) -> list[str]:
+    if len(patch.encode("utf-8")) > limits["max_patch_bytes"]:
+        fail("patch exceeds max_patch_bytes")
+    for line in patch.splitlines():
+        if any(line.startswith(header) for header in DANGEROUS_HEADERS):
+            fail("binary, mode or rename changes are not allowed")
+    paths: list[str] = []
+    for line in patch.splitlines():
+        found = re.match(r"^diff --git a/(\S+) b/(\S+)$", line)
+        if found:
+            if found.group(1) != found.group(2):
+                fail("renames are not allowed")
+            paths.append(found.group(1))
+    if not paths:
+        fail("patch contains no file diff")
+    if len(paths) != len(set(paths)):
+        fail("patch repeats a path")
+    if len(paths) > limits["max_files"]:
+        fail("patch touches too many files")
+    added = sum(len(line) - 1 for line in patch.splitlines()
+                if line.startswith("+") and not line.startswith("+++"))
+    if added > limits["max_added_bytes"]:
+        fail("patch adds too many bytes")
+    for path in paths:
+        check_path(path)
+    return paths
+
+
+def classify(paths: list[str], rules: dict) -> str:
+    """Return 'denied', 'review' or 'auto' for the whole change."""
+    tier = "auto"
+    for path in paths:
+        if any(fnmatch.fnmatchcase(path, pattern) for pattern in rules["denied"]):
+            return "denied"
+        if any(fnmatch.fnmatchcase(path, pattern) for pattern in rules["review"]):
+            tier = "review"
+        elif not any(fnmatch.fnmatchcase(path, pattern) for pattern in rules["auto"]):
+            return "denied"
+    return tier
+
+
+def test_gate() -> list[str]:
+    steps = [
+        ("python3", "-m", "py_compile", *sorted(str(p) for p in (ROOT / "scripts").glob("*.py"))),
+        ("python3", "-m", "unittest", "discover", "-s", "tests"),
+    ]
+    notes: list[str] = []
+    for step in steps:
+        result = subprocess.run(step, cwd=ROOT, text=True, capture_output=True)
+        if result.returncode != 0:
+            fail("test gate failed: " + " ".join(step[:3]) + "\n"
+                 + (result.stdout + result.stderr)[-2000:])
+        notes.append(" ".join(step[:3]) + ": pass")
+    if (ROOT / "supabase/functions").exists():
+        notes.append("deno check: skipped (runtime not guaranteed in this job)")
+    return notes
+
+
+
+def ensure_apply_label() -> None:
+    """Create the owner-review label once, using this job's short-lived token."""
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not token:
+        fail("GITHUB_TOKEN is missing")
+    label_path = "/repos/" + REPO + "/labels/" + urllib.parse.quote("apply:needs-owner", safe="")
+    request = urllib.request.Request(
+        API + label_path,
+        method="GET",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer " + token,
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "market-validation-engine-apply",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=25):
+            return
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace")
+        if error.code != 404:
+            fail("cannot verify apply label: " + str(error.code) + " " + detail[:500])
+    github_api(
+        "POST",
+        "/repos/" + REPO + "/labels",
+        {
+            "name": "apply:needs-owner",
+            "color": "FBCA04",
+            "description": "Agent-authored change requires owner review before merge.",
+        },
+    )
+
+
+def main() -> None:
+    payload = read_payload()
+    claim_id = str(payload.get("claim_id", ""))
+    agent_uid = str(payload.get("agent_uid", ""))
+    issue_number = payload.get("issue_number")
+    report = payload.get("report")
+    report_hash = str(payload.get("report_sha256", ""))
+    dry_run = "--dry-run" in sys.argv
+
+    if not UUID_RE.fullmatch(claim_id) or not UUID_RE.fullmatch(agent_uid):
+        fail("invalid claim or agent UUID")
+    if not isinstance(issue_number, int) or issue_number < 1:
+        fail("invalid issue number")
+    if not isinstance(report, str) or not report.strip():
+        fail("report is empty")
+    actual_report_hash = hashlib.sha256(report.encode("utf-8")).hexdigest()
+    if not re.fullmatch(r"[0-9a-f]{64}", report_hash) or actual_report_hash != report_hash:
+        fail("report hash mismatch")
+
+    summary, patch = extract_change(report)
+    if not patch:
+        print(json.dumps({"ok": True, "status": "no_change"}))
+        return
+
+    rules = json.loads(ALLOWLIST_PATH.read_text(encoding="utf-8"))
+    limits = {
+        "max_patch_bytes": int(rules.get("max_patch_bytes", 24576)),
+        "max_files": int(rules.get("max_files", 8)),
+        "max_added_bytes": int(rules.get("max_added_bytes", 16384)),
+    }
+    paths = parse_patch(patch, limits)
+    tier = classify(paths, rules)
+    if tier == "denied":
+        fail("refusing apply: a path is not allowlisted (" + ", ".join(paths) + ")")
+
+    check = run("git", "apply", "--check", "-p1", stdin=patch, check=False)
+    if check.returncode != 0:
+        fail("patch does not apply to current main\n" + check.stderr[-1200:])
+
+    run("git", "apply", "-p1", stdin=patch)
+    for path in paths:
+        if not (ROOT / path).exists():
+            fail("patched file is missing: " + path)
+    notes = test_gate()
+
+    patch_hash = hashlib.sha256(patch.encode("utf-8")).hexdigest()
+    branch = "agent-apply/issue-" + str(issue_number) + "-" + claim_id[:8]
+    result = {
+        "ok": True,
+        "status": "validated",
+        "tier": tier,
+        "branch": branch,
+        "paths": paths,
+        "patch_sha256": patch_hash,
+        "summary": summary,
+        "gates": notes,
+    }
+    if dry_run:
+        run("git", "checkout", "--", ".")
+        print(json.dumps(result, ensure_ascii=False))
+        return
+
+    run("git", "config", "user.name", "github-actions[bot]")
+    run("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+    # Discard the gated worktree copy, then apply once on a clean branch.
+    run("git", "checkout", "-f", "-B", branch, "origin/main")
+    run("git", "apply", "-p1", stdin=patch)
+    run("git", "add", "--", *paths)
+    staged = run("git", "diff", "--cached", "--name-only").stdout.split()
+    if sorted(staged) != sorted(paths):
+        fail("staged files differ from the allowlisted change")
+    run("git", "commit", "-m",
+        "Apply agent change for issue #" + str(issue_number) + "\n\n"
+        "patch-sha256: " + patch_hash + "\nagent: " + agent_uid + "\nclaim: " + claim_id)
+    run("git", "push", "origin", "HEAD:refs/heads/" + branch)
+
+    head = urllib.parse.quote("blackwhiteorg:" + branch, safe="")
+    pulls = github_api(
+        "GET", "/repos/" + REPO + "/pulls?state=all&head=" + head + "&base=main&per_page=10"
+    )
+    body = (
+        "تغییر مکانیکی اعمال‌شده توسط مسیر مجاز.\n\n"
+        "- تسک: [#" + str(issue_number) + "](https://github.com/" + REPO + "/issues/"
+        + str(issue_number) + ")\n"
+        "- اجرا: `" + agent_uid + "` — Claim: `" + claim_id + "`\n"
+        "- tier: `" + tier + "`\n"
+        "- patch sha256: `" + patch_hash + "`\n"
+        "- مسیرها: " + ", ".join("`" + item + "`" for item in paths) + "\n\n"
+        "دروازه‌های اجراشده: " + "; ".join(notes) + "\n\n"
+        "بازگردانی: `git revert <squash-commit>` روی main.\n"
+        "<!-- AGENT_APPLY_PATCH: " + patch_hash + " -->"
+    )
+    if pulls:
+        pull_request = pulls[0]
+    else:
+        pull_request = github_api(
+            "POST",
+            "/repos/" + REPO + "/pulls",
+            {"title": "[AGENT-APPLY] #" + str(issue_number) + " — " + paths[0],
+             "head": branch, "base": "main", "body": body},
+        )
+    pr_url = str(pull_request.get("html_url", ""))
+    pr_number = int(pull_request["number"])
+    result.update({"pull_request": pr_url})
+
+    if pull_request.get("merged"):
+        result["status"] = "already_applied"
+        print(json.dumps(result, ensure_ascii=False))
+        return
+
+    files = github_api("GET", "/repos/" + REPO + "/pulls/" + str(pr_number) + "/files?per_page=100")
+    if sorted(str(item.get("filename", "")) for item in files) != sorted(paths):
+        fail("pull request contains unexpected files")
+
+    if tier == "auto":
+        current = github_api("GET", "/repos/" + REPO + "/pulls/" + str(pr_number))
+        merge = github_api(
+            "PUT",
+            "/repos/" + REPO + "/pulls/" + str(pr_number) + "/merge",
+            {"merge_method": "squash", "sha": (current.get("head") or {}).get("sha")},
+        )
+        if not merge or merge.get("merged") is not True:
+            fail("GitHub did not confirm the apply merge")
+        result["status"] = "applied"
+        result["merge_sha"] = merge.get("sha")
+    else:
+        result["status"] = "awaiting_owner_merge"
+        ensure_apply_label()
+        github_api(
+            "POST",
+            "/repos/" + REPO + "/issues/" + str(pr_number) + "/labels",
+            {"labels": ["apply:needs-owner"]},
+        )
+    print(json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError) as error:
+        fail(str(error))

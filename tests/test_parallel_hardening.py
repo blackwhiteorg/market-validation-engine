@@ -41,8 +41,9 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("agent_save_progress", gateway)
         self.assertIn("agent_get_progress", gateway)
         self.assertIn("MAX_CHECKPOINT_BYTES = 16 * 1024", gateway)
-        self.assertIn("action=renew", skill)
-        self.assertIn("action=checkpoint", skill)
+        # The skill writes these calls as JSON, so match the real payload text.
+        self.assertIn('"action": "renew"', skill)
+        self.assertIn('"action": "checkpoint"', skill)
         self.assertIn("۳ ساعت", skill)
 
     def test_scale_document_states_limits_instead_of_claiming_certification(self):
