@@ -44,7 +44,11 @@ class ParallelHardeningTests(unittest.TestCase):
         # The skill writes these calls as JSON, so match the real payload text.
         self.assertIn('"action": "renew"', protocol)
         self.assertIn('"action": "checkpoint"', protocol)
-        self.assertIn("۳ ساعت", protocol)
+        self.assertIn("دو ساعت", protocol)
+        migration_files = list((ROOT / "supabase/migrations").glob("*agent_claim_two_hour_limit.sql"))
+        self.assertTrue(migration_files)
+        migration = migration_files[0].read_text(encoding="utf-8")
+        self.assertIn("interval '2 hours'", migration)
 
     def test_short_entrypoint_exits_no_task_without_loading_protocol(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
@@ -52,6 +56,17 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("EXECUTION.md", skill)
         self.assertLess(len(skill), 3000)
         self.assertNotIn("اگر Gateway پاسخ no_task داد نیز فقط done اعلام کن", skill)
+        self.assertIn("حداکثر دو ساعت", skill)
+
+    def test_gateway_excludes_waiting_prerequisite_tasks(self):
+        gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
+        self.assertIn("'status:waiting'", gateway)
+
+    def test_runtime_boundary_is_external_and_fixed(self):
+        doc = (ROOT / "docs/runtime-boundary.md").read_text(encoding="utf-8")
+        self.assertIn("خارج از این اکوسیستم", doc)
+        self.assertIn("حداکثر دو ساعت", doc)
+        self.assertIn("یک بیداری", doc)
 
     def test_scale_document_states_limits_instead_of_claiming_certification(self):
         doc = (ROOT / "docs/scale-readiness.md").read_text(encoding="utf-8")

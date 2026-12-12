@@ -4,7 +4,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from publish_agent_tasks import ValidationError, parse_agent_tasks, should_publish_followups, status_of
+from publish_agent_tasks import (
+    ValidationError, dependencies_satisfied, issue_dependencies, issue_is_done,
+    parse_agent_tasks, should_publish_followups, status_of,
+)
 
 
 def report_for(tasks, status="completed", schema_version=2):
@@ -29,6 +32,8 @@ def one_task(key="research-customer-problem", **overrides):
         "deliverables": ["A concise evidence report with source links."],
         "acceptance_criteria": ["At least three independent first-hand sources are documented."],
         "constraints": ["Do not invent demand or willingness to pay."],
+        "timebox_minutes": 90,
+        "depends_on": [],
     }
     task.update(overrides)
     return task
@@ -40,6 +45,8 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(len(tasks), 1)
         self.assertEqual(tasks[0]["task_key"], "research-customer-problem")
         self.assertEqual(tasks[0]["outcome_stage"], "evidence")
+        self.assertEqual(tasks[0]["timebox_minutes"], 90)
+        self.assertEqual(tasks[0]["depends_on"], [])
 
     def test_agent_can_create_at_most_three_followup_tasks(self):
         tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(3)]
@@ -74,6 +81,48 @@ class AgentTaskTests(unittest.TestCase):
     def test_revenue_link_is_required(self):
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for([one_task(revenue_link="too short")]))
+
+    def test_task_can_depend_on_a_previously_created_task_key(self):
+        tasks = parse_agent_tasks(report_for([one_task(depends_on=["prior-task-key"])]))
+        self.assertEqual(tasks[0]["depends_on"], ["prior-task-key"])
+
+    def test_duplicate_or_invalid_prerequisites_are_rejected(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(depends_on=["prior-task-key", "prior-task-key"])]))
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(depends_on=["NOT VALID"])]))
+
+    def test_task_cannot_depend_on_itself(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(depends_on=["research-customer-problem"])]))
+
+    def test_prerequisite_is_only_satisfied_by_closed_status_done_issue(self):
+        completed = {"state": "closed", "labels": [{"name": "status:done"}]}
+        open_done_label = {"state": "open", "labels": [{"name": "status:done"}]}
+        unverified = {"state": "closed", "labels": [{"name": "status:unverified"}]}
+        self.assertTrue(issue_is_done(completed))
+        self.assertFalse(issue_is_done(open_done_label))
+        self.assertFalse(issue_is_done(unverified))
+        self.assertTrue(dependencies_satisfied(["prior-task"], {"prior-task": completed}))
+        self.assertFalse(dependencies_satisfied(["prior-task"], {"prior-task": open_done_label}))
+        self.assertFalse(dependencies_satisfied(["missing-task"], {}))
+
+    def test_dependency_marker_is_readable_for_unblocking(self):
+        issue = {"body": "<!-- MVE_DEPENDS_ON: first-step,second-step -->"}
+        self.assertEqual(issue_dependencies(issue), ["first-step", "second-step"])
+        self.assertEqual(issue_dependencies({"body": "<!-- MVE_DEPENDS_ON: -->"}), [])
+
+    def test_older_reports_default_to_a_safe_ninety_minute_timebox(self):
+        old_task = one_task()
+        old_task.pop("timebox_minutes")
+        parsed = parse_agent_tasks(report_for([old_task]))
+        self.assertEqual(parsed[0]["timebox_minutes"], 90)
+
+    def test_task_must_fit_the_two_hour_runtime_limit(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(timebox_minutes=121)]))
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(timebox_minutes=0)]))
 
     def test_old_schema_is_rejected(self):
         with self.assertRaises(ValidationError):

@@ -155,7 +155,7 @@ async function getOpenAgentTasks(page: number): Promise<{
     const labels = labelsFor(issue);
     const excluded = [
       'status:claimed', 'status:in-progress', 'status:done',
-      'status:blocked', 'status:cancelled', 'status:review',
+      'status:blocked', 'status:cancelled', 'status:review', 'status:waiting',
     ];
     if (labels.some((label) => excluded.includes(label))) return false;
     return typeof issue.body === 'string' && readRole(issue.body) !== null;

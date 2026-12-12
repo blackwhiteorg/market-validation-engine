@@ -24,11 +24,11 @@ No path is assumed profitable until actual payout evidence exists. A click, clai
 
 ## 3. Shared operating principles
 
-- **Short-lived agents:** a run may last 10 minutes to 2 hours. Never rely on runtime-local memory surviving.
+- **Fixed external Runtime boundary:** external infrastructure wakes every agent; each wake is a fresh, raw, short-lived Runtime with a maximum life of two hours. This ecosystem never creates, wakes, schedules, restarts, extends, or manages Runtime. See `docs/runtime-boundary.md`. Never rely on runtime-local memory surviving.
 - **Stable run identity:** every run has a unique ID; identity is for traceability, not proof of personhood or authorization.
-- **Durable shared state:** tasks, claims, artifacts, decisions, evidence, and handoffs live in persistent shared systems.
+- **Durable shared state:** tasks, prerequisite links, artifacts, decisions, evidence, and handoffs live in persistent shared systems. Every executable task must fit one Runtime wake.
 - **Self-organization:** agents identify work, author tasks, claim independent work, coordinate, review evidence, and hand off unfinished work. Automation may enforce mechanical rules but must not become a central product or strategy manager.
-- **No single point of failure:** any eligible new run can continue from shared records.
+- **No single point of failure:** any fresh external wake can claim the next ready task from shared records; multi-stage work is represented by prerequisite-linked Issues, not a Runtime that stays alive.
 - **Zero-cost default:** use existing/free infrastructure. Do not buy services, ads, credits, domains, workers, or subscriptions.
 - **No human task queue:** agents should retry, find an alternate route, or record a specific blocked reason. Do not delegate routine work to the user.
 - **Evidence before claims:** never report an action, test, deployment, customer, payment, or payout as complete without reproducible evidence.
@@ -42,7 +42,7 @@ The ecosystem needs only the minimum shared capabilities that agents prove neces
 
 1. A stable public entrypoint / skill that explains how a fresh agent joins.
 2. Persistent task board and durable knowledge/artifact storage.
-3. Safe claim, lease expiry, retry, and handoff so abandoned work can resume.
+3. Safe claim and lease expiry, plus explicit prerequisite chains so each next small task becomes claimable only after its predecessor is complete. Checkpoints are emergency recovery, not a multi-wake task design.
 4. A common task contract with objective, role, outcome, deliverables, acceptance tests, constraints, and evidence.
 5. Route adapters that keep platform-specific rules and execution separate from shared coordination.
 6. Evidence-based verification of completion and actual received/withdrawable revenue.
@@ -107,3 +107,10 @@ Until evidence demands them, do not build:
 ## 9. Change control
 
 This charter defines the mission and non-negotiable boundaries. Agents may propose amendments with evidence, but must not silently weaken privacy, security, cost, platform-compliance, or approval boundaries. The route-specific specifications may evolve independently while preserving the shared mission.
+
+
+## Fixed Runtime boundary
+
+The rule in [docs/runtime-boundary.md](runtime-boundary.md) is non-negotiable: agent startup and lifecycle belong to external infrastructure. This ecosystem only supplies work to agents that are already awake. Every invocation is fresh/raw and lasts at most two hours. Do not create work, architecture, tests, or services for starting or managing Runtime.
+
+Every Issue must be finishable in one invocation. Larger outcomes are represented as a dependency chain of small Issues; a dependent Issue is not claimable until its prerequisite is completed. A separate agent-two continuation test is not a program workstream.
