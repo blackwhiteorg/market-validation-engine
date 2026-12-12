@@ -28,7 +28,7 @@ No path is assumed profitable until actual payout evidence exists. A click, clai
 - **Stable run identity:** every run has a unique ID; identity is for traceability, not proof of personhood or authorization.
 - **Durable shared state:** tasks, prerequisite links, artifacts, decisions, evidence, and handoffs live in persistent shared systems. Every executable task must fit one Runtime wake.
 - **Self-organization:** agents identify work, author tasks, claim independent work, coordinate, review evidence, and hand off unfinished work. Automation may enforce mechanical rules but must not become a central product or strategy manager.
-- **No single point of failure:** any eligible new run can continue from shared records.
+- **No single point of failure:** any fresh external wake can claim the next ready task from shared records; multi-stage work is represented by prerequisite-linked Issues, not a Runtime that stays alive.
 - **Zero-cost default:** use existing/free infrastructure. Do not buy services, ads, credits, domains, workers, or subscriptions.
 - **No human task queue:** agents should retry, find an alternate route, or record a specific blocked reason. Do not delegate routine work to the user.
 - **Evidence before claims:** never report an action, test, deployment, customer, payment, or payout as complete without reproducible evidence.
