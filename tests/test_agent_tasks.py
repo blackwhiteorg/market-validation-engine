@@ -41,10 +41,15 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(tasks[0]["task_key"], "research-customer-problem")
         self.assertEqual(tasks[0]["outcome_stage"], "evidence")
 
-    def test_agent_can_create_many_tasks_when_needed(self):
-        tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(8)]
+    def test_agent_can_create_at_most_three_followup_tasks(self):
+        tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(3)]
         parsed = parse_agent_tasks(report_for(tasks))
-        self.assertEqual(len(parsed), 8)
+        self.assertEqual(len(parsed), 3)
+
+    def test_more_than_three_followup_tasks_are_rejected(self):
+        tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(4)]
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for(tasks))
 
     def test_empty_list_is_valid_when_no_followup_is_needed(self):
         self.assertEqual(parse_agent_tasks(report_for([])), [])

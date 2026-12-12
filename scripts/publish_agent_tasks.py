@@ -63,6 +63,8 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
     raw_tasks = data.get("tasks")
     if not isinstance(raw_tasks, list):
         raise ValidationError("tasks must be an array")
+    if len(raw_tasks) > 3:
+        raise ValidationError("one agent run may publish at most 3 follow-up tasks")
 
     tasks: list[dict[str, Any]] = []
     seen: set[str] = set()
