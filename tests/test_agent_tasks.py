@@ -29,6 +29,8 @@ def one_task(key="research-customer-problem", **overrides):
         "deliverables": ["A concise evidence report with source links."],
         "acceptance_criteria": ["At least three independent first-hand sources are documented."],
         "constraints": ["Do not invent demand or willingness to pay."],
+        "timebox_minutes": 90,
+        "depends_on": [],
     }
     task.update(overrides)
     return task
@@ -40,6 +42,8 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(len(tasks), 1)
         self.assertEqual(tasks[0]["task_key"], "research-customer-problem")
         self.assertEqual(tasks[0]["outcome_stage"], "evidence")
+        self.assertEqual(tasks[0]["timebox_minutes"], 90)
+        self.assertEqual(tasks[0]["depends_on"], [])
 
     def test_agent_can_create_at_most_three_followup_tasks(self):
         tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(3)]
@@ -74,6 +78,26 @@ class AgentTaskTests(unittest.TestCase):
     def test_revenue_link_is_required(self):
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for([one_task(revenue_link="too short")]))
+
+    def test_task_can_depend_on_a_previously_created_task_key(self):
+        tasks = parse_agent_tasks(report_for([one_task(depends_on=["prior-task-key"])]))
+        self.assertEqual(tasks[0]["depends_on"], ["prior-task-key"])
+
+    def test_duplicate_or_invalid_prerequisites_are_rejected(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(depends_on=["prior-task-key", "prior-task-key"])]))
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(depends_on=["NOT VALID"])]))
+
+    def test_task_cannot_depend_on_itself(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(depends_on=["research-customer-problem"])]))
+
+    def test_task_must_fit_the_two_hour_runtime_limit(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(timebox_minutes=121)]))
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(timebox_minutes=0)]))
 
     def test_old_schema_is_rejected(self):
         with self.assertRaises(ValidationError):
