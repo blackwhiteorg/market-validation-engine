@@ -27,10 +27,15 @@ class ValidationError(ValueError):
     pass
 
 
-def status_of(report: str) -> str:
-    match = re.search(r"(?im)^\s*STATUS\s*:\s*(completed|partial|blocked)\s*$", report)
-    return match.group(1).lower() if match else "partial"
+STATUS_RE = re.compile(
+    r"(?im)^\s*(?:[-*]\s*)?(?:\*\*)?STATUS(?:\*\*)?\s*:\s*"
+    r"(?:\*\*)?\s*(completed|partial|blocked)(?:\*\*)?\s*$"
+)
 
+
+def status_of(report: str) -> str:
+    match = STATUS_RE.search(report)
+    return match.group(1).lower() if match else "partial"
 
 def text_value(value: Any, name: str, minimum: int, maximum: int) -> str:
     if not isinstance(value, str):

@@ -5,6 +5,8 @@ on:
     paths:
       - "scripts/publish_agent_report.py"
       - "scripts/publish_agent_tasks.py"
+      - "scripts/apply_agent_change.py"
+      - ".github/agent-apply-allowlist.json"
       - "supabase/functions/agent-gateway/index.ts"
       - "supabase/functions/lead-capture/**"
       - "supabase/migrations/**"
@@ -30,7 +32,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Check Python syntax
-        run: python3 -m py_compile scripts/publish_agent_report.py scripts/publish_agent_tasks.py
+        run: python3 -m py_compile scripts/*.py
       - name: Run agent task format tests
         run: python3 -m unittest discover -s tests -v
 
@@ -56,6 +58,32 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_agent_report.py
+
+  apply:
+    # Mechanical, allowlisted apply of a change carried by an agent report.
+    # Report PRs stay report-only; this job runs after the report is archived.
+    if: github.event_name == 'repository_dispatch'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: agent-apply-${{ github.event.client_payload.claim_id || github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out default branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Apply the allowlisted change
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/apply_agent_change.py
 
   publish_tasks:
     if: github.event_name == 'repository_dispatch'
