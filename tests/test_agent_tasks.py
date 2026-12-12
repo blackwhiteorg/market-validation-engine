@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from publish_agent_tasks import ValidationError, parse_agent_tasks, status_of
+from publish_agent_tasks import ValidationError, parse_agent_tasks, should_publish_followups, status_of
 
 
 def report_for(tasks, status="completed", schema_version=2):
@@ -81,6 +81,18 @@ class AgentTaskTests(unittest.TestCase):
 
     def test_invalid_status_falls_back_to_partial(self):
         self.assertEqual(status_of("STATUS: completed!"), "partial")
+
+    def test_followups_are_published_for_completed_reports(self):
+        self.assertTrue(should_publish_followups("STATUS: completed"))
+
+    def test_followups_are_published_for_partial_reports(self):
+        self.assertTrue(should_publish_followups("STATUS: partial"))
+
+    def test_followups_are_published_for_blocked_reports(self):
+        self.assertTrue(should_publish_followups("STATUS: blocked"))
+
+    def test_followups_are_not_published_without_an_explicit_valid_status(self):
+        self.assertFalse(should_publish_followups("STATUS: completed!"))
 
 
 if __name__ == "__main__":
