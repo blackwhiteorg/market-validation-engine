@@ -58,6 +58,14 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertNotIn("اگر Gateway پاسخ no_task داد نیز فقط done اعلام کن", skill)
         self.assertIn("حداکثر دو ساعت", skill)
 
+    def test_skill_is_authoritative_and_outer_prompt_does_not_need_changes(self):
+        skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
+        protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
+        self.assertIn("پرامپت بیرونی", skill)
+        self.assertIn("نباید ویرایش یا جایگزین شود", skill)
+        self.assertIn("سقف قدیمی سه ساعت", protocol)
+        self.assertIn("دو ساعت", protocol)
+
     def test_gateway_excludes_waiting_prerequisite_tasks(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
         self.assertIn("'status:waiting'", gateway)
