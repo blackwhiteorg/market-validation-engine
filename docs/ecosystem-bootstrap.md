@@ -52,7 +52,7 @@ This list is a hypothesis to audit, not permission to build every component imme
 
 ## 5. Spec-driven but fast
 
-Agents own the detailed specifications. Start with this charter only; do not block operations waiting for a complete architecture.
+Agents own task methods and detailed specifications, but a durable program roadmap is mandatory. The shared roadmap in `docs/program-roadmap.md` defines the mission, ordered workstreams, exit gates, and task quality contract. Agents execute and refine it; they do not wait for a human project manager or a central strategy agent.
 
 For each proposed capability or route, agents should:
 - identify the user/business outcome and the blocker it removes;
@@ -63,7 +63,7 @@ For each proposed capability or route, agents should:
 - implement only when the spec and acceptance criteria are clear and the work is within existing permissions;
 - test and report evidence; mark unknown or untested behavior explicitly.
 
-Do not create a large specification catalogue in advance. Add or refine specs just before the relevant work. Avoid speculative infrastructure and duplicate implementations.
+Do not create a large speculative specification catalogue or hundreds of stale Issues in advance. Keep the program roadmap stable, maintain a compact ready queue (target 12–24 executable tasks while useful work remains), and let agents expand concrete tasks from evidence. The roadmap is not a central orchestrator: agents still create the next tasks and self-organize. Empty queue while roadmap work remains is an operational failure, not a completed mission.
 
 ## 6. First bootstrap mission
 
