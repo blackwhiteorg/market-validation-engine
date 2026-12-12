@@ -199,6 +199,10 @@ def issue_dependencies(issue: dict[str, Any]) -> list[str]:
     return match.group(1).split(",")
 
 
+def dependencies_satisfied(keys: list[str], by_key: dict[str, dict[str, Any]]) -> bool:
+    return all(key in by_key and issue_is_done(by_key[key]) for key in keys)
+
+
 def ensure_waiting_label() -> None:
     labels = github_api("GET", f"/repos/{REPO}/labels?per_page=100")
     if any(str(item.get("name", "")).lower() == "status:waiting" for item in labels):
@@ -235,8 +239,7 @@ def activate_ready_waiting_tasks(items: list[dict[str, Any]]) -> list[int]:
         dependencies = issue_dependencies(item)
         if not dependencies:
             continue
-        prerequisites = [by_key.get(key) for key in dependencies]
-        if any(prerequisite is None or not issue_is_done(prerequisite) for prerequisite in prerequisites):
+        if not dependencies_satisfied(dependencies, by_key):
             continue
 
         remaining_labels = sorted(issue_labels(item) - {"status:waiting"})
@@ -353,18 +356,22 @@ def main() -> int:
             existing_keys.add(key)
             by_key[key] = item
 
+    # Validate the complete dependency graph before creating any Issues.
+    # A task may depend only on an existing key or an earlier task in this report.
+    known_keys = set(by_key)
+    for task in tasks:
+        missing = [key for key in task["depends_on"] if key not in known_keys]
+        if missing:
+            raise ValidationError(
+                "depends_on must reference existing or earlier task keys: " + ", ".join(missing)
+            )
+        known_keys.add(task["task_key"])
+
     created, duplicates, waiting = [], [], []
     for task in tasks:
         if task["task_key"] in existing_keys:
             duplicates.append(task["task_key"])
             continue
-
-        missing_dependencies = [key for key in task["depends_on"] if key not in by_key]
-        if missing_dependencies:
-            raise ValidationError(
-                "depends_on references unknown or not-yet-created task keys: "
-                + ", ".join(missing_dependencies)
-            )
 
         waiting_for = [
             key for key in task["depends_on"]
