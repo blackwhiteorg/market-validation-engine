@@ -77,7 +77,7 @@ async function checkRateLimit(req: Request, action: string): Promise<boolean> {
   const bucketHash = (await sha256('mve-rate:' + forwarded)).slice(0, 40);
   return await databaseRpc('agent_check_rate_limit', {
     p_bucket_key: action + ':' + bucketHash,
-    p_limit: 30,
+    p_limit: 200,
   }) === true;
 }
 
@@ -112,12 +112,25 @@ function labelsFor(issue: Record<string, unknown>): string[] {
   });
 }
 
-async function getOpenAgentTasks(): Promise<Record<string, unknown>[]> {
+const MAX_TASK_PAGES = 10;
+const TASK_PAGE_SIZE = 100;
+
+async function getOpenAgentTasks(page: number): Promise<{
+  tasks: Record<string, unknown>[];
+  rawCount: number;
+  lastPage: number;
+}> {
+  const token = Deno.env.get('GITHUB_DISPATCH_TOKEN');
+  if (!token) throw new Error('github_task_reader_not_configured');
+
   const response = await fetch(
-    GITHUB_API + '/repos/' + REPOSITORY + '/issues?state=open&per_page=100&page=1',
+    GITHUB_API + '/repos/' + REPOSITORY
+      + '/issues?state=open&per_page=' + TASK_PAGE_SIZE
+      + '&page=' + page + '&sort=created&direction=desc',
     {
       headers: {
         Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + token,
         'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'market-validation-engine-agent-gateway',
       },
@@ -128,21 +141,39 @@ async function getOpenAgentTasks(): Promise<Record<string, unknown>[]> {
   const value = await response.json();
   if (!Array.isArray(value)) throw new Error('github_issue_read_invalid_response');
 
-  return value
-    .filter((issue: Record<string, unknown>) => {
-      if (issue.pull_request || issue.state !== 'open') return false;
-      if (typeof issue.title !== 'string' || !issue.title.startsWith('[AGENT-TASK]')) return false;
-      const labels = labelsFor(issue);
-      const excluded = [
-        'status:claimed', 'status:in-progress', 'status:done',
-        'status:blocked', 'status:cancelled', 'status:review',
-      ];
-      if (labels.some((label) => excluded.includes(label))) return false;
-      return typeof issue.body === 'string' && readRole(issue.body) !== null;
-    })
-    .sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
-      Number(a.number) - Number(b.number)
-    );
+  const linkHeader = response.headers.get('Link') ?? '';
+  const lastMatch = linkHeader.match(/[?&]page=(\\d+)[^>]*>;\\s*rel="last"/i);
+  const lastPage = Math.min(
+    MAX_TASK_PAGES,
+    lastMatch ? Math.max(1, Number(lastMatch[1])) : page,
+  );
+
+  const tasks = value.filter((issue: Record<string, unknown>) => {
+    if (issue.pull_request || issue.state !== 'open') return false;
+    if (typeof issue.title !== 'string' || !issue.title.startsWith('[AGENT-TASK]')) return false;
+    const labels = labelsFor(issue);
+    const excluded = [
+      'status:claimed', 'status:in-progress', 'status:done',
+      'status:blocked', 'status:cancelled', 'status:review',
+    ];
+    if (labels.some((label) => excluded.includes(label))) return false;
+    return typeof issue.body === 'string' && readRole(issue.body) !== null;
+  });
+
+  return { tasks, rawCount: value.length, lastPage };
+}
+
+function shuffledIssueNumbers(tasks: Record<string, unknown>[]): number[] {
+  const numbers = tasks
+    .map((task) => Number(task.number))
+    .filter((number) => Number.isInteger(number) && number > 0);
+  for (let i = numbers.length - 1; i > 0; i--) {
+    const random = new Uint32Array(1);
+    crypto.getRandomValues(random);
+    const j = random[0] % (i + 1);
+    [numbers[i], numbers[j]] = [numbers[j], numbers[i]];
+  }
+  return numbers;
 }
 
 function makeTicket(): string {
@@ -160,25 +191,30 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
     return reply(503, { ok: false, error: 'gateway_not_fully_configured' });
   }
 
-  const tasks = await getOpenAgentTasks();
+  const ticket = makeTicket();
+  const ticketHash = await sha256(ticket);
+  const expiresAt = new Date(Date.now() + CLAIM_TTL_MS).toISOString();
 
-  for (const issue of tasks) {
-    const issueNumber = Number(issue.number);
-    if (!Number.isInteger(issueNumber) || issueNumber < 1) continue;
+  async function tryPage(page: number): Promise<Response | null> {
+    const result = await getOpenAgentTasks(page);
+    if (result.tasks.length === 0) return null;
 
-    const ticket = makeTicket();
-    const ticketHash = await sha256(ticket);
-    const expiresAt = new Date(Date.now() + CLAIM_TTL_MS).toISOString();
-
-    const result = await databaseRpc('agent_try_claim', {
-      p_issue_number: issueNumber,
+    // One atomic database round-trip per page, rather than one RPC per Issue.
+    const claimed = await databaseRpc('agent_try_claim_any', {
+      p_issue_numbers: shuffledIssueNumbers(result.tasks),
       p_agent_uid: agentUid,
       p_ticket_hash: ticketHash,
       p_lease_expires_at: expiresAt,
     });
+    const row = Array.isArray(claimed) ? claimed[0] : null;
+    if (!row || typeof row.claim_id !== 'string' || !Number.isInteger(row.claimed_issue_number)) {
+      return null;
+    }
 
-    const row = Array.isArray(result) ? result[0] : null;
-    if (!row || row.claimed !== true || typeof row.claim_id !== 'string') continue;
+    const issue = result.tasks.find(
+      (candidate) => Number(candidate.number) === Number(row.claimed_issue_number),
+    );
+    if (!issue) throw new Error('claimed_issue_missing_from_page');
 
     const body = String(issue.body ?? '');
     return reply(200, {
@@ -189,13 +225,91 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
       ticket,
       expires_at: expiresAt,
       task: {
-        issue_number: issueNumber,
+        issue_number: Number(issue.number),
         title: String(issue.title ?? ''),
         url: String(issue.html_url ?? ''),
         role: readRole(body),
         body,
       },
     });
+  }
+
+  const firstPage = await getOpenAgentTasks(1);
+  if (firstPage.tasks.length > 0) {
+    const firstClaim = await databaseRpc('agent_try_claim_any', {
+      p_issue_numbers: shuffledIssueNumbers(firstPage.tasks),
+      p_agent_uid: agentUid,
+      p_ticket_hash: ticketHash,
+      p_lease_expires_at: expiresAt,
+    });
+    const firstRow = Array.isArray(firstClaim) ? firstClaim[0] : null;
+    if (firstRow && typeof firstRow.claim_id === 'string'
+        && Number.isInteger(firstRow.claimed_issue_number)) {
+      const issue = firstPage.tasks.find(
+        (candidate) => Number(candidate.number) === Number(firstRow.claimed_issue_number),
+      );
+      if (!issue) throw new Error('claimed_issue_missing_from_page');
+      const body = String(issue.body ?? '');
+      return reply(200, {
+        ok: true,
+        status: 'claimed',
+        agent_uid: agentUid,
+        claim_id: firstRow.claim_id,
+        ticket,
+        expires_at: expiresAt,
+        task: {
+          issue_number: Number(issue.number),
+          title: String(issue.title ?? ''),
+          url: String(issue.html_url ?? ''),
+          role: readRole(body),
+          body,
+        },
+      });
+    }
+  }
+
+  if (firstPage.lastPage <= 1) {
+    return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });
+  }
+
+  // Spread concurrent runtimes across later pages, then wrap around.
+  const pageCount = firstPage.lastPage - 1;
+  const seed = Number.parseInt(agentUid.replace(/-/g, '').slice(0, 8), 16) || 0;
+  const startOffset = seed % pageCount;
+  for (let offset = 0; offset < pageCount; offset++) {
+    const page = 2 + ((startOffset + offset) % pageCount);
+    const pageResult = await getOpenAgentTasks(page);
+    if (pageResult.tasks.length === 0) continue;
+    const claimed = await databaseRpc('agent_try_claim_any', {
+      p_issue_numbers: shuffledIssueNumbers(pageResult.tasks),
+      p_agent_uid: agentUid,
+      p_ticket_hash: ticketHash,
+      p_lease_expires_at: expiresAt,
+    });
+    const row = Array.isArray(claimed) ? claimed[0] : null;
+    if (row && typeof row.claim_id === 'string'
+        && Number.isInteger(row.claimed_issue_number)) {
+      const issue = pageResult.tasks.find(
+        (candidate) => Number(candidate.number) === Number(row.claimed_issue_number),
+      );
+      if (!issue) throw new Error('claimed_issue_missing_from_page');
+      const body = String(issue.body ?? '');
+      return reply(200, {
+        ok: true,
+        status: 'claimed',
+        agent_uid: agentUid,
+        claim_id: row.claim_id,
+        ticket,
+        expires_at: expiresAt,
+        task: {
+          issue_number: Number(issue.number),
+          title: String(issue.title ?? ''),
+          url: String(issue.html_url ?? ''),
+          role: readRole(body),
+          body,
+        },
+      });
+    }
   }
 
   return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });
