@@ -37,6 +37,11 @@ def status_of(report: str) -> str:
     match = STATUS_RE.search(report)
     return match.group(1).lower() if match else "partial"
 
+
+def should_publish_followups(report: str) -> bool:
+    """Publish explicit handoff tasks for completed, partial, and blocked work."""
+    return STATUS_RE.search(report) is not None
+
 def text_value(value: Any, name: str, minimum: int, maximum: int) -> str:
     if not isinstance(value, str):
         raise ValidationError(f"{name} must be a string")
@@ -218,8 +223,8 @@ def main() -> int:
         raise RuntimeError("invalid claim_id")
     if not isinstance(report, str) or not report.strip():
         raise RuntimeError("invalid report")
-    if status_of(report) != "completed":
-        print('{"ok":true,"created":0,"reason":"non_completed_report"}')
+    if not should_publish_followups(report):
+        print('{"ok":true,"created":0,"reason":"invalid_or_missing_status"}')
         return 0
 
     try:
