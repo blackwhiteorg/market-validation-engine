@@ -9,7 +9,7 @@ class ParallelHardeningTests(unittest.TestCase):
     def test_task_publication_is_not_globally_serialized(self):
         workflow = (ROOT / ".github/workflows/agent-report.yml").read_text(encoding="utf-8")
         self.assertIn(
-            "group: agent-community-task-publication-\${{ github.event.client_payload.claim_id || github.run_id }}",
+            "group: agent-community-task-publication-${{ github.event.client_payload.claim_id || github.run_id }}",
             workflow,
         )
         self.assertNotIn(
