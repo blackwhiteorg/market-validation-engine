@@ -195,23 +195,21 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
   const ticketHash = await sha256(ticket);
   const expiresAt = new Date(Date.now() + CLAIM_TTL_MS).toISOString();
 
-  async function tryPage(page: number): Promise<Response | null> {
-    const result = await getOpenAgentTasks(page);
-    if (result.tasks.length === 0) return null;
-
-    // One atomic database round-trip per page, rather than one RPC per Issue.
-    const claimed = await databaseRpc('agent_try_claim_any', {
-      p_issue_numbers: shuffledIssueNumbers(result.tasks),
+  async function tryClaimPage(tasks: Record<string, unknown>[]): Promise<Response | null> {
+    if (tasks.length === 0) return null;
+    const result = await databaseRpc('agent_try_claim_any', {
+      p_issue_numbers: shuffledIssueNumbers(tasks),
       p_agent_uid: agentUid,
       p_ticket_hash: ticketHash,
       p_lease_expires_at: expiresAt,
     });
-    const row = Array.isArray(claimed) ? claimed[0] : null;
-    if (!row || typeof row.claim_id !== 'string' || !Number.isInteger(row.claimed_issue_number)) {
+    const row = Array.isArray(result) ? result[0] : null;
+    if (!row || typeof row.claim_id !== 'string'
+        || !Number.isInteger(row.claimed_issue_number)) {
       return null;
     }
 
-    const issue = result.tasks.find(
+    const issue = tasks.find(
       (candidate) => Number(candidate.number) === Number(row.claimed_issue_number),
     );
     if (!issue) throw new Error('claimed_issue_missing_from_page');
@@ -235,38 +233,8 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
   }
 
   const firstPage = await getOpenAgentTasks(1);
-  if (firstPage.tasks.length > 0) {
-    const firstClaim = await databaseRpc('agent_try_claim_any', {
-      p_issue_numbers: shuffledIssueNumbers(firstPage.tasks),
-      p_agent_uid: agentUid,
-      p_ticket_hash: ticketHash,
-      p_lease_expires_at: expiresAt,
-    });
-    const firstRow = Array.isArray(firstClaim) ? firstClaim[0] : null;
-    if (firstRow && typeof firstRow.claim_id === 'string'
-        && Number.isInteger(firstRow.claimed_issue_number)) {
-      const issue = firstPage.tasks.find(
-        (candidate) => Number(candidate.number) === Number(firstRow.claimed_issue_number),
-      );
-      if (!issue) throw new Error('claimed_issue_missing_from_page');
-      const body = String(issue.body ?? '');
-      return reply(200, {
-        ok: true,
-        status: 'claimed',
-        agent_uid: agentUid,
-        claim_id: firstRow.claim_id,
-        ticket,
-        expires_at: expiresAt,
-        task: {
-          issue_number: Number(issue.number),
-          title: String(issue.title ?? ''),
-          url: String(issue.html_url ?? ''),
-          role: readRole(body),
-          body,
-        },
-      });
-    }
-  }
+  const firstClaim = await tryClaimPage(firstPage.tasks);
+  if (firstClaim) return firstClaim;
 
   if (firstPage.lastPage <= 1) {
     return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });
@@ -279,42 +247,12 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
   for (let offset = 0; offset < pageCount; offset++) {
     const page = 2 + ((startOffset + offset) % pageCount);
     const pageResult = await getOpenAgentTasks(page);
-    if (pageResult.tasks.length === 0) continue;
-    const claimed = await databaseRpc('agent_try_claim_any', {
-      p_issue_numbers: shuffledIssueNumbers(pageResult.tasks),
-      p_agent_uid: agentUid,
-      p_ticket_hash: ticketHash,
-      p_lease_expires_at: expiresAt,
-    });
-    const row = Array.isArray(claimed) ? claimed[0] : null;
-    if (row && typeof row.claim_id === 'string'
-        && Number.isInteger(row.claimed_issue_number)) {
-      const issue = pageResult.tasks.find(
-        (candidate) => Number(candidate.number) === Number(row.claimed_issue_number),
-      );
-      if (!issue) throw new Error('claimed_issue_missing_from_page');
-      const body = String(issue.body ?? '');
-      return reply(200, {
-        ok: true,
-        status: 'claimed',
-        agent_uid: agentUid,
-        claim_id: row.claim_id,
-        ticket,
-        expires_at: expiresAt,
-        task: {
-          issue_number: Number(issue.number),
-          title: String(issue.title ?? ''),
-          url: String(issue.html_url ?? ''),
-          role: readRole(body),
-          body,
-        },
-      });
-    }
+    const claimed = await tryClaimPage(pageResult.tasks);
+    if (claimed) return claimed;
   }
 
   return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });
 }
-
 async function submit(
   req: Request,
   agentUid: string,
