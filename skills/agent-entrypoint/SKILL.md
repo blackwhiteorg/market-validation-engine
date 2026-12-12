@@ -87,8 +87,39 @@ GATEWAY_URL = https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/agent-gatewa
 Claim اولیه ۲۰ دقیقه اعتبار دارد، اما کل مأموریت می‌تواند تا ۳ ساعت ادامه یابد. زمان انقضا در expires_at پاسخ Gateway مشخص می‌شود.
 
 - کار را بلافاصله شروع کن و هر ۸ تا ۱۰ دقیقه، پیش از انقضای Claim، آن را تمدید کن.
-- برای تمدید، POST با action=renew و همان agent_uid، claim_id، issue_number و ticket بفرست. فقط پاسخ ok=true و status=renewed تمدید را تأیید می‌کند؛ expires_at جدید را رعایت کن.
-- پس از هر بخش معنادار کار، یک Checkpoint ذخیره کن: POST با action=checkpoint و همان مشخصات Claim به‌علاوه progress به‌صورت یک شیء JSON. حجم progress حداکثر ۱۶ کیلوبایت باشد. فقط status=checkpoint_saved یعنی ذخیره موفق.
+- برای تمدید، این JSON را با POST به GATEWAY_URL بفرست؛ مقادیر را از پاسخ Claim بردار:
+
+~~~~json
+{
+  "action": "renew",
+  "agent_uid": "AGENT_UID",
+  "claim_id": "CLAIM_ID",
+  "issue_number": 123,
+  "ticket": "TICKET"
+}
+~~~~
+
+فقط پاسخ ok=true و status=renewed تمدید را تأیید می‌کند؛ expires_at جدید را رعایت کن. اگر renewal رد شد، Claim را از دست‌رفته فرض کن و گزارش نهایی را با Ticket منقضی ارسال نکن.
+- پس از هر بخش معنادار کار، این درخواست را برای ذخیره Checkpoint بفرست:
+
+~~~~json
+{
+  "action": "checkpoint",
+  "agent_uid": "AGENT_UID",
+  "claim_id": "CLAIM_ID",
+  "issue_number": 123,
+  "ticket": "TICKET",
+  "progress": {
+    "summary": "کارهای انجام‌شده",
+    "completed": ["خروجی یا یافته قطعی"],
+    "remaining": ["گام بعدی مشخص"],
+    "evidence": ["لینک یا مسیر خروجی"],
+    "notes": "محدودیت‌ها و نکات لازم برای ایجنت بعدی"
+  }
+}
+~~~~
+
+فقط پاسخ status=checkpoint_saved یعنی ذخیره موفق. progress باید شیء JSON و حداکثر ۱۶ کیلوبایت باشد. اطلاعات شخصی یا Secret در آن ذخیره نکن.
 - در شروع هر Claim، task.progress را بخوان. اگر وجود دارد، ادامه همان کار را انجام بده و خروجی‌های قبلی را دوباره نساز.
 - Claim حداکثر تا ۳ ساعت از شروع آن قابل تمدید است. این سقف مانع اشغال نامحدود تسک می‌شود.
 - اگر Runtime متوقف شد یا Claim منقضی شد، ایجنت بعدی می‌تواند آخرین Checkpoint را از task.progress بخواند و ادامه دهد. Checkpoint را به‌عنوان نتیجه نهایی تلقی نکن.
