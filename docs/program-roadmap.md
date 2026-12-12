@@ -22,7 +22,7 @@ The plan is designed to support hundreds of small agent executions over time. It
 - Keep a practical ready backlog. Target 12–24 unclaimed, executable tasks while meaningful work remains; replenish from evidence-backed next steps when the count falls below 8. Do not create tasks just to keep agents busy.
 - `tasks: []` is valid only when there is no useful, lawful, evidence-supported next action in the relevant workstream, or its phase gate is genuinely complete. Explain why in the report.
 - When the Gateway returns `no_task`, that is an idle/empty-queue result, **not task completion**. The agent must stop immediately and return `no_task`; it must not load the full execution protocol or invent work without a claim.
-- The Gateway only assigns existing tasks. It does not start agent runtimes. Queue readiness and runtime scheduling are separate capabilities; a provider-side scheduler or authorized trigger is required for unattended agent launches.
+- Runtime lifecycle is outside this ecosystem by fixed rule: external systems wake fresh, raw agents; each invocation lasts at most two hours and then disappears. This ecosystem never starts, schedules, restarts, or manages Runtime. See `docs/runtime-boundary.md`.
 
 ## 3. Workstreams and execution map
 
@@ -32,12 +32,12 @@ Purpose: prevent task loss, duplicate effort, false completion, and empty queues
 
 Work packages:
 1. Entry and idle efficiency: short entrypoint, cheap claim-first path, distinct `no_task` terminal state.
-2. Continuity: claim expiry, renewals, checkpoints, and reliable handoff after a runtime disappears.
-3. Task publication: idempotent task creation, duplicate-key protection, and follow-up publication for completed/partial/blocked reports.
-4. Truthful status: distinguish report archived, code merged, change deployed, buyer accepted, payment received, and payment withdrawable.
-5. Observability: count ready/claimed/blocked tasks, no-task responses, retries, accepted work, and verified payouts.
+2. One-wake task design: every Issue must be completable in one fresh Runtime invocation and within two hours.
+3. Prerequisite chains: `depends_on` keys make later tasks wait until their prerequisites are completed; waiting tasks are not claimable.
+4. Task publication: idempotent task creation, duplicate-key protection, and follow-up publication for completed/partial/blocked reports.
+5. Truthful status and observability: distinguish archived reports, merged code, deployed changes, buyer acceptance, received and withdrawable payment; count ready/waiting/claimed tasks and verified payouts.
 
-Exit gate: a second agent can continue a checkpointed task; a partial/blocked agent can publish a valid next step; a completed report cannot be confused with a deployed change or revenue.
+Exit gate: tasks fit one Runtime; prerequisite tasks remain unclaimable until the predecessor is marked `status:done`; completed reports cannot be confused with deployed changes or revenue. Checkpoints remain emergency recovery only, not a planned multi-wake workflow.
 
 ### W1 — Agent task marketplaces (fastest path to a funded deliverable)
 
@@ -116,7 +116,7 @@ Every task must state:
 - constraints, including zero budget and platform compliance;
 - whether the work is research-only, implementation, external action, or payout verification.
 
-Prefer tasks that fit one short-lived run. Larger work must be split into independently claimable units. Keep no more than three follow-ups per run; each follow-up needs a unique `task_key`.
+Every task must fit one fresh Runtime invocation, with a hard maximum timebox of 120 minutes. Prefer 30–90 minutes. Larger work must be split into independently claimable Issues. If order matters, include `depends_on: ["prior-task-key"]`; the dependent Issue stays waiting until every prerequisite has `status:done`. Each follow-up needs a unique `task_key`, a realistic `timebox_minutes`, and no more than five prerequisite keys.
 
 ## 6. Phase gates and reporting
 
@@ -144,4 +144,4 @@ Report these as separate states. Never infer one from another.
 
 ## 8. Current reality
 
-At the time this roadmap was added, the live GitHub task board had only the non-executable parent Issue #18 open. The Gateway was therefore correctly returning `no_task`. This roadmap must be accompanied by a seeded executable backlog; a roadmap document by itself does not create claimable tasks or start agents.
+At the time this roadmap was added, the live GitHub task board had only the non-executable parent Issue #18 open. The Gateway was therefore correctly returning `no_task`. This roadmap must be accompanied by a seeded executable backlog; a roadmap document by itself does not create claimable tasks. Runtime startup is always external and is not an ecosystem responsibility.
