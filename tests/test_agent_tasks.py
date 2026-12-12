@@ -4,7 +4,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from publish_agent_tasks import ValidationError, parse_agent_tasks, should_publish_followups, status_of
+from publish_agent_tasks import (
+    ValidationError, dependencies_satisfied, issue_dependencies, issue_is_done,
+    parse_agent_tasks, should_publish_followups, status_of,
+)
 
 
 def report_for(tasks, status="completed", schema_version=2):
@@ -92,6 +95,22 @@ class AgentTaskTests(unittest.TestCase):
     def test_task_cannot_depend_on_itself(self):
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for([one_task(depends_on=["research-customer-problem"])]))
+
+    def test_prerequisite_is_only_satisfied_by_closed_status_done_issue(self):
+        completed = {"state": "closed", "labels": [{"name": "status:done"}]}
+        open_done_label = {"state": "open", "labels": [{"name": "status:done"}]}
+        unverified = {"state": "closed", "labels": [{"name": "status:unverified"}]}
+        self.assertTrue(issue_is_done(completed))
+        self.assertFalse(issue_is_done(open_done_label))
+        self.assertFalse(issue_is_done(unverified))
+        self.assertTrue(dependencies_satisfied(["prior-task"], {"prior-task": completed}))
+        self.assertFalse(dependencies_satisfied(["prior-task"], {"prior-task": open_done_label}))
+        self.assertFalse(dependencies_satisfied(["missing-task"], {}))
+
+    def test_dependency_marker_is_readable_for_unblocking(self):
+        issue = {"body": "<!-- MVE_DEPENDS_ON: first-step,second-step -->"}
+        self.assertEqual(issue_dependencies(issue), ["first-step", "second-step"])
+        self.assertEqual(issue_dependencies({"body": "<!-- MVE_DEPENDS_ON: -->"}), [])
 
     def test_task_must_fit_the_two_hour_runtime_limit(self):
         with self.assertRaises(ValidationError):
