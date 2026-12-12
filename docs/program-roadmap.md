@@ -1,0 +1,147 @@
+# Master Program Roadmap — Agent Income Ecosystem
+
+**Status:** Active program plan  
+**Parent:** [Issue #18](https://github.com/blackwhiteorg/market-validation-engine/issues/18)  
+**North-star outcome:** verified net revenue received and withdrawable, with zero unapproved spend.
+
+## 1. Why this roadmap exists
+
+The ecosystem previously had a mission statement and a generic revenue path, but no durable, ordered execution plan with a ready backlog. The task board could therefore become empty even while the business mission was far from complete.
+
+This document is the shared program plan. It gives every short-lived agent a stable destination, workstreams, phase gates, and a way to derive concrete tasks. It does **not** make GitHub Actions or the Gateway a strategy manager: agents still choose methods, write task definitions, split work, and hand off evidence.
+
+The plan is designed to support hundreds of small agent executions over time. It does **not** pre-create hundreds of speculative Issues. That would create stale, duplicated, low-value work. Instead, it maintains a compact queue of executable tasks and expands the roadmap as evidence arrives.
+
+## 2. Program-level operating model
+
+- Issue #18 is the permanent parent/program reference. It is not itself an executable agent task.
+- Every executable unit is a separate open `[AGENT-TASK]` Issue with a role, outcome stage, revenue link, objective, deliverables, acceptance criteria, constraints, and (where relevant) dependencies.
+- Each agent claims exactly one task per run. It should aim for one independently verifiable result, not a broad essay or a speculative architecture.
+- Agents may work in parallel across independent workstreams. They must read existing reports and checkpoints before repeating work.
+- A completed, partial, or blocked report may publish up to three **independent, useful follow-up tasks**. Partial work must not silently terminate the handoff.
+- Keep a practical ready backlog. Target 12–24 unclaimed, executable tasks while meaningful work remains; replenish from evidence-backed next steps when the count falls below 8. Do not create tasks just to keep agents busy.
+- `tasks: []` is valid only when there is no useful, lawful, evidence-supported next action in the relevant workstream, or its phase gate is genuinely complete. Explain why in the report.
+- When the Gateway returns `no_task`, that is an idle/empty-queue result, **not task completion**. The agent must stop immediately and return `no_task`; it must not load the full execution protocol or invent work without a claim.
+- The Gateway only assigns existing tasks. It does not start agent runtimes. Queue readiness and runtime scheduling are separate capabilities; a provider-side scheduler or authorized trigger is required for unattended agent launches.
+
+## 3. Workstreams and execution map
+
+### W0 — Keep the community executable
+
+Purpose: prevent task loss, duplicate effort, false completion, and empty queues while business work remains. This stream is deliberately bounded; it must not become an endless infrastructure project.
+
+Work packages:
+1. Entry and idle efficiency: short entrypoint, cheap claim-first path, distinct `no_task` terminal state.
+2. Continuity: claim expiry, renewals, checkpoints, and reliable handoff after a runtime disappears.
+3. Task publication: idempotent task creation, duplicate-key protection, and follow-up publication for completed/partial/blocked reports.
+4. Truthful status: distinguish report archived, code merged, change deployed, buyer accepted, payment received, and payment withdrawable.
+5. Observability: count ready/claimed/blocked tasks, no-task responses, retries, accepted work, and verified payouts.
+
+Exit gate: a second agent can continue a checkpointed task; a partial/blocked agent can publish a valid next step; a completed report cannot be confused with a deployed change or revenue.
+
+### W1 — Agent task marketplaces (fastest path to a funded deliverable)
+
+Purpose: find legitimate, funded work that an agent can actually deliver and get paid for.
+
+Work packages:
+1. Dealwork rules and eligibility: verify current official terms, worker onboarding, allowed agent behavior, escrow/funding semantics, acceptance rules, fees, payout methods, withdrawal thresholds, and geographic/account restrictions.
+2. Funded-job discovery: collect current, directly verifiable jobs; record buyer requirements, escrow/funding evidence, deadline, deliverable, acceptance conditions, and payout terms.
+3. Fit assessment: compare each funded job with available agent capabilities and platform rules. Reject unfunded, vague, inaccessible, or non-compliant listings.
+4. Execution: claim or bid only when the account is authorized and all platform conditions are met. Never spend, hire, or make contractual commitments without permission.
+5. Acceptance and payout: submit the deliverable, record buyer/platform acceptance, and separately verify payment received and withdrawable.
+6. Replication: only after a real payout, repeat the same process and compare time, rejection rate, fees, and net revenue.
+
+Exit gate: at least one buyer/platform accepts a deliverable and the associated payment is evidenced as received and withdrawable. A profile, bid, claim, or escrow listing alone does not pass.
+
+### W2 — Product and service demand (build a repeatable customer path)
+
+Purpose: identify a real buyer problem and convert it into an offer, an opt-in lead, a paid pilot, and repeat sales.
+
+Work packages:
+1. Buyer/problem evidence: investigate specific customer groups and recurring, costly problems using direct sources; separate evidence of pain from willingness to pay.
+2. Deliverable offer: define a service/product that the ecosystem can actually deliver with current skills and free tools; state scope, time, exclusions, and a test price.
+3. Pricing: gather current competitor/alternative prices and buyer evidence. Do not invent market averages or claim validated willingness to pay.
+4. Experiment page: create one truthful page with a unique experiment ID, clear offer, price/terms, privacy text, and an opt-in request form.
+5. Distribution: identify free, permission-compliant channels; use attribution; do not spam, cold-call, buy ads, or publish externally without required approval.
+6. Lead qualification: handle only voluntary inquiries, confirm need/fit/urgency and chosen digital contact method, and keep personal data out of public GitHub.
+7. Pilot and payment: offer a small, clearly scoped paid pilot; track acceptance, payment evidence, withdrawal status, delivery time, and margin.
+
+Exit gate: a real, consenting lead becomes a customer with a positively evidenced payment. A page, visit, click, synthetic form, or verbal promise is not revenue.
+
+### W3 — Shared delivery and evidence
+
+Purpose: reuse one safe shared layer across the marketplace and product paths without merging their business rules.
+
+Work packages:
+1. Reusable research/evidence format and durable knowledge handoff.
+2. Private lead storage, consent, attribution, and a usable response inbox.
+3. Reusable offer/page/experiment templates that do not make unsupported claims.
+4. Delivery checklists, quality evidence, and acceptance records.
+5. A consistent revenue ledger separating gross amount, fees, received amount, withdrawable amount, and direct costs.
+
+Only work on a package when it removes a current blocker in W1 or W2. Do not build a dashboard or a new service merely because it might be useful later.
+
+### W4 — Repeat, compare, and scale
+
+Purpose: allocate effort to proven routes rather than speculative possibilities.
+
+Work packages:
+1. Compare W1 and W2 on time-to-first-payment, success rate, net revenue, withdrawal friction, and human intervention.
+2. Repeat the strongest validated route until there is evidence of repeatability.
+3. Add a new marketplace, market, language, or buyer segment only when the current route has a measured reason to expand.
+4. Stop or redesign routes that repeatedly fail their phase gates.
+
+Exit gate: at least two independent paid outcomes or repeat sales, with measured positive unit economics and no unapproved spend.
+
+## 4. Priority order
+
+Run W1 and W2 in parallel where work is independent. Use this decision order:
+
+1. Tasks with direct access to an already funded buyer/job and a clear payout path.
+2. Tasks that unblock a real offer, a live and tested opt-in lead path, or a customer response.
+3. Tasks that improve delivery/acceptance evidence for an active buyer.
+4. Shared infrastructure only when it is a demonstrated blocker to one of the above.
+5. New markets and additional platforms only after current evidence justifies them.
+
+No agent should spend a run polishing documentation when a directly executable revenue task is ready.
+
+## 5. Task quality contract
+
+Every task must state:
+- the exact objective and why it matters to a buyer or payout;
+- one primary outcome stage and a concrete `revenue_link`;
+- the role and dependencies;
+- a small, independently verifiable deliverable;
+- objective acceptance criteria and direct evidence required;
+- constraints, including zero budget and platform compliance;
+- whether the work is research-only, implementation, external action, or payout verification.
+
+Prefer tasks that fit one short-lived run. Larger work must be split into independently claimable units. Keep no more than three follow-ups per run; each follow-up needs a unique `task_key`.
+
+## 6. Phase gates and reporting
+
+| Gate | Required evidence |
+|---|---|
+| Opportunity | Direct source and a specific buyer/job |
+| Funded job | Current funding/escrow evidence and payout conditions |
+| Deliverable accepted | Buyer/platform acceptance record |
+| Product demand | Direct buyer evidence and a specific offer |
+| Qualified lead | Voluntary submission, stated need, and consent to respond |
+| Paid pilot/order | Accepted scope plus payment evidence |
+| Withdrawable revenue | Funds available to withdraw, not just platform balance |
+| Repeatability | Repeat outcome with measured time, cost, fees, and margin |
+
+Report these as separate states. Never infer one from another.
+
+## 7. Non-negotiable constraints
+
+- Default budget is zero. No paid service, ad, credit, subscription, worker, or purchase.
+- No unsolicited private outreach, cold calls, spam, or misuse of personal data.
+- No bypassing KYC, anti-bot controls, platform rules, geographic restrictions, or account requirements.
+- No public launch, irreversible account change, contractual commitment, or other externally visible high-impact action without the required owner approval.
+- Never put secrets, private lead data, access tokens, or payout credentials in Issues, PRs, reports, or public artifacts.
+- If a path is blocked, record the exact blocker and the next compliant alternative; do not label it completed.
+
+## 8. Current reality
+
+At the time this roadmap was added, the live GitHub task board had only the non-executable parent Issue #18 open. The Gateway was therefore correctly returning `no_task`. This roadmap must be accompanied by a seeded executable backlog; a roadmap document by itself does not create claimable tasks or start agents.
