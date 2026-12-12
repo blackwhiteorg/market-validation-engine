@@ -34,7 +34,7 @@ class ParallelHardeningTests(unittest.TestCase):
 
     def test_long_tasks_support_renewal_and_checkpoints(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
-        skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
+        protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
         migration_files = list((ROOT / "supabase/migrations").glob("*resumable_agent_tasks.sql"))
         self.assertTrue(migration_files)
         self.assertIn("agent_renew_claim", gateway)
@@ -42,9 +42,16 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("agent_get_progress", gateway)
         self.assertIn("MAX_CHECKPOINT_BYTES = 16 * 1024", gateway)
         # The skill writes these calls as JSON, so match the real payload text.
-        self.assertIn('"action": "renew"', skill)
-        self.assertIn('"action": "checkpoint"', skill)
-        self.assertIn("۳ ساعت", skill)
+        self.assertIn('"action": "renew"', protocol)
+        self.assertIn('"action": "checkpoint"', protocol)
+        self.assertIn("۳ ساعت", protocol)
+
+    def test_short_entrypoint_exits_no_task_without_loading_protocol(self):
+        skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("پاسخ نهایی دقیقاً `no_task` باشد", skill)
+        self.assertIn("EXECUTION.md", skill)
+        self.assertLess(len(skill), 3000)
+        self.assertNotIn("اگر Gateway پاسخ no_task داد نیز فقط done اعلام کن", skill)
 
     def test_scale_document_states_limits_instead_of_claiming_certification(self):
         doc = (ROOT / "docs/scale-readiness.md").read_text(encoding="utf-8")
