@@ -32,6 +32,19 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("agent_try_claim_any", migration)
         self.assertIn("on conflict (issue_number) do update", migration.lower())
 
+    def test_long_tasks_support_renewal_and_checkpoints(self):
+        gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
+        skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
+        migration_files = list((ROOT / "supabase/migrations").glob("*resumable_agent_tasks.sql"))
+        self.assertTrue(migration_files)
+        self.assertIn("agent_renew_claim", gateway)
+        self.assertIn("agent_save_progress", gateway)
+        self.assertIn("agent_get_progress", gateway)
+        self.assertIn("MAX_CHECKPOINT_BYTES = 16 * 1024", gateway)
+        self.assertIn("action=renew", skill)
+        self.assertIn("action=checkpoint", skill)
+        self.assertIn("۳ ساعت", skill)
+
     def test_scale_document_states_limits_instead_of_claiming_certification(self):
         doc = (ROOT / "docs/scale-readiness.md").read_text(encoding="utf-8")
         self.assertIn("تضمین نمی‌کند", doc)
