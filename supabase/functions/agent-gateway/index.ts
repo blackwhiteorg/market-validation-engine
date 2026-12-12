@@ -7,6 +7,8 @@ const REPOSITORY = 'blackwhiteorg/market-validation-engine';
 const GITHUB_API = 'https://api.github.com';
 const MAX_REPORT_BYTES = 45 * 1024;
 const CLAIM_TTL_MS = 20 * 60 * 1000;
+const MAX_CLAIM_LIFETIME_MS = 3 * 60 * 60 * 1000;
+const MAX_CHECKPOINT_BYTES = 16 * 1024;
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'content-type',
@@ -215,6 +217,7 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
     if (!issue) throw new Error('claimed_issue_missing_from_page');
 
     const body = String(issue.body ?? '');
+    const progress = await databaseRpc('agent_get_progress', { p_issue_number: Number(issue.number) });
     return reply(200, {
       ok: true,
       status: 'claimed',
@@ -228,6 +231,7 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
         url: String(issue.html_url ?? ''),
         role: readRole(body),
         body,
+        progress: progress ?? null,
       },
     });
   }
@@ -253,6 +257,42 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
 
   return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });
 }
+
+async function renew(req: Request, agentUid: string, input: Record<string, unknown>): Promise<Response> {
+  if (!await checkRateLimit(req, 'renew')) return reply(429, { ok: false, error: 'rate_limited' });
+  const claimId = input.claim_id, issueNumber = input.issue_number, ticket = input.ticket;
+  if (!isUuid(claimId) || !Number.isInteger(issueNumber) || Number(issueNumber) < 1
+      || typeof ticket !== 'string' || !/^[0-9a-f]{64}$/i.test(ticket)) {
+    return reply(400, { ok: false, error: 'invalid_claim_reference' });
+  }
+  const expiry = await databaseRpc('agent_renew_claim', {
+    p_claim_id: claimId, p_issue_number: issueNumber, p_agent_uid: agentUid,
+    p_ticket_hash: await sha256(ticket),
+  });
+  if (typeof expiry !== 'string') return reply(409, { ok: false, error: 'claim_not_renewable' });
+  return reply(200, { ok: true, status: 'renewed', expires_at: expiry });
+}
+
+async function checkpoint(agentUid: string, input: Record<string, unknown>): Promise<Response> {
+  if (!await checkRateLimit(new Request('https://gateway.invalid', { headers: {} }), 'checkpoint')) {
+    return reply(429, { ok: false, error: 'rate_limited' });
+  }
+  const claimId = input.claim_id, issueNumber = input.issue_number, ticket = input.ticket;
+  const progress = input.progress;
+  if (!isUuid(claimId) || !Number.isInteger(issueNumber) || Number(issueNumber) < 1
+      || typeof ticket !== 'string' || !/^[0-9a-f]{64}$/i.test(ticket)
+      || !progress || typeof progress !== 'object' || Array.isArray(progress)
+      || new TextEncoder().encode(JSON.stringify(progress)).byteLength > MAX_CHECKPOINT_BYTES) {
+    return reply(400, { ok: false, error: 'invalid_checkpoint' });
+  }
+  const saved = await databaseRpc('agent_save_progress', {
+    p_claim_id: claimId, p_issue_number: issueNumber, p_agent_uid: agentUid,
+    p_ticket_hash: await sha256(ticket), p_progress: progress,
+  });
+  if (saved !== true) return reply(409, { ok: false, error: 'checkpoint_rejected' });
+  return reply(200, { ok: true, status: 'checkpoint_saved' });
+}
+
 async function submit(
   req: Request,
   agentUid: string,
@@ -380,6 +420,8 @@ Deno.serve(async (req: Request) => {
       return reply(400, { ok: false, error: 'agent_uid_must_be_uuid_v4' });
     }
     if (action === 'claim') return await claim(req, agentUid);
+    if (action === 'renew') return await renew(req, agentUid, input);
+    if (action === 'checkpoint') return await checkpoint(agentUid, input);
     if (action === 'submit') return await submit(req, agentUid, input);
 
     return reply(400, { ok: false, error: 'unknown_action' });
