@@ -98,7 +98,9 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
         ):
             raise ValidationError("experiment_id must be lowercase kebab-case")
 
-        timebox = raw.get("timebox_minutes")
+        # Backward compatibility for already-awake agents using an older Skill.
+        # New Skills must always provide an explicit, realistic timebox.
+        timebox = raw.get("timebox_minutes", 90)
         if isinstance(timebox, bool) or not isinstance(timebox, int) or not 1 <= timebox <= 120:
             raise ValidationError("timebox_minutes must be an integer from 1 to 120")
 
