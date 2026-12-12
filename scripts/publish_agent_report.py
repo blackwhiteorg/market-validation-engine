@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from publish_agent_tasks import ValidationError, parse_agent_tasks
+from publish_agent_tasks import ValidationError, parse_agent_tasks, status_of
 
 API = "https://api.github.com"
 REPO = "blackwhiteorg/market-validation-engine"
@@ -203,11 +203,7 @@ def main() -> None:
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
 
     # Partial/blocked outcomes are archived and automatically retried.
-    status_match = re.search(
-        r"(?im)^\s*STATUS\s*:\s*(completed|partial|blocked)\s*$",
-        report,
-    )
-    report_status = status_match.group(1).lower() if status_match else "partial"
+    report_status = status_of(report)
     handoff_error = None
     if report_status == "completed":
         try:
