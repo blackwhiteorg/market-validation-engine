@@ -44,6 +44,18 @@ git diff --no-color main -- docs/example.md
 
 گردش کار `.github/workflows/agent-report.yml` این را در Job `apply` اجرا می‌کند؛ همان توکن کوتاه‌عمر Run استفاده می‌شود و هیچ توکن تازه‌ای به ایجنت داده نمی‌شود.
 
+## محدودیت شناخته‌شده: Patch نباید فایل تازه بسازد
+
+دروازهٔ تست، Patch را پیش از ساخت شاخه در Worktree اعمال می‌کند. `git checkout -f -B` فایل‌های Tracked را برمی‌گرداند ولی فایل Untracked را پاک نمی‌کند. پس Patchی که فایل تازه می‌سازد در اعمال دوم با این خطا رد می‌شود:
+
+~~~~text
+error: <path>: already exists in working directory
+~~~~
+
+شاهد: Job `apply` برای گزارش #167 در 2026-12-13 با همین خطا شکست خورد؛ شاخهٔ `agent-apply/issue-167-*` ساخته نشد.
+
+تا اصلاح `scripts/apply_agent_change.py`، Patch را فقط روی فایل‌های موجود بنویس (مثلاً کلاس آزمون تازه را به یک فایل آزمون موجود اضافه کن).
+
 ## شکست و بازگردانی
 
 - تست شکست بخورد: هیچ Commit و هیچ PR ساخته نمی‌شود.
