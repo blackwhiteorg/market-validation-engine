@@ -1,6 +1,7 @@
 import json
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +84,13 @@ class ApplyPathTests(unittest.TestCase):
             )
         with self.assertRaises(SystemExit):
             apply.parse_patch(diff_for("../outside.md"), self.limits())
+
+    def test_new_patch_files_are_cleaned_before_the_second_apply(self):
+        with patch.object(apply, "run") as mocked_run:
+            apply.clean_untracked_patch_paths(["tests/new_test.py"])
+        mocked_run.assert_called_once_with(
+            "git", "clean", "-fd", "--", ":(literal)tests/new_test.py"
+        )
 
     def test_report_without_block_means_no_change(self):
         self.assertEqual(apply.extract_change("STATUS: completed\n"), ("", ""))
