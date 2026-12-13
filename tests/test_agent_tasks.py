@@ -154,6 +154,14 @@ class AgentTaskTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for([one_task()], schema_version=2))
 
+    def test_status_accepts_bold_value_with_parenthetical_explanation(self):
+        report = "STATUS: **completed** (patch prepared; PR application handled by workflow)"
+        self.assertEqual(status_of(report), "completed")
+        self.assertTrue(should_publish_followups(report))
+
+    def test_status_accepts_em_dash_explanation(self):
+        self.assertEqual(status_of("STATUS: partial — browser unavailable"), "partial")
+
     def test_invalid_status_falls_back_to_partial(self):
         self.assertEqual(status_of("STATUS: completed!"), "partial")
 
