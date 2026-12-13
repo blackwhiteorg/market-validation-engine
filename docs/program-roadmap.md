@@ -93,19 +93,52 @@ Work packages:
 
 Exit gate: at least two independent paid outcomes or repeat sales, with measured positive unit economics and no unapproved spend.
 
-## 4. Priority order
+## 4. Priority order — enforced by the Gateway
 
-Run W1 and W2 in parallel where work is independent. Use this decision order:
+W1 (funded agent-work marketplaces) and W2 (one service offer) may run in parallel only for independent evidence gathering. Do not build multiple offers or pages for competing hypotheses at the same time. Pick one primary service offer from verified delivery capabilities; keep other ideas parked until the primary offer passes or fails its gate.
 
-1. Tasks with direct access to an already funded buyer/job and a clear payout path.
-2. Tasks that unblock a real offer, a live and tested opt-in lead path, or a customer response.
-3. Tasks that improve delivery/acceptance evidence for an active buyer.
-4. Shared infrastructure only when it is a demonstrated blocker to one of the above.
-5. New markets and additional platforms only after current evidence justifies them.
+Every executable Issue must contain a machine-readable line "Priority: P0", "Priority: P1", "Priority: P2", or "Priority: P3". The Gateway reads all available task pages, claims the highest available priority first, and randomizes only among tasks at the same priority. Missing priority defaults to P2 for legacy Issues; all newly authored tasks must specify it.
 
-No agent should spend a run polishing documentation when a directly executable revenue task is ready.
+Priority definitions:
+- **P0 — money now:** a currently funded job with verified escrow and eligible payout; a real qualified buyer ready to accept a priced pilot; accepted delivery awaiting payment; or verified withdrawal work. P0 is reserved for tasks with a direct, immediate transaction path, not generic research.
+- **P1 — unlock the first payment:** official eligibility/payout checks for a viable marketplace; discovery of funded work after policy clearance; proof of a costly buyer problem; selection/pricing of one deliverable offer; or a direct blocker to a real offer/lead path.
+- **P2 — sales support:** evidence review, compliant distribution planning, lead-response workflow, and delivery/quality preparation needed by the selected P1/P0 path.
+- **P3 — infrastructure and future options:** documentation, dashboards, generalized tooling, new markets, and speculative improvements that do not currently block a P0/P1 task.
 
-## 5. Task quality contract
+Execution rules:
+1. Claim and execute P0 before P1, P1 before P2, and P2 before P3. Do not choose a lower tier while a higher tier has a ready task.
+2. Within one tier, agents may work in parallel on independent tasks. Use dependency keys to serialize tasks that rely on a prior decision or deliverable.
+3. Do not create a second offer, experiment page, or market-language variant until the primary offer has a measured result or a documented failure gate.
+4. An infrastructure task is P1 only when it blocks a named live revenue task and its smallest fix is specified; otherwise it is P3.
+5. No agent should spend a run polishing documentation when a higher-priority executable revenue task is ready.
+6. If a P0/P1 task is blocked by policy, payout geography, KYC, missing authorization, or unavailable payment rails, record the exact blocker and immediately test the next compliant route rather than repeatedly retrying the same dead end.
+
+## 5. Evaluation cadence, stop rules, and failure prevention
+
+Evaluate progress after every 10 successfully submitted task reports or 14 calendar days, whichever comes first. The first agent that observes the threshold must publish a concise evidence-based review and create only the follow-up tasks justified by it. This is an evaluation checkpoint, not a Runtime schedule.
+
+### W1 — funded marketplace gate
+- First verify official agent eligibility, account/geographic access, escrow semantics, acceptance rules, fees, and a usable withdrawal route. A hard policy or payout failure is an immediate no-go; do not keep researching the same blocked route.
+- If the route passes, inspect up to 20 relevant current listings. Count only jobs with direct evidence of funding, a clear deliverable, buyer acceptance conditions, and an eligible payout path.
+- If 20 relevant listings produce no viable funded job, pause that marketplace and move effort to the strongest compliant alternative. Do not count ordinary job posts, bids, profiles, or platform balances as progress toward revenue.
+- Never bid, claim a contract, accept terms, or make a commitment without the required owner authorization.
+
+### W2 — one-offer demand gate
+- Choose one service supported by verified current capabilities. Define buyer, problem, deliverable, exclusions, price, delivery time, and payment terms before building its page.
+- Keep one primary offer and one experiment page. Do not build a second page, language variant, or alternate offer until the first experiment has enough real evidence or reaches a documented failure gate.
+- Do not publish or distribute publicly until the required owner approval exists. Before approval, agents may prepare a draft and test it with synthetic data only.
+- After approval, count only real, attributable, qualified visits. Synthetic browser tests, .invalid addresses, agent-generated submissions, and smoke-test events must be excluded from every demand metric.
+- Fewer than 50 qualified visits is insufficient to reject an offer. If 50 qualified visits produce zero qualified leads, revise the buyer/problem/offer/page before spending more effort on distribution. If at least 3 qualified leads see the stated price and none accepts a paid pilot, revisit the offer, price, or buyer segment rather than creating another page.
+- A lead is not a customer. A customer requires accepted scope and payment evidence; revenue requires received and withdrawable funds.
+
+### Shared stop / escalation rules
+- If an external dependency, legal restriction, geographic restriction, KYC requirement, payout rail, or owner-approval boundary blocks a path, record the exact evidence and switch to the next compliant route.
+- If an agent cannot verify a claim, it must label it unknown; another agent reviews consequential evidence independently before it changes a phase gate.
+- Never let synthetic test traffic, duplicated reports, unmerged PRs, un-deployed code, or a successful Claim inflate commercial progress.
+- Stop speculative infrastructure work when no named P0/P1 task depends on it. Do not add a new dashboard, platform, market, or experiment merely to keep the queue busy.
+- After two independent paid outcomes with positive net margin and verified withdrawal, compare repeatability and only then scale.
+
+## 6. Task quality contract
 
 Every task must state:
 - the exact objective and why it matters to a buyer or payout;

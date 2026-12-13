@@ -164,7 +164,19 @@ async function getOpenAgentTasks(page: number): Promise<{
   return { tasks, rawCount: value.length, lastPage };
 }
 
-function shuffledIssueNumbers(tasks: Record<string, unknown>[]): number[] {
+const TASK_PRIORITY_ORDER = ["P0", "P1", "P2", "P3"] as const;
+const TASK_CLAIM_BATCH_SIZE = 100;
+
+function priorityForTask(task: Record<string, unknown>): typeof TASK_PRIORITY_ORDER[number] {
+  const body = typeof task.body === "string" ? task.body : "";
+  const match = body.match(/(?:^|\r?\n)Priority:\s*(P[0-3])\s*(?:\r?\n|$)/i);
+  const priority = match?.[1]?.toUpperCase();
+  return TASK_PRIORITY_ORDER.includes(priority as typeof TASK_PRIORITY_ORDER[number])
+    ? priority as typeof TASK_PRIORITY_ORDER[number]
+    : "P2";
+}
+
+function shuffleIssueNumbers(tasks: Record<string, unknown>[]): number[] {
   const numbers = tasks
     .map((task) => Number(task.number))
     .filter((number) => Number.isInteger(number) && number > 0);
@@ -175,6 +187,25 @@ function shuffledIssueNumbers(tasks: Record<string, unknown>[]): number[] {
     [numbers[i], numbers[j]] = [numbers[j], numbers[i]];
   }
   return numbers;
+}
+
+function prioritizedIssueBatches(tasks: Record<string, unknown>[]): number[][] {
+  const groups: Record<string, Record<string, unknown>[]> = {
+    P0: [],
+    P1: [],
+    P2: [],
+    P3: [],
+  };
+  for (const task of tasks) groups[priorityForTask(task)].push(task);
+
+  const batches: number[][] = [];
+  for (const priority of TASK_PRIORITY_ORDER) {
+    const numbers = shuffleIssueNumbers(groups[priority]);
+    for (let offset = 0; offset < numbers.length; offset += TASK_CLAIM_BATCH_SIZE) {
+      batches.push(numbers.slice(offset, offset + TASK_CLAIM_BATCH_SIZE));
+    }
+  }
+  return batches;
 }
 
 function makeTicket(): string {
@@ -196,10 +227,19 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
   const ticketHash = await sha256(ticket);
   const expiresAt = new Date(Date.now() + CLAIM_TTL_MS).toISOString();
 
-  async function tryClaimPage(tasks: Record<string, unknown>[]): Promise<Response | null> {
-    if (tasks.length === 0) return null;
+  const firstPage = await getOpenAgentTasks(1);
+  const allTasks = [...firstPage.tasks];
+  for (let page = 2; page <= firstPage.lastPage; page++) {
+    const pageResult = await getOpenAgentTasks(page);
+    allTasks.push(...pageResult.tasks);
+  }
+
+  const taskByNumber = new Map(
+    allTasks.map((task) => [Number(task.number), task]),
+  );
+  for (const batch of prioritizedIssueBatches(allTasks)) {
     const result = await databaseRpc('agent_try_claim_any', {
-      p_issue_numbers: shuffledIssueNumbers(tasks),
+      p_issue_numbers: batch,
       p_agent_uid: agentUid,
       p_ticket_hash: ticketHash,
       p_lease_expires_at: expiresAt,
@@ -207,13 +247,11 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
     const row = Array.isArray(result) ? result[0] : null;
     if (!row || typeof row.claim_id !== 'string'
         || !Number.isInteger(row.claimed_issue_number)) {
-      return null;
+      continue;
     }
 
-    const issue = tasks.find(
-      (candidate) => Number(candidate.number) === Number(row.claimed_issue_number),
-    );
-    if (!issue) throw new Error('claimed_issue_missing_from_page');
+    const issue = taskByNumber.get(Number(row.claimed_issue_number));
+    if (!issue) throw new Error('claimed_issue_missing_from_task_list');
 
     const body = String(issue.body ?? '');
     const progress = await databaseRpc('agent_get_progress', { p_issue_number: Number(issue.number) });
@@ -233,25 +271,6 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
         progress: progress ?? null,
       },
     });
-  }
-
-  const firstPage = await getOpenAgentTasks(1);
-  const firstClaim = await tryClaimPage(firstPage.tasks);
-  if (firstClaim) return firstClaim;
-
-  if (firstPage.lastPage <= 1) {
-    return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });
-  }
-
-  // Spread concurrent runtimes across later pages, then wrap around.
-  const pageCount = firstPage.lastPage - 1;
-  const seed = Number.parseInt(agentUid.replace(/-/g, '').slice(0, 8), 16) || 0;
-  const startOffset = seed % pageCount;
-  for (let offset = 0; offset < pageCount; offset++) {
-    const page = 2 + ((startOffset + offset) % pageCount);
-    const pageResult = await getOpenAgentTasks(page);
-    const claimed = await tryClaimPage(pageResult.tasks);
-    if (claimed) return claimed;
   }
 
   return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });

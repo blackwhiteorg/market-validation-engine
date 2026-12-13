@@ -10,7 +10,7 @@ from publish_agent_tasks import (
 )
 
 
-def report_for(tasks, status="completed", schema_version=2):
+def report_for(tasks, status="completed", schema_version=3):
     return (
         "TASK: #19\n"
         f"STATUS: {status}\n"
@@ -27,6 +27,7 @@ def one_task(key="research-customer-problem", **overrides):
         "title": "Validate the selected customer problem",
         "objective": "Collect direct evidence that this customer group has this recurring problem.",
         "outcome_stage": "evidence",
+        "priority": "P2",
         "revenue_link": "This proves a costly customer problem and identifies a buyer for a testable offer.",
         "scope": ["Find public first-hand discussions from the target customer group."],
         "deliverables": ["A concise evidence report with source links."],
@@ -44,6 +45,7 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(len(tasks), 1)
         self.assertEqual(tasks[0]["task_key"], "research-customer-problem")
         self.assertEqual(tasks[0]["outcome_stage"], "evidence")
+        self.assertEqual(tasks[0]["priority"], "P2")
         self.assertEqual(tasks[0]["depends_on"], [])
 
     def test_agent_can_create_at_most_three_followup_tasks(self):
@@ -79,6 +81,10 @@ class AgentTaskTests(unittest.TestCase):
     def test_revenue_link_is_required(self):
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for([one_task(revenue_link="too short")]))
+
+    def test_invalid_priority_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(priority="P4")]))
 
     def test_task_can_depend_on_a_previously_created_task_key(self):
         tasks = parse_agent_tasks(report_for([one_task(depends_on=["prior-task-key"])]))
@@ -117,10 +123,11 @@ class AgentTaskTests(unittest.TestCase):
         body = make_issue_body(parsed[0], parent=18, agent_uid="00000000-0000-4000-8000-000000000001")
         self.assertNotIn("Timebox:", body)
         self.assertNotIn("timebox_minutes", body)
+        self.assertIn("Priority: P2", body)
 
     def test_old_schema_is_rejected(self):
         with self.assertRaises(ValidationError):
-            parse_agent_tasks(report_for([one_task()], schema_version=1))
+            parse_agent_tasks(report_for([one_task()], schema_version=2))
 
     def test_invalid_status_falls_back_to_partial(self):
         self.assertEqual(status_of("STATUS: completed!"), "partial")
