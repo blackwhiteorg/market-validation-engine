@@ -48,13 +48,13 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(tasks[0]["priority"], "P2")
         self.assertEqual(tasks[0]["depends_on"], [])
 
-    def test_agent_can_create_at_most_three_followup_tasks(self):
-        tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(3)]
+    def test_agent_can_create_at_most_two_followup_tasks(self):
+        tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(2)]
         parsed = parse_agent_tasks(report_for(tasks))
-        self.assertEqual(len(parsed), 3)
+        self.assertEqual(len(parsed), 2)
 
-    def test_more_than_three_followup_tasks_are_rejected(self):
-        tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(4)]
+    def test_more_than_two_followup_tasks_are_rejected(self):
+        tasks = [one_task(key=f"valid-followup-task-{i}") for i in range(3)]
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for(tasks))
 
@@ -147,6 +147,14 @@ class AgentTaskTests(unittest.TestCase):
 
     def test_invalid_status_falls_back_to_partial(self):
         self.assertEqual(status_of("STATUS: completed!"), "partial")
+
+    def test_report_publisher_does_not_create_automatic_retries(self):
+        source = (Path(__file__).resolve().parents[1] / "scripts" / "publish_agent_report.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Partial/blocked outcomes are terminal for this Issue", source)
+        self.assertNotIn("retry_issue = github_api", source)
+        self.assertNotIn("Retry attempt", source)
 
     def test_followups_are_published_for_completed_reports(self):
         self.assertTrue(should_publish_followups("STATUS: completed"))
