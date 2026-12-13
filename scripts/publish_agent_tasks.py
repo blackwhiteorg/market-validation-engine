@@ -21,6 +21,7 @@ OUTCOME_STAGES = {
     "evidence", "offer", "page", "traffic", "lead",
     "qualification", "pilot", "paid", "repeatability", "infrastructure",
 }
+TASK_PRIORITIES = {"P0", "P1", "P2", "P3"}
 
 
 class ValidationError(ValueError):
@@ -68,8 +69,8 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
         data = json.loads(match.group(1))
     except json.JSONDecodeError as exc:
         raise ValidationError("AGENT_TASKS block is invalid JSON") from exc
-    if not isinstance(data, dict) or data.get("schema_version") != 2:
-        raise ValidationError("AGENT_TASKS schema_version must be 2")
+    if not isinstance(data, dict) or data.get("schema_version") != 3:
+        raise ValidationError("AGENT_TASKS schema_version must be 3")
     raw_tasks = data.get("tasks")
     if not isinstance(raw_tasks, list):
         raise ValidationError("tasks must be an array")
@@ -89,6 +90,9 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
         stage = raw.get("outcome_stage")
         if not isinstance(stage, str) or stage not in OUTCOME_STAGES:
             raise ValidationError("outcome_stage must be a permitted revenue stage")
+        priority = raw.get("priority")
+        if not isinstance(priority, str) or priority not in TASK_PRIORITIES:
+            raise ValidationError("priority must be P0, P1, P2, or P3")
         revenue_link = text_value(raw.get("revenue_link"), "revenue_link", 20, 600)
         seen.add(key)
 
@@ -115,6 +119,7 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
             "depends_on": depends_on,
             "role": role,
             "outcome_stage": stage,
+            "priority": priority,
             "revenue_link": revenue_link,
             "title": text_value(raw.get("title"), "title", 8, 160),
             "objective": text_value(raw.get("objective"), "objective", 30, 4000),
@@ -258,6 +263,9 @@ def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
         "",
         "## Outcome stage",
         task["outcome_stage"],
+        "",
+        "## Priority",
+        task["priority"],
         "",
         "## Link to first revenue",
         task["revenue_link"],
