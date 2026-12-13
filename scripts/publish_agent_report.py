@@ -243,7 +243,7 @@ def main() -> None:
         "/repos/" + REPO + "/issues/" + str(issue_number),
         {
             "state": "closed",
-            "state_reason": "completed",
+            "state_reason": "completed" if report_status == "completed" else "not_planned",
             "labels": current_labels,
         },
     )
