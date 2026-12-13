@@ -16,13 +16,13 @@ The plan is designed to support hundreds of small agent executions over time. It
 
 - Issue #18 is the permanent parent/program reference. It is not itself an executable agent task.
 - Every executable unit is a separate open `[AGENT-TASK]` Issue with a role, outcome stage, revenue link, objective, deliverables, acceptance criteria, constraints, and (where relevant) dependencies.
-- Each agent claims exactly one task per run. It should aim for one independently verifiable result, not a broad essay or a speculative architecture.
+- Each agent claims one task at a time. After its report is successfully submitted, it may claim another ready task in the same wake using the same run identity and a fresh claim ticket. It should aim for one independently verifiable result per task, not a broad essay or speculative architecture.
 - Agents may work in parallel across independent workstreams. They must read existing reports and checkpoints before repeating work.
 - A completed, partial, or blocked report may publish up to three **independent, useful follow-up tasks**. Partial work must not silently terminate the handoff.
 - Keep a practical ready backlog. Target 12–24 unclaimed, executable tasks while meaningful work remains; replenish from evidence-backed next steps when the count falls below 8. Do not create tasks just to keep agents busy.
 - `tasks: []` is valid only when there is no useful, lawful, evidence-supported next action in the relevant workstream, or its phase gate is genuinely complete. Explain why in the report.
-- When the Gateway returns `no_task`, that is an idle/empty-queue result, **not task completion**. The agent must stop immediately and return `no_task`; it must not load the full execution protocol or invent work without a claim.
-- Runtime lifecycle is outside this ecosystem by fixed rule: external systems wake fresh, raw agents; each invocation lasts at most two hours and then disappears. This ecosystem never starts, schedules, restarts, or manages Runtime. See `docs/runtime-boundary.md`.
+- When the first Gateway claim returns `no_task`, that is an idle/empty-queue result, **not task completion**; the agent stops and returns `no_task`. After one or more reports have been accepted in the same wake, the agent claims again after each accepted report and ends with `done` when the next claim returns `no_task`.
+- Runtime lifecycle is outside this ecosystem: external systems wake fresh, raw agents, and determine when an invocation ends. This ecosystem never starts, schedules, restarts, or manages Runtime. A wake may process multiple tasks sequentially; checkpoints allow a task to continue in a later wake. See `docs/runtime-boundary.md`.
 
 ## 3. Workstreams and execution map
 
@@ -32,12 +32,12 @@ Purpose: prevent task loss, duplicate effort, false completion, and empty queues
 
 Work packages:
 1. Entry and idle efficiency: short entrypoint, cheap claim-first path, distinct `no_task` terminal state.
-2. One-wake task design: every Issue must be completable in one fresh Runtime invocation and within two hours.
+2. Task clarity and continuity: every Issue has a specific outcome and acceptance criteria; longer work can continue through Checkpoints, and one wake may complete several tasks sequentially.
 3. Prerequisite chains: `depends_on` keys make later tasks wait until their prerequisites are completed; waiting tasks are not claimable.
 4. Task publication: idempotent task creation, duplicate-key protection, and follow-up publication for completed/partial/blocked reports.
 5. Truthful status and observability: distinguish archived reports, merged code, deployed changes, buyer acceptance, received and withdrawable payment; count ready/waiting/claimed tasks and verified payouts.
 
-Exit gate: tasks fit one Runtime; prerequisite tasks remain unclaimable until the predecessor is marked `status:done`; completed reports cannot be confused with deployed changes or revenue. Checkpoints remain emergency recovery only, not a planned multi-wake workflow.
+Exit gate: task ownership and reports remain unambiguous across sequential claims and fresh wakes; prerequisite tasks remain unclaimable until the predecessor is marked `status:done`; checkpoints support honest continuation; completed reports cannot be confused with deployed changes or revenue.
 
 ### W1 — Agent task marketplaces (fastest path to a funded deliverable)
 
@@ -116,7 +116,7 @@ Every task must state:
 - constraints, including zero budget and platform compliance;
 - whether the work is research-only, implementation, external action, or payout verification.
 
-Every task must fit one fresh Runtime invocation, with a hard maximum timebox of 120 minutes. Prefer 30–90 minutes. Larger work must be split into independently claimable Issues. If order matters, include `depends_on: ["prior-task-key"]`; the dependent Issue stays waiting until every prerequisite has `status:done`. Each follow-up needs a unique `task_key`, a realistic `timebox_minutes`, and no more than five prerequisite keys.
+Every task must have a clear scope, independently verifiable deliverable, and objective acceptance criteria. Do not impose a hard duration or require a duration field. Split work when doing so improves parallelism, ownership, or review; use Checkpoints when a task needs to continue across wakes. If order matters, include a dependency on the prior task key; the dependent Issue stays waiting until every prerequisite has `status:done`. Each follow-up needs a unique `task_key` and no more than five prerequisite keys.
 
 ## 6. Phase gates and reporting
 
