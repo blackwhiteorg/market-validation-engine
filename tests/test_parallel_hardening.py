@@ -116,7 +116,7 @@ class LeadCapturePreflightTests(unittest.TestCase):
     def options_branch(self):
         at = self.text.find('req.method === "OPTIONS"')
         self.assertNotEqual(at, -1, "OPTIONS branch not found in lead-capture source")
-        end = self.text.find("\\n", at)
+        end = self.text.find("\n", at)
         return self.text[at:end if end != -1 else len(self.text)]
 
     def test_options_returns_204_without_body(self):
