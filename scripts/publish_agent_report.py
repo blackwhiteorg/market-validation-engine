@@ -202,58 +202,10 @@ def main() -> None:
     # Always load the task, including idempotent replays where its PR already exists.
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
 
-    # Partial/blocked outcomes are archived and automatically retried.
-    report_status = status_of(report)
-    handoff_error = None
-    if report_status == "completed":
-        try:
-            parse_agent_tasks(report)
-        except ValidationError as error:
-            # A completed report without a valid continuation decision is not complete.
-            report_status = "partial"
-            handoff_error = str(error)
+    # Partial/blocked outcomes are terminal for this Issue. Never clone the same task.
+    # Any continuation must be an explicitly authored, distinct task in AGENT_TASKS.
     retry_issue_url = None
     final_label = "status:done" if report_status == "completed" else "status:unverified"
-
-    if report_status in ("partial", "blocked"):
-        previous_attempt = re.search(
-            r"(?im)^Retry attempt\s*:\s*(\d+)\s*/\s*(\d+)\s*$",
-            str(issue.get("body", "")),
-        )
-        attempt = int(previous_attempt.group(1)) if previous_attempt else 0
-        max_attempts = int(previous_attempt.group(2)) if previous_attempt else 2
-
-        if attempt < max_attempts:
-            role_match = re.search(
-                r"(?im)^#{1,6}\s*Agent role\s*\n+\s*`?([A-Za-z0-9._-]+)`?\s*$",
-                str(issue.get("body", "")),
-            )
-            role = role_match.group(1) if role_match else "generalist"
-            original_title = re.sub(r"^\[AGENT-TASK\]\s*", "", str(issue.get("title", "")))
-            retry_title = ("[AGENT-TASK] RETRY-" + str(issue_number)
-                           + " — " + original_title)[:240]
-            retry_body = (
-                "## Agent role\n" + role + "\n\n"
-                + "Retry attempt: " + str(attempt + 1) + "/" + str(max_attempts) + "\n\n"
-                + "## Objective\n"
-                + "تلاش قبلی خروجی partial یا blocked داده است. کار را با رفع محدودیت‌های مشخص‌شده دوباره انجام بده. "
-                + "به انسان ارجاع نده. اگر واقعاً قابل تکمیل نیست، وضعیت را صادقانه unverified اعلام کن.\n\n"
-                + "## Previous attempt\n"
-                + "- Status: " + report_status + "\n"
-                + "- Previous report PR: " + pr_url + "\n"
-                + ("- AGENT_TASKS block error: " + handoff_error + "\n" if handoff_error else "")
-                + "\n## Original task\n" + str(issue.get("body", ""))
-                + "\n\n## Retry constraints\n"
-                + "- دوباره‌کاری بی‌هدف نکن؛ دقیقاً شکاف‌های گزارش قبلی را رفع کن.\n"
-                + "- هیچ انسان یا اپراتوری را مسئول ادامه کار نکن.\n"
-                + "- گزارش جدید را از طریق Gateway ارسال کن؛ پاسخ نهایی فقط done است.\n"
-            )
-            retry_issue = github_api(
-                "POST",
-                "/repos/" + REPO + "/issues",
-                {"title": retry_title, "body": retry_body},
-            )
-            retry_issue_url = retry_issue.get("html_url")
 
     # Ensure the terminal status label exists. No report is left waiting in a human review queue.
     existing_labels = github_api("GET", "/repos/" + REPO + "/labels?per_page=100")
@@ -262,7 +214,7 @@ def main() -> None:
         description = (
             "Agent task completed and report auto-merged"
             if final_label == "status:done"
-            else "Report archived; automatic retry exhausted or still unverified"
+            else "Report archived as unverified; any continuation must be a distinct evidence-backed task"
         )
         try:
             github_api(
@@ -308,8 +260,8 @@ def main() -> None:
             + pr_url
             + "\nوضعیت گزارش: " + report_status
         )
-        if retry_issue_url:
-            comment_body += "\nبه‌دلیل ناقص بودن خروجی، تلاش مجدد به‌صورت خودکار ساخته شد: " + retry_issue_url
+        if report_status != "completed":
+            comment_body += "\nاین تسک خودکار تکرار نمی‌شود؛ ادامه فقط با تسک مستقل و دارای خروجی متفاوت در AGENT_TASKS انجام می‌شود."
         github_api(
             "POST",
             "/repos/" + REPO + "/issues/" + str(issue_number) + "/comments",
