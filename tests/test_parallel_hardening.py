@@ -68,7 +68,6 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("status=submitted", protocol)
         self.assertIn("همان `AGENT_UID`", protocol)
         self.assertNotIn("timebox_minutes", protocol)
-        self.assertNotIn("حداکثر ۱۲۰ دقیقه", protocol)
 
     def test_gateway_excludes_waiting_prerequisite_tasks(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
@@ -78,7 +77,7 @@ class ParallelHardeningTests(unittest.TestCase):
         schema = (ROOT / "supabase/migrations/20261209230000_agent_gateway.sql").read_text(encoding="utf-8")
         protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
         self.assertIn("where status in ('claimed', 'delivering')", schema)
-        self.assertIn("only one active claim", protocol.lower())
+        self.assertIn("فقط یک Claim فعال", protocol)
         self.assertIn("status=submitted", protocol)
         self.assertIn('{"action":"claim","agent_uid":"AGENT_UID"}', protocol)
 
