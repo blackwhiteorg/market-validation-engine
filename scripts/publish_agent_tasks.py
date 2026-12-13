@@ -98,11 +98,7 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
         ):
             raise ValidationError("experiment_id must be lowercase kebab-case")
 
-        # Backward compatibility for already-awake agents using an older Skill.
-        # New Skills must always provide an explicit, realistic timebox.
-        timebox = raw.get("timebox_minutes", 90)
-        if isinstance(timebox, bool) or not isinstance(timebox, int) or not 1 <= timebox <= 120:
-            raise ValidationError("timebox_minutes must be an integer from 1 to 120")
+        # Legacy timebox_minutes values are ignored; task duration is not capped here.
 
         depends_on = raw.get("depends_on", [])
         if (
@@ -116,7 +112,6 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
 
         tasks.append({
             "task_key": key,
-            "timebox_minutes": timebox,
             "depends_on": depends_on,
             "role": role,
             "outcome_stage": stage,
@@ -271,7 +266,6 @@ def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
         f"Created by agent run: {tick}{agent_uid}{tick}",
         f"Parent issue: #{parent}",
         "Task key: " + tick + task["task_key"] + tick,
-        f"Timebox: {task['timebox_minutes']} minutes (single Runtime wake; maximum 120 minutes)",
     ]
     if task["depends_on"]:
         lines += ["", "## Depends on Task Keys"]
@@ -405,7 +399,6 @@ def main() -> int:
             "task_key": task["task_key"],
             "number": created_issue.get("number"),
             "url": created_issue.get("html_url"),
-            "timebox_minutes": task["timebox_minutes"],
             "depends_on": task["depends_on"],
         }
         created.append(item_summary)

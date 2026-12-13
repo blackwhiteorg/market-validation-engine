@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from publish_agent_tasks import (
     ValidationError, dependencies_satisfied, issue_dependencies, issue_is_done,
-    parse_agent_tasks, should_publish_followups, status_of,
+    make_issue_body, parse_agent_tasks, should_publish_followups, status_of,
 )
 
 
@@ -32,7 +32,6 @@ def one_task(key="research-customer-problem", **overrides):
         "deliverables": ["A concise evidence report with source links."],
         "acceptance_criteria": ["At least three independent first-hand sources are documented."],
         "constraints": ["Do not invent demand or willingness to pay."],
-        "timebox_minutes": 90,
         "depends_on": [],
     }
     task.update(overrides)
@@ -45,7 +44,6 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(len(tasks), 1)
         self.assertEqual(tasks[0]["task_key"], "research-customer-problem")
         self.assertEqual(tasks[0]["outcome_stage"], "evidence")
-        self.assertEqual(tasks[0]["timebox_minutes"], 90)
         self.assertEqual(tasks[0]["depends_on"], [])
 
     def test_agent_can_create_at_most_three_followup_tasks(self):
@@ -112,17 +110,13 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(issue_dependencies(issue), ["first-step", "second-step"])
         self.assertEqual(issue_dependencies({"body": "<!-- MVE_DEPENDS_ON: -->"}), [])
 
-    def test_older_reports_default_to_a_safe_ninety_minute_timebox(self):
-        old_task = one_task()
-        old_task.pop("timebox_minutes")
-        parsed = parse_agent_tasks(report_for([old_task]))
-        self.assertEqual(parsed[0]["timebox_minutes"], 90)
-
-    def test_task_must_fit_the_two_hour_runtime_limit(self):
-        with self.assertRaises(ValidationError):
-            parse_agent_tasks(report_for([one_task(timebox_minutes=121)]))
-        with self.assertRaises(ValidationError):
-            parse_agent_tasks(report_for([one_task(timebox_minutes=0)]))
+    def test_legacy_timebox_is_ignored_and_not_published(self):
+        legacy_task = one_task(timebox_minutes=9999)
+        parsed = parse_agent_tasks(report_for([legacy_task]))
+        self.assertNotIn("timebox_minutes", parsed[0])
+        body = make_issue_body(parsed[0], parent=18, agent_uid="00000000-0000-4000-8000-000000000001")
+        self.assertNotIn("Timebox:", body)
+        self.assertNotIn("timebox_minutes", body)
 
     def test_old_schema_is_rejected(self):
         with self.assertRaises(ValidationError):
