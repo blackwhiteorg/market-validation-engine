@@ -54,7 +54,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: true
-      - name: Validate report, merge report-only PR, and auto-retry incomplete work
+      - name: Validate report, merge report-only PR, and close incomplete work without cloning retries
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_agent_report.py
