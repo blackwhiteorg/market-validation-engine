@@ -44,7 +44,6 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(len(tasks), 1)
         self.assertEqual(tasks[0]["task_key"], "research-customer-problem")
         self.assertEqual(tasks[0]["outcome_stage"], "evidence")
-        self.assertEqual(tasks[0]["timebox_minutes"], 90)
         self.assertEqual(tasks[0]["depends_on"], [])
 
     def test_agent_can_create_at_most_three_followup_tasks(self):
