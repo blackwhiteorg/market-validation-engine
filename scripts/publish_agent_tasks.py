@@ -209,6 +209,16 @@ def issue_dependencies(issue: dict[str, Any]) -> list[str]:
     return match.group(1).split(",")
 
 
+def task_issues_by_key(items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Prefer a completed retry over an older unverified copy of the same task."""
+    by_key: dict[str, dict[str, Any]] = {}
+    for item in items:
+        key = issue_task_key(item)
+        if key and (key not in by_key or issue_is_done(item)):
+            by_key[key] = item
+    return by_key
+
+
 def dependencies_satisfied(keys: list[str], by_key: dict[str, dict[str, Any]]) -> bool:
     return all(key in by_key and issue_is_done(by_key[key]) for key in keys)
 
@@ -236,11 +246,7 @@ def ensure_waiting_label() -> None:
 
 def activate_ready_waiting_tasks(items: list[dict[str, Any]]) -> list[int]:
     """Release dependent Issues only after every prerequisite has status:done."""
-    by_key: dict[str, dict[str, Any]] = {}
-    for item in items:
-        key = issue_task_key(item)
-        if key:
-            by_key[key] = item
+    by_key = task_issues_by_key(items)
 
     activated: list[int] = []
     for item in items:
@@ -376,13 +382,8 @@ def main() -> int:
         }))
         return 0
 
-    existing_keys = set()
-    by_key: dict[str, dict[str, Any]] = {}
-    for item in all_items:
-        key = issue_task_key(item)
-        if key:
-            existing_keys.add(key)
-            by_key[key] = item
+    by_key = task_issues_by_key(all_items)
+    existing_keys = set(by_key)
 
     # Validate the complete dependency graph before creating any Issues.
     # A task may depend only on an existing key or an earlier task in this report.
