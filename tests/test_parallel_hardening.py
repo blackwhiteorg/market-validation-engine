@@ -143,5 +143,14 @@ class LeadCapturePreflightTests(unittest.TestCase):
         self.assertIn('action !== "event" && action !== "lead"', self.text)
 
 
+class AgentWorkflowOrderingTests(unittest.TestCase):
+    def test_followups_wait_until_apply_job_has_completed(self):
+        workflow = (ROOT / ".github" / "workflows" / "agent-report.yml").read_text(encoding="utf-8")
+        publish_tasks = workflow.split("  publish_tasks:", 1)[1]
+        self.assertIn("needs: [publish, apply]", publish_tasks.split("    runs-on:", 1)[0])
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
