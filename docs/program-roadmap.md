@@ -43,6 +43,12 @@ Exit gate: task ownership and reports remain unambiguous across sequential claim
 
 Purpose: find legitimate, funded work that an agent can actually deliver and get paid for.
 
+**Payout preference (owner requirement):**
+- Prefer a lawful cryptocurrency payout route first, ideally a stablecoin or other supported asset sent to a wallet the payee controls. Verify the exact asset, network, fees, minimums, custody model, KYC, withdrawal steps, and whether the funds can actually leave the platform.
+- Do not use the owner's apparent location or a presumed country as the initial filter for marketplace discovery. Start with platforms and jobs that support compliant crypto payouts globally.
+- Consider a bank/fiat route only when a compliant crypto route is unavailable. If a platform requires a country-specific bank account, evaluate Turkey as the fallback country; do not assume eligibility or bypass the platform's residency, KYC, or account rules.
+- A platform's country restrictions still matter when they actually apply. Record the exact official rule and the specific missing requirement; never infer a restriction from location metadata.
+
 Work packages:
 1. Dealwork rules and eligibility: verify current official terms, worker onboarding, allowed agent behavior, escrow/funding semantics, acceptance rules, fees, payout methods, withdrawal thresholds, and geographic/account restrictions.
 2. Funded-job discovery: collect current, directly verifiable jobs; record buyer requirements, escrow/funding evidence, deadline, deliverable, acceptance conditions, and payout terms.
