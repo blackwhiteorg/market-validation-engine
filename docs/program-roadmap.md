@@ -196,3 +196,7 @@ Historical operating snapshot (pre-fix), verified on 2026-12-13 11:30 UTC:
 - **Leads and money:** the private database has 21 lead rows. Nineteen have test/invalid-style contact values; the other two belong to the synthetic `audit-98-check` run. All 21 are test data. Qualified leads: 0. Payment evidence rows: 0. Paid customers and received/withdrawable revenue: 0.
 - Supabase project remains ACTIVE_HEALTHY; `agent-gateway` is ACTIVE at version 8 and `lead-capture` is ACTIVE at version 3. Gateway logs show continuing requests on version 8. Runtime lifecycle remains external; the ecosystem does not create, wake, schedule, or manage agent runtimes.
 - Crypto-first preference is already recorded: do not use presumed country/location as the initial filter; prefer a compliant crypto route; consider Turkey only if a compliant bank/fiat path actually requires a country-specific account. Keep KYC, residency, tax, platform, and local legal requirements intact.
+
+
+## Validation marker — 2026-12-13
+The final execution-path changes were revalidated by a pull-request CI run after the dependency-release and task-backlog adjustments. The validation must include Python syntax checking and full unittest discovery.
