@@ -204,18 +204,29 @@ def main() -> None:
     # Always load the task, including idempotent replays where its PR already exists.
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
 
-    # Partial/blocked outcomes are terminal for this Issue. Never clone the same task.
-    # Any continuation must be an explicitly authored, distinct task in AGENT_TASKS.
-    final_label = "status:done" if report_status == "completed" else "status:unverified"
+    # An apply-bearing report is not complete until the code PR is created or merged.
+    has_apply_patch = (
+        report_status == "completed"
+        and "<!-- AGENT_APPLY_START -->" in report
+        and "<!-- AGENT_APPLY_END -->" in report
+        and "diff --git " in report
+    )
+    awaiting_apply = has_apply_patch
+    final_label = (
+        "status:in-progress" if awaiting_apply
+        else "status:done" if report_status == "completed"
+        else "status:unverified"
+    )
 
-    # Ensure the terminal status label exists. No report is left waiting in a human review queue.
     existing_labels = github_api("GET", "/repos/" + REPO + "/labels?per_page=100")
     if not any(item.get("name") == final_label for item in existing_labels):
-        color = "0E8A16" if final_label == "status:done" else "FBCA04"
+        color = "FBCA04" if final_label != "status:done" else "0E8A16"
         description = (
-            "Agent task completed and report auto-merged"
+            "Awaiting allowlisted patch application"
+            if awaiting_apply
+            else "Agent task completed"
             if final_label == "status:done"
-            else "Report archived as unverified; any continuation must be a distinct evidence-backed task"
+            else "Report archived as unverified; no automatic retry"
         )
         try:
             github_api(
@@ -240,14 +251,16 @@ def main() -> None:
         )
     ]
     current_labels.append(final_label)
+    issue_update = {"labels": current_labels}
+    if awaiting_apply:
+        issue_update["state"] = "open"
+    else:
+        issue_update["state"] = "closed"
+        issue_update["state_reason"] = "completed" if report_status == "completed" else "not_planned"
     github_api(
         "PATCH",
         "/repos/" + REPO + "/issues/" + str(issue_number),
-        {
-            "state": "closed",
-            "state_reason": "completed" if report_status == "completed" else "not_planned",
-            "labels": current_labels,
-        },
+        issue_update,
     )
 
     marker = "<!-- market-validation-engine-agent-report:" + claim_id + " -->"
@@ -257,12 +270,14 @@ def main() -> None:
     )
     if not any(marker in str(item.get("body", "")) for item in comments):
         comment_body = (
-            marker + "\nگزارش ثبت و کنترل ساختاری شد؛ Pull Request به‌صورت خودکار ادغام شد: "
+            marker + "\\nگزارش ثبت و کنترل ساختاری شد؛ Pull Request گزارش ادغام شد: "
             + pr_url
-            + "\nوضعیت گزارش: " + report_status
+            + "\\nوضعیت گزارش: " + report_status
         )
-        if report_status != "completed":
-            comment_body += "\nاین تسک خودکار تکرار نمی‌شود؛ ادامه فقط با تسک مستقل و دارای خروجی متفاوت در AGENT_TASKS انجام می‌شود."
+        if awaiting_apply:
+            comment_body += "\\nPatch در انتظار مرحلهٔ اعمال مجاز است؛ تا ساخت/ادغام PR کد، این Issue با status:in-progress باز می‌ماند."
+        elif report_status != "completed":
+            comment_body += "\\nاین تسک خودکار تکرار نمی‌شود؛ ادامه فقط با تسک مستقل و دارای خروجی متفاوت در AGENT_TASKS انجام می‌شود."
         github_api(
             "POST",
             "/repos/" + REPO + "/issues/" + str(issue_number) + "/comments",
