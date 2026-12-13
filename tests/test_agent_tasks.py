@@ -1,9 +1,11 @@
 import json
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import publish_agent_tasks as publisher
 from publish_agent_tasks import (
     ValidationError, dependencies_satisfied, issue_dependencies, issue_is_done,
     make_issue_body, parse_agent_tasks, should_publish_followups, status_of,
@@ -155,6 +157,12 @@ class AgentTaskTests(unittest.TestCase):
         self.assertIn("Partial/blocked outcomes are terminal for this Issue", source)
         self.assertNotIn("retry_issue = github_api", source)
         self.assertNotIn("Retry attempt", source)
+
+    def test_waiting_tasks_refresh_even_when_report_has_no_valid_handoff(self):
+        with patch.object(publisher, "all_issues", return_value=[]) as all_issues_mock, patch.object(publisher, "activate_ready_waiting_tasks", return_value=[158]) as activate_mock:
+            self.assertEqual(publisher.refresh_waiting_tasks(), [158])
+        all_issues_mock.assert_called_once_with()
+        activate_mock.assert_called_once_with([])
 
     def test_followups_are_published_for_completed_reports(self):
         self.assertTrue(should_publish_followups("STATUS: completed"))
