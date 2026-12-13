@@ -53,7 +53,7 @@ class ParallelHardeningTests(unittest.TestCase):
 
     def test_short_entrypoint_exits_no_task_without_loading_protocol(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("پاسخ نهایی دقیقاً `no_task` باشد", skill)
+        self.assertIn("دقیقاً `no_task` پاسخ بده", skill)
         self.assertIn("EXECUTION.md", skill)
         self.assertLess(len(skill), 3000)
         self.assertNotIn("اگر Gateway پاسخ no_task داد نیز فقط done اعلام کن", skill)
