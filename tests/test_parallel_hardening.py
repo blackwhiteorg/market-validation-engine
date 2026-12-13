@@ -106,6 +106,22 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("۱۰۰۰", doc)
 
 
+    def test_gateway_claim_releases_expired_lease_and_handles_same_agent_race(self):
+        migration_files = list(
+            (ROOT / "supabase" / "migrations").glob("*claim_uid_collision_guard.sql")
+        )
+        self.assertTrue(migration_files, "claim UID collision guard migration is missing")
+        migration = migration_files[0].read_text(encoding="utf-8").lower()
+
+        self.assertIn("status = 'expired'", migration)
+        self.assertIn("lease_expires_at <= pg_catalog.clock_timestamp()", migration)
+        self.assertIn("when unique_violation then", migration)
+        self.assertIn("get stacked diagnostics", migration)
+        self.assertIn("claims_agent_active_uid_idx", migration)
+        self.assertIn("if v_constraint_name = 'claims_agent_active_uid_idx' then", migration)
+        self.assertIn("raise;", migration)
+
+
 class LeadCapturePreflightTests(unittest.TestCase):
     """Regression coverage for the lead-capture browser CORS preflight."""
 
