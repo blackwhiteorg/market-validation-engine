@@ -315,6 +315,11 @@ def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
     return "\n".join(lines)
 
 
+def refresh_waiting_tasks() -> list[int]:
+    """Release ready dependent tasks even when the current report has no handoff."""
+    return activate_ready_waiting_tasks(all_issues())
+
+
 def main() -> int:
     event_path = os.environ.get("GITHUB_EVENT_PATH")
     if not event_path:
@@ -338,13 +343,21 @@ def main() -> int:
     if not isinstance(report, str) or not report.strip():
         raise RuntimeError("invalid report")
     if not should_publish_followups(report):
-        print('{"ok":true,"created":0,"reason":"invalid_or_missing_status"}')
+        activated = refresh_waiting_tasks()
+        print(json.dumps({
+            "ok": True, "created": 0, "reason": "invalid_or_missing_status",
+            "waiting_activated": activated,
+        }))
         return 0
 
     try:
         tasks = parse_agent_tasks(report)
     except ValidationError as exc:
-        print(json.dumps({"ok": True, "created": 0, "reason": "invalid_agent_tasks", "detail": str(exc)}))
+        activated = refresh_waiting_tasks()
+        print(json.dumps({
+            "ok": True, "created": 0, "reason": "invalid_agent_tasks",
+            "detail": str(exc), "waiting_activated": activated,
+        }))
         return 0
 
     all_items = all_issues()
