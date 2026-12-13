@@ -86,6 +86,22 @@ class AgentTaskTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             parse_agent_tasks(report_for([one_task(priority="P4")]))
 
+    def test_p0_requires_direct_evidence_and_transaction_stage(self):
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(priority="P0")]))
+        with self.assertRaises(ValidationError):
+            parse_agent_tasks(report_for([one_task(
+                priority="P0",
+                priority_evidence="https://buyer.example/job/123",
+            )]))
+        parsed = parse_agent_tasks(report_for([one_task(
+            outcome_stage="pilot",
+            priority="P0",
+            priority_evidence="https://buyer.example/job/123",
+        )]))
+        self.assertEqual(parsed[0]["priority"], "P0")
+        self.assertEqual(parsed[0]["priority_evidence"], "https://buyer.example/job/123")
+
     def test_task_can_depend_on_a_previously_created_task_key(self):
         tasks = parse_agent_tasks(report_for([one_task(depends_on=["prior-task-key"])]))
         self.assertEqual(tasks[0]["depends_on"], ["prior-task-key"])
