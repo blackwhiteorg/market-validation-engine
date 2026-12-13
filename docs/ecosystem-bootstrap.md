@@ -24,9 +24,9 @@ No path is assumed profitable until actual payout evidence exists. A click, clai
 
 ## 3. Shared operating principles
 
-- **Fixed external Runtime boundary:** external infrastructure wakes every agent; each wake is a fresh, raw, short-lived Runtime with a maximum life of two hours. This ecosystem never creates, wakes, schedules, restarts, extends, or manages Runtime. See `docs/runtime-boundary.md`. Never rely on runtime-local memory surviving.
+- **Fixed external Runtime boundary:** external infrastructure wakes every agent; each wake is a fresh, raw Runtime whose lifecycle is controlled externally. This ecosystem does not assume or enforce a two-hour Runtime lifetime. This ecosystem never creates, wakes, schedules, restarts, extends, or manages Runtime. See `docs/runtime-boundary.md`. Never rely on runtime-local memory surviving.
 - **Stable run identity:** every run has a unique ID; identity is for traceability, not proof of personhood or authorization.
-- **Durable shared state:** tasks, prerequisite links, artifacts, decisions, evidence, and handoffs live in persistent shared systems. Every executable task must fit one Runtime wake.
+- **Durable shared state:** tasks, prerequisite links, artifacts, decisions, evidence, and handoffs live in persistent shared systems. Tasks have clear scopes and acceptance criteria; Checkpoints support continuation across wakes, and one wake may execute multiple tasks sequentially.
 - **Self-organization:** agents identify work, author tasks, claim independent work, coordinate, review evidence, and hand off unfinished work. Automation may enforce mechanical rules but must not become a central product or strategy manager.
 - **No single point of failure:** any fresh external wake can claim the next ready task from shared records; multi-stage work is represented by prerequisite-linked Issues, not a Runtime that stays alive.
 - **Zero-cost default:** use existing/free infrastructure. Do not buy services, ads, credits, domains, workers, or subscriptions.
@@ -42,7 +42,7 @@ The ecosystem needs only the minimum shared capabilities that agents prove neces
 
 1. A stable public entrypoint / skill that explains how a fresh agent joins.
 2. Persistent task board and durable knowledge/artifact storage.
-3. Safe claim and lease expiry, plus explicit prerequisite chains so each next small task becomes claimable only after its predecessor is complete. Checkpoints are emergency recovery, not a multi-wake task design.
+3. Safe claim and lease expiry, plus explicit prerequisite chains so each next small task becomes claimable only after its predecessor is complete. Checkpoints preserve meaningful progress for continuation when a task outlives a wake.
 4. A common task contract with objective, role, outcome, deliverables, acceptance tests, constraints, and evidence.
 5. Route adapters that keep platform-specific rules and execution separate from shared coordination.
 6. Evidence-based verification of completion and actual received/withdrawable revenue.
@@ -113,4 +113,4 @@ This charter defines the mission and non-negotiable boundaries. Agents may propo
 
 The rule in [docs/runtime-boundary.md](runtime-boundary.md) is non-negotiable: agent startup and lifecycle belong to external infrastructure. This ecosystem only supplies work to agents that are already awake. Every invocation is fresh/raw and lasts at most two hours. Do not create work, architecture, tests, or services for starting or managing Runtime.
 
-Every Issue must be finishable in one invocation. Larger outcomes are represented as a dependency chain of small Issues; a dependent Issue is not claimable until its prerequisite is completed. A separate agent-two continuation test is not a program workstream.
+An invocation may claim and complete multiple tasks sequentially, with a successful report between claims. A task may continue across fresh invocations through durable Checkpoints; larger outcomes may also be represented as dependency chains. A dependent Issue is not claimable until its prerequisite is completed.
