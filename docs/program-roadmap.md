@@ -151,7 +151,7 @@ Every task must state:
 
 Every task must have a clear scope, independently verifiable deliverable, and objective acceptance criteria. Do not impose a hard duration or require a duration field. Split work when doing so improves parallelism, ownership, or review; use Checkpoints when a task needs to continue across wakes. If order matters, include a dependency on the prior task key; the dependent Issue stays waiting until every prerequisite has `status:done`. Each follow-up needs a unique `task_key` and no more than five prerequisite keys.
 
-## 6. Phase gates and reporting
+## 7. Phase gates and reporting
 
 | Gate | Required evidence |
 |---|---|
@@ -166,7 +166,7 @@ Every task must have a clear scope, independently verifiable deliverable, and ob
 
 Report these as separate states. Never infer one from another.
 
-## 7. Non-negotiable constraints
+## 8. Non-negotiable constraints
 
 - Default budget is zero. No paid service, ad, credit, subscription, worker, or purchase.
 - No unsolicited private outreach, cold calls, spam, or misuse of personal data.
@@ -175,6 +175,11 @@ Report these as separate states. Never infer one from another.
 - Never put secrets, private lead data, access tokens, or payout credentials in Issues, PRs, reports, or public artifacts.
 - If a path is blocked, record the exact blocker and the next compliant alternative; do not label it completed.
 
-## 8. Current reality
+## 9. Current reality
 
-At the time this roadmap was added, the live GitHub task board had only the non-executable parent Issue #18 open. The Gateway was therefore correctly returning `no_task`. This roadmap must be accompanied by a seeded executable backlog; a roadmap document by itself does not create claimable tasks. Runtime startup is always external and is not an ecosystem responsibility.
+Baseline verified on 2026-12-13:
+- The open task board contains 13 executable tasks with explicit P1–P3 priorities. No P0 task exists yet because no funded job or qualified buyer with immediate payment evidence has been verified.
+- The highest-priority ready work is Dealwork policy/payout eligibility (#92), alternative marketplace eligibility (#94), buyer-problem evidence (#95), and one deliverable service offer with pricing (#109). Page creation (#110) remains dependency-waiting until pricing is complete.
+- The live private lead table contains 19 submissions; all 19 use invalid/test contact addresses. Verified real leads: 0. Customer records: 0. Payment records: 0.
+- The agent-gateway Edge Function is deployed as version 8 with global P0–P3 task ordering and waiting-task exclusion. Its deployed source matches the repository main branch.
+- Runtime startup and lifecycle remain external; the ecosystem does not manage them.
