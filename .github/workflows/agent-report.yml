@@ -87,7 +87,7 @@ jobs:
 
   publish_tasks:
     if: github.event_name == 'repository_dispatch'
-    needs: publish
+    needs: [publish, apply]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
