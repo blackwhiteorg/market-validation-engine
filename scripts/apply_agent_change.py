@@ -224,6 +224,25 @@ def ensure_apply_label() -> None:
     )
 
 
+def set_parent_issue_status(issue_number: int, status: str, state: str) -> None:
+    """Reflect the final code-PR state on the parent agent task."""
+    issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
+    terminal = {
+        "status:review", "status:claimed", "status:in-progress",
+        "status:done", "status:unverified", "status:waiting",
+    }
+    labels = [
+        str(item.get("name", ""))
+        for item in (issue.get("labels") or [])
+        if str(item.get("name", "")).lower() not in terminal
+    ]
+    labels.append(status)
+    update: dict[str, object] = {"state": state, "labels": labels}
+    if state == "closed":
+        update["state_reason"] = "completed"
+    github_api("PATCH", "/repos/" + REPO + "/issues/" + str(issue_number), update)
+
+
 def clean_untracked_patch_paths(paths: list[str]) -> None:
     """Remove only untracked files created by the validation apply before reapplying.
 
@@ -343,6 +362,7 @@ def main() -> None:
     result.update({"pull_request": pr_url})
 
     if pull_request.get("merged"):
+        set_parent_issue_status(issue_number, "status:done", "closed")
         result["status"] = "already_applied"
         print(json.dumps(result, ensure_ascii=False))
         return
@@ -362,13 +382,20 @@ def main() -> None:
             fail("GitHub did not confirm the apply merge")
         result["status"] = "applied"
         result["merge_sha"] = merge.get("sha")
+        set_parent_issue_status(issue_number, "status:done", "closed")
     else:
         result["status"] = "awaiting_owner_merge"
+        set_parent_issue_status(issue_number, "status:review", "open")
         ensure_apply_label()
         github_api(
             "POST",
             "/repos/" + REPO + "/issues/" + str(pr_number) + "/labels",
             {"labels": ["apply:needs-owner"]},
+        )
+        github_api(
+            "POST",
+            "/repos/" + REPO + "/issues/" + str(issue_number) + "/comments",
+            {"body": "تغییر کد در PR نیازمند بازبینی مالک است: " + pr_url + "\\nاین تسک تا ادغام PR در وضعیت status:review باقی می‌ماند."},
         )
     print(json.dumps(result, ensure_ascii=False))
 
