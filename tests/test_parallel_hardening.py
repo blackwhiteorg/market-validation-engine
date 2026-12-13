@@ -23,6 +23,16 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("MAX_TASK_PAGES = 10", gateway)
         self.assertIn("sort=created&direction=desc", gateway)
 
+    def test_gateway_claims_globally_by_priority_before_randomizing_ties(self):
+        gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
+        self.assertIn('const TASK_PRIORITY_ORDER = ["P0", "P1", "P2", "P3"]', gateway)
+        self.assertIn("function priorityForTask", gateway)
+        self.assertIn("function prioritizedIssueBatches", gateway)
+        self.assertIn("TASK_CLAIM_BATCH_SIZE = 100", gateway)
+        self.assertIn("for (let page = 2; page <= firstPage.lastPage; page++)", gateway)
+        self.assertIn("for (const batch of prioritizedIssueBatches(allTasks))", gateway)
+        self.assertNotIn("tryClaimPage(firstPage.tasks)", gateway)
+
     def test_gateway_uses_atomic_batch_claim(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
         migration_files = list((ROOT / "supabase/migrations").glob("*batch_agent_claims.sql"))
