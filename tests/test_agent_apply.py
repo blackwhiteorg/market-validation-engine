@@ -86,6 +86,11 @@ class ApplyPathTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             apply.parse_patch(diff_for("../outside.md"), self.limits())
 
+    def test_parent_issue_is_finalized_after_apply_review_decision(self):
+        source = (ROOT / "scripts" / "apply_agent_change.py").read_text(encoding="utf-8")
+        self.assertIn('set_parent_issue_status(issue_number, "status:done", "closed")', source)
+        self.assertIn('set_parent_issue_status(issue_number, "status:review", "open")', source)
+
     def test_new_patch_files_are_cleaned_before_the_second_apply(self):
         with patch.object(apply, "run") as mocked_run:
             apply.clean_untracked_patch_paths(["tests/new_test.py"])
