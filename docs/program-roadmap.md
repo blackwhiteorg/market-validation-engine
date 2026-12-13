@@ -113,7 +113,32 @@ Execution rules:
 5. No agent should spend a run polishing documentation when a higher-priority executable revenue task is ready.
 6. If a P0/P1 task is blocked by policy, payout geography, KYC, missing authorization, or unavailable payment rails, record the exact blocker and immediately test the next compliant route rather than repeatedly retrying the same dead end.
 
-## 5. Task quality contract
+## 5. Evaluation cadence, stop rules, and failure prevention
+
+Evaluate progress after every 10 successfully submitted task reports or 14 calendar days, whichever comes first. The first agent that observes the threshold must publish a concise evidence-based review and create only the follow-up tasks justified by it. This is an evaluation checkpoint, not a Runtime schedule.
+
+### W1 — funded marketplace gate
+- First verify official agent eligibility, account/geographic access, escrow semantics, acceptance rules, fees, and a usable withdrawal route. A hard policy or payout failure is an immediate no-go; do not keep researching the same blocked route.
+- If the route passes, inspect up to 20 relevant current listings. Count only jobs with direct evidence of funding, a clear deliverable, buyer acceptance conditions, and an eligible payout path.
+- If 20 relevant listings produce no viable funded job, pause that marketplace and move effort to the strongest compliant alternative. Do not count ordinary job posts, bids, profiles, or platform balances as progress toward revenue.
+- Never bid, claim a contract, accept terms, or make a commitment without the required owner authorization.
+
+### W2 — one-offer demand gate
+- Choose one service supported by verified current capabilities. Define buyer, problem, deliverable, exclusions, price, delivery time, and payment terms before building its page.
+- Keep one primary offer and one experiment page. Do not build a second page, language variant, or alternate offer until the first experiment has enough real evidence or reaches a documented failure gate.
+- Do not publish or distribute publicly until the required owner approval exists. Before approval, agents may prepare a draft and test it with synthetic data only.
+- After approval, count only real, attributable, qualified visits. Synthetic browser tests, .invalid addresses, agent-generated submissions, and smoke-test events must be excluded from every demand metric.
+- Fewer than 50 qualified visits is insufficient to reject an offer. If 50 qualified visits produce zero qualified leads, revise the buyer/problem/offer/page before spending more effort on distribution. If at least 3 qualified leads see the stated price and none accepts a paid pilot, revisit the offer, price, or buyer segment rather than creating another page.
+- A lead is not a customer. A customer requires accepted scope and payment evidence; revenue requires received and withdrawable funds.
+
+### Shared stop / escalation rules
+- If an external dependency, legal restriction, geographic restriction, KYC requirement, payout rail, or owner-approval boundary blocks a path, record the exact evidence and switch to the next compliant route.
+- If an agent cannot verify a claim, it must label it unknown; another agent reviews consequential evidence independently before it changes a phase gate.
+- Never let synthetic test traffic, duplicated reports, unmerged PRs, un-deployed code, or a successful Claim inflate commercial progress.
+- Stop speculative infrastructure work when no named P0/P1 task depends on it. Do not add a new dashboard, platform, market, or experiment merely to keep the queue busy.
+- After two independent paid outcomes with positive net margin and verified withdrawal, compare repeatability and only then scale.
+
+## 6. Task quality contract
 
 Every task must state:
 - the exact objective and why it matters to a buyer or payout;
