@@ -176,8 +176,9 @@ class AgentTaskTests(unittest.TestCase):
         source = (Path(__file__).resolve().parents[1] / "scripts" / "publish_agent_report.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn("Partial/blocked outcomes are terminal for this Issue", source)
+        self.assertIn("awaiting_apply = has_apply_patch", source)
         self.assertNotIn("retry_issue = github_api", source)
+        self.assertNotIn("retry_issue_url", source)
         self.assertNotIn("Retry attempt", source)
 
     def test_waiting_tasks_refresh_even_when_report_has_no_valid_handoff(self):
