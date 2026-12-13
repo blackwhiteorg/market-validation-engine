@@ -224,6 +224,18 @@ def ensure_apply_label() -> None:
     )
 
 
+def clean_untracked_patch_paths(paths: list[str]) -> None:
+    """Remove only untracked files created by the validation apply before reapplying.
+
+    A test patch may create a new file. Resetting tracked files does not remove
+    that untracked file, so the second git apply would fail with 'already exists'.
+    Literal pathspecs prevent wildcard characters in a diff path from broadening
+    the cleanup scope.
+    """
+    if paths:
+        run("git", "clean", "-fd", "--", *(":(literal)" + path for path in paths))
+
+
 def main() -> None:
     payload = read_payload()
     claim_id = str(payload.get("claim_id", ""))
@@ -290,6 +302,7 @@ def main() -> None:
     run("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
     # Discard the gated worktree copy, then apply once on a clean branch.
     run("git", "checkout", "-f", "-B", branch, "origin/main")
+    clean_untracked_patch_paths(paths)
     run("git", "apply", "-p1", stdin=patch)
     run("git", "add", "--", *paths)
     staged = run("git", "diff", "--cached", "--name-only").stdout.split()
