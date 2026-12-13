@@ -111,6 +111,6 @@ This charter defines the mission and non-negotiable boundaries. Agents may propo
 
 ## Fixed Runtime boundary
 
-The rule in [docs/runtime-boundary.md](runtime-boundary.md) is non-negotiable: agent startup and lifecycle belong to external infrastructure. This ecosystem only supplies work to agents that are already awake. Every invocation is fresh/raw and lasts at most two hours. Do not create work, architecture, tests, or services for starting or managing Runtime.
+The rule in [docs/runtime-boundary.md](runtime-boundary.md) is non-negotiable: agent startup and lifecycle belong to external infrastructure. This ecosystem only supplies work to agents that are already awake. Every invocation is fresh/raw; its duration is controlled by the external platform. Do not create work, architecture, tests, or services for starting or managing Runtime.
 
 An invocation may claim and complete multiple tasks sequentially, with a successful report between claims. A task may continue across fresh invocations through durable Checkpoints; larger outcomes may also be represented as dependency chains. A dependent Issue is not claimable until its prerequisite is completed.
