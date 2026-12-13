@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import publish_agent_tasks as publisher
 from publish_agent_tasks import (
-    ValidationError, dependencies_satisfied, issue_dependencies, issue_is_done,
+    ValidationError, dependencies_satisfied, issue_dependencies, issue_is_done, task_issues_by_key,
     make_issue_body, parse_agent_tasks, should_publish_followups, status_of,
 )
 
@@ -128,6 +128,13 @@ class AgentTaskTests(unittest.TestCase):
         self.assertTrue(dependencies_satisfied(["prior-task"], {"prior-task": completed}))
         self.assertFalse(dependencies_satisfied(["prior-task"], {"prior-task": open_done_label}))
         self.assertFalse(dependencies_satisfied(["missing-task"], {}))
+
+    def test_completed_retry_wins_over_unverified_original_for_same_task_key(self):
+        original = {"number": 143, "state": "closed", "body": "<!-- MVE_TASK_KEY: browser-test-demand-check-page -->", "labels": [{"name": "status:unverified"}]}
+        retry = {"number": 156, "state": "closed", "body": "## Original task\\n<!-- MVE_TASK_KEY: browser-test-demand-check-page -->", "labels": [{"name": "status:done"}]}
+        mapped = task_issues_by_key([retry, original])
+        self.assertEqual(mapped["browser-test-demand-check-page"]["number"], 156)
+        self.assertTrue(dependencies_satisfied(["browser-test-demand-check-page"], mapped))
 
     def test_dependency_marker_is_readable_for_unblocking(self):
         issue = {"body": "<!-- MVE_DEPENDS_ON: first-step,second-step -->"}
