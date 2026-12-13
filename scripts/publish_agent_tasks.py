@@ -93,6 +93,13 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
         priority = raw.get("priority")
         if not isinstance(priority, str) or priority not in TASK_PRIORITIES:
             raise ValidationError("priority must be P0, P1, P2, or P3")
+        priority_evidence = raw.get("priority_evidence", "")
+        if priority == "P0":
+            if stage not in {"pilot", "paid"}:
+                raise ValidationError("P0 tasks must use pilot or paid outcome_stage")
+            priority_evidence = text_value(priority_evidence, "priority_evidence", 10, 500)
+        elif priority_evidence:
+            priority_evidence = text_value(priority_evidence, "priority_evidence", 10, 500)
         revenue_link = text_value(raw.get("revenue_link"), "revenue_link", 20, 600)
         seen.add(key)
 
@@ -120,6 +127,7 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
             "role": role,
             "outcome_stage": stage,
             "priority": priority,
+            "priority_evidence": priority_evidence,
             "revenue_link": revenue_link,
             "title": text_value(raw.get("title"), "title", 8, 160),
             "objective": text_value(raw.get("objective"), "objective", 30, 4000),
@@ -266,6 +274,10 @@ def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
         "",
         "Priority: " + task["priority"],
         "",
+    ]
+    if task["priority_evidence"]:
+        lines += ["Priority evidence: " + task["priority_evidence"], ""]
+    lines += [
         "## Link to first revenue",
         task["revenue_link"],
         "",

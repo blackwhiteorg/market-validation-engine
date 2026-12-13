@@ -100,7 +100,7 @@ W1 (funded agent-work marketplaces) and W2 (one service offer) may run in parall
 Every executable Issue must contain a machine-readable line "Priority: P0", "Priority: P1", "Priority: P2", or "Priority: P3". The Gateway reads all available task pages, claims the highest available priority first, and randomizes only among tasks at the same priority. Missing priority defaults to P2 for legacy Issues; all newly authored tasks must specify it.
 
 Priority definitions:
-- **P0 — money now:** a currently funded job with verified escrow and eligible payout; a real qualified buyer ready to accept a priced pilot; accepted delivery awaiting payment; or verified withdrawal work. P0 is reserved for tasks with a direct, immediate transaction path, not generic research.
+- **P0 — money now:** a currently funded job with verified escrow and eligible payout; a real qualified buyer ready to accept a priced pilot; accepted delivery awaiting payment; or verified withdrawal work. P0 is allowed only for outcome_stage pilot/paid and must include a direct source or private evidence reference in priority_evidence. Generic research can never be P0.
 - **P1 — unlock the first payment:** official eligibility/payout checks for a viable marketplace; discovery of funded work after policy clearance; proof of a costly buyer problem; selection/pricing of one deliverable offer; or a direct blocker to a real offer/lead path.
 - **P2 — sales support:** evidence review, compliant distribution planning, lead-response workflow, and delivery/quality preparation needed by the selected P1/P0 path.
 - **P3 — infrastructure and future options:** documentation, dashboards, generalized tooling, new markets, and speculative improvements that do not currently block a P0/P1 task.
