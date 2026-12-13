@@ -44,11 +44,12 @@ class ParallelHardeningTests(unittest.TestCase):
         # The skill writes these calls as JSON, so match the real payload text.
         self.assertIn('"action": "renew"', protocol)
         self.assertIn('"action": "checkpoint"', protocol)
-        self.assertIn("دو ساعت", protocol)
-        migration_files = list((ROOT / "supabase/migrations").glob("*agent_claim_two_hour_limit.sql"))
+        self.assertIn("سه ساعت", protocol)
+        migration_files = list((ROOT / "supabase/migrations").glob("*agent_claim_three_hour_limit.sql"))
         self.assertTrue(migration_files)
         migration = migration_files[0].read_text(encoding="utf-8")
-        self.assertIn("interval '2 hours'", migration)
+        self.assertIn("interval '3 hours'", migration)
+        self.assertNotIn("interval '2 hours'", migration)
 
     def test_short_entrypoint_exits_no_task_without_loading_protocol(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
@@ -56,25 +57,37 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("EXECUTION.md", skill)
         self.assertLess(len(skill), 3000)
         self.assertNotIn("اگر Gateway پاسخ no_task داد نیز فقط done اعلام کن", skill)
-        self.assertIn("حداکثر دو ساعت", skill)
+        self.assertNotIn("حداکثر دو ساعت", skill)
 
     def test_skill_is_authoritative_and_outer_prompt_does_not_need_changes(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
         protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
         self.assertIn("پرامپت بیرونی", skill)
-        self.assertIn("نباید ویرایش یا جایگزین شود", skill)
-        self.assertIn("سقف قدیمی سه ساعت", protocol)
-        self.assertIn("دو ساعت", protocol)
+        self.assertIn("پرامپت بیرونی را تغییر نده", skill)
+        self.assertIn("چرخهٔ چندتسکی در یک بیداری", protocol)
+        self.assertIn("status=submitted", protocol)
+        self.assertIn("همان `AGENT_UID`", protocol)
+        self.assertNotIn("timebox_minutes", protocol)
+        self.assertNotIn("حداکثر ۱۲۰ دقیقه", protocol)
 
     def test_gateway_excludes_waiting_prerequisite_tasks(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
         self.assertIn("'status:waiting'", gateway)
 
+    def test_same_run_can_claim_next_task_after_submitted_report(self):
+        schema = (ROOT / "supabase/migrations/20261209230000_agent_gateway.sql").read_text(encoding="utf-8")
+        protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
+        self.assertIn("where status in ('claimed', 'delivering')", schema)
+        self.assertIn("only one active claim", protocol.lower())
+        self.assertIn("status=submitted", protocol)
+        self.assertIn('{"action":"claim","agent_uid":"AGENT_UID"}', protocol)
+
     def test_runtime_boundary_is_external_and_fixed(self):
         doc = (ROOT / "docs/runtime-boundary.md").read_text(encoding="utf-8")
-        self.assertIn("خارج از این اکوسیستم", doc)
-        self.assertIn("حداکثر دو ساعت", doc)
-        self.assertIn("یک بیداری", doc)
+        self.assertIn("چرخهٔ عمر Runtime", doc)
+        self.assertIn("چند تسک", doc)
+        self.assertNotIn("حداکثر دو ساعت", doc)
+        self.assertNotIn("یک تسک در یک بیداری", doc)
 
     def test_scale_document_states_limits_instead_of_claiming_certification(self):
         doc = (ROOT / "docs/scale-readiness.md").read_text(encoding="utf-8")
