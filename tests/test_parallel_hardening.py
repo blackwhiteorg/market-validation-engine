@@ -59,11 +59,13 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertNotIn("اگر Gateway پاسخ no_task داد نیز فقط done اعلام کن", skill)
         self.assertNotIn("حداکثر دو ساعت", skill)
 
-    def test_skill_is_authoritative_and_outer_prompt_does_not_need_changes(self):
+    def test_skills_are_self_contained_without_external_prompt_dependency(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
         protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
-        self.assertIn("پرامپت بیرونی", skill)
-        self.assertIn("پرامپت بیرونی را تغییر نده", skill)
+        self.assertNotIn("پرامپت بیرونی", skill)
+        self.assertNotIn("پرامپت بیرونی", protocol)
+        self.assertIn("برای Claim، تمدید، Checkpoint، گزارش و ادامهٔ تسک به دستورالعمل دیگری وابسته نیستی.", skill)
+        self.assertIn("مجموع اعتبار هر Claim از زمان ایجاد آن حداکثر سه ساعت است", protocol)
         self.assertIn("چرخهٔ چندتسکی در یک بیداری", protocol)
         self.assertIn("status=submitted", protocol)
         self.assertIn("همان `AGENT_UID`", protocol)
