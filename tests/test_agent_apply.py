@@ -52,6 +52,7 @@ class ApplyPathTests(unittest.TestCase):
             apply.classify(["supabase/functions/lead-capture/index.ts"], RULES), "review"
         )
         self.assertEqual(apply.classify(["templates/experiment/index.html"], RULES), "review")
+        self.assertEqual(apply.classify(["experiments/demand-check-pilot-v1/index.html"], RULES), "review")
 
     def test_tests_can_never_self_merge(self):
         self.assertEqual(apply.classify(["tests/test_agent_apply.py"], RULES), "review")
