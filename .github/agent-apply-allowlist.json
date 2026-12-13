@@ -21,7 +21,8 @@
   "review": [
     "templates/**",
     "supabase/functions/lead-capture/**",
-    "tests/**"
+    "tests/**",
+    "experiments/**"
   ],
   "auto": [
     "docs/**"
