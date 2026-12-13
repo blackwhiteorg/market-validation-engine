@@ -59,3 +59,7 @@ git diff --no-color main -- docs/example.md
 انتشاردهندهٔ تسک‌ها باید حتی وقتی گزارش فعلی `AGENT_TASKS` معتبر ندارد یا هیچ تسک تازه‌ای پیشنهاد نشده، تسک‌های `status:waiting` را با کل Issueهای باز و بسته دوباره بررسی کند. یک پیش‌نیاز فقط وقتی انجام‌شده است که Issue آن بسته و دارای `status:done` باشد؛ نتیجهٔ ناقص یا `status:unverified` نباید وابستگی‌ها را آزاد کند.
 
 صفحه‌های آزمایش در `experiments/**` نیز در ردهٔ `review` هستند؛ ایجنت می‌تواند PR بسازد، اما فایل تا بازبینی مالک وارد `main` نمی‌شود و هیچ Deploy یا انتشار عمومی رخ نمی‌دهد.
+
+
+## Final regression note
+The retry-suppression check asserts behavior (no duplicate retry creation) rather than the wording of a historical comment. Current CI validates the complete suite against the current default branch.
