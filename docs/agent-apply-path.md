@@ -53,3 +53,7 @@ git diff --no-color main -- docs/example.md
 - تست شکست بخورد: هیچ Commit و هیچ PR ساخته نمی‌شود.
 - Patch اعمال نشود: خطا با پیام روشن؛ شاخه ساخته نمی‌شود.
 - تغییر اشتباه ادغام شود: `git revert <squash-commit>` روی `main`.
+
+## Regression coverage
+
+`tests/test_agent_apply.py` کنترل می‌کند که فایل‌های تازه‌ساخته‌شدهٔ Patch پیش از اعمال دوم، فقط در مسیرهای همان Patch پاک شوند. `tests/test_parallel_hardening.py` قرارداد OPTIONS بدون بدنه و هدرهای CORS تابع `lead-capture` را نگه می‌دارد. `tests/test_agent_tasks.py` سقف دو تسک پیگیری و نبود Retry خودکار را کنترل می‌کند.
