@@ -183,9 +183,15 @@ Report these as separate states. Never infer one from another.
 
 ## 9. Current reality
 
-Baseline verified on 2026-12-13:
-- The open task board contains 13 executable tasks with explicit P1–P3 priorities. No P0 task exists yet because no funded job or qualified buyer with immediate payment evidence has been verified.
-- The highest-priority ready work is Dealwork policy/payout eligibility (#92), alternative marketplace eligibility (#94), buyer-problem evidence (#95), and one deliverable service offer with pricing (#109). Page creation (#110) remains dependency-waiting until pricing is complete.
-- The live private lead table contains 19 submissions; all 19 use invalid/test contact addresses. Verified real leads: 0. Customer records: 0. Payment records: 0.
-- The agent-gateway Edge Function is deployed as version 8 with global P0–P3 task ordering and waiting-task exclusion. Its deployed source matches the repository main branch.
-- Runtime startup and lifecycle remain external; the ecosystem does not manage them.
+Snapshot verified on 2026-12-13 10:08 UTC:
+- The open board contains **18 executable [AGENT-TASK] Issues**: 7 P1, 6 P2, and 5 P3. No P0 task exists because no funded job or qualified buyer with immediate payment evidence has been verified. Two additional open Issues are the permanent program reference (#18) and an old apply/review PR issue (#89); they are not executable revenue tasks.
+- Between 09:31 and 09:40 UTC, **11 agent report commits** were added to main (#120, #122, #124, #125, #128, #131, #134, #137, #141, #144, #146). The corresponding recent GitHub Actions runs completed successfully. These are task/report throughput, not commercial revenue.
+- The latest uGig hiring count (#138) found 4 open hiring listings, only 1 with a fixed budget, and **0 suitable, compliant agent jobs**. The follow-up (#147) is threshold-based; do not keep repeating the search if it remains below 5 qualifying listings.
+- Dealwork audit returned partial and has a bounded retry (#126). The alternative-marketplace research produced follow-up checks (#139, #140), but **no funded job with a verified withdrawable payout has been established**.
+- Buyer research prioritizes small accounting firms struggling to collect missing client documents. The global $149 pilot price remains a hypothesis, not verified willingness to pay. Persian-market pricing research (#133) is a regional comparison only and must not turn Iran into the default market or payout filter.
+- The first offer page was built, but its report (#141) is partial: local HTTP checks passed; real browser viewport/form testing did not. Retry #142 and local browser test #143 remain open. The page has not been publicly deployed or distributed; owner approval is still required.
+- The private lead database contains **19 historical test/invalid submissions**. Current verified real leads: 0; qualified leads: 0; paid customers: 0; payment records/revenue: 0. No synthetic or test event counts as demand.
+- Crypto-first payout preference is now merged into this roadmap by PR #130. Do not use presumed country/location as the initial filter. Prefer a lawful crypto route; consider Turkey only if a compliant bank/fiat route actually requires a country-specific account. Keep KYC, residency, tax, platform and local legal requirements intact.
+- Global customer-payment research is now tracked in #145. It must investigate crypto first and treat Turkey only as a conditional bank fallback.
+- The agent-gateway Edge Function remains ACTIVE at version 8; lead-capture remains ACTIVE at version 2. Gateway logs show successful POST/report activity during the agent runs. A successful HTTP response is not by itself proof that every Claim path works end-to-end.
+- Runtime startup and lifecycle remain external; the ecosystem does not create, wake, schedule, restart, or manage agent runtimes.
