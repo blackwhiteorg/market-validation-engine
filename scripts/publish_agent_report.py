@@ -99,6 +99,8 @@ def main() -> None:
     if not re.fullmatch(r"[0-9a-f]{64}", report_hash) or actual_hash != report_hash:
         fail("report hash mismatch")
 
+    report_status = status_of(report)
+
     branch = "agent-reports/issue-" + str(issue_number) + "-" + claim_id[:8]
     issue_dir = Path("reports") / ("issue-" + str(issue_number).zfill(5))
     issue_dir.mkdir(parents=True, exist_ok=True)
@@ -155,7 +157,7 @@ def main() -> None:
             "- شناسه اجرا: " + chr(96) + agent_uid + chr(96) + "\n"
             "- شناسه Claim: " + chr(96) + claim_id + chr(96) + "\n"
             "- فایل گزارش: " + chr(96) + str(report_path) + chr(96) + "\n\n"
-            "این گزارش پس از کنترل ساختاری خودکار ادغام می‌شود؛ گزارش ناقص یا مسدود نیز به‌صورت خودکار برای تلاش مجدد وارد صف می‌شود."
+            "این گزارش پس از کنترل ساختاری ثبت می‌شود. گزارش ناقص یا مسدود با وضعیت unverified بسته می‌شود و به‌صورت خودکار تکرار نخواهد شد."
         )
         pull_request = github_api(
             "POST",
