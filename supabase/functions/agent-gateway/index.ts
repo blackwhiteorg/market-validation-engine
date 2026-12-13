@@ -190,14 +190,17 @@ function shuffleIssueNumbers(tasks: Record<string, unknown>[]): number[] {
 }
 
 function prioritizedIssueBatches(tasks: Record<string, unknown>[]): number[][] {
-  const groups = new Map<string, Record<string, unknown>[]>(
-    TASK_PRIORITY_ORDER.map((priority) => [priority, []]),
-  );
-  for (const task of tasks) groups.get(priorityForTask(task))?.push(task);
+  const groups: Record<string, Record<string, unknown>[]> = {
+    P0: [],
+    P1: [],
+    P2: [],
+    P3: [],
+  };
+  for (const task of tasks) groups[priorityForTask(task)].push(task);
 
   const batches: number[][] = [];
   for (const priority of TASK_PRIORITY_ORDER) {
-    const numbers = shuffleIssueNumbers(groups.get(priority) ?? []);
+    const numbers = shuffleIssueNumbers(groups[priority]);
     for (let offset = 0; offset < numbers.length; offset += TASK_CLAIM_BATCH_SIZE) {
       batches.push(numbers.slice(offset, offset + TASK_CLAIM_BATCH_SIZE));
     }
