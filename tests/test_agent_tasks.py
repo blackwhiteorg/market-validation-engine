@@ -165,6 +165,13 @@ class AgentTaskTests(unittest.TestCase):
     def test_invalid_status_falls_back_to_partial(self):
         self.assertEqual(status_of("STATUS: completed!"), "partial")
 
+    def test_apply_bearing_completed_report_waits_for_patch_job_before_done(self):
+        source = (Path(__file__).resolve().parents[1] / "scripts" / "publish_agent_report.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("awaiting_apply = has_apply_patch", source)
+        self.assertIn('"status:in-progress" if awaiting_apply', source)
+
     def test_report_publisher_does_not_create_automatic_retries(self):
         source = (Path(__file__).resolve().parents[1] / "scripts" / "publish_agent_report.py").read_text(
             encoding="utf-8"
