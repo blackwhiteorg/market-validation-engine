@@ -30,7 +30,8 @@ class ValidationError(ValueError):
 
 STATUS_RE = re.compile(
     r"(?im)^\s*(?:[-*]\s*)?(?:\*\*)?STATUS(?:\*\*)?\s*:\s*"
-    r"(?:\*\*)?\s*(completed|partial|blocked)(?:\*\*)?\s*$"
+    r"(?:\*\*)?\s*(completed|partial|blocked)\s*(?:\*\*)?"
+    r"(?:\s*(?:\([^()\r\n]*\)|[—–-]\s*[^\r\n]+))?\s*$"
 )
 
 
