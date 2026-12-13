@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-experiment-id="demand-check-pilot-v1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Demand check pilot — your offer tested on a real page in 3 business days</title>
+  <style>
+    :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f5f7fb; color: #172033; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.65; }
+    .wrap { width: min(760px, calc(100% - 32px)); margin: 36px auto; }
+    .panel { background: #fff; border: 1px solid #e5e9f2; border-radius: 22px; padding: clamp(20px, 5vw, 42px); box-shadow: 0 18px 55px rgba(20,35,70,.06); }
+    .badge { display: inline-block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #5b6b86; border: 1px solid #dfe5f0; border-radius: 999px; padding: 4px 10px; margin-bottom: 14px; }
+    h1 { font-size: clamp(27px, 5vw, 40px); line-height: 1.25; margin: 0 0 14px; letter-spacing: -0.01em; }
+    h2 { font-size: 20px; margin: 30px 0 8px; }
+    p { color: #526078; margin: 0 0 12px; }
+    .price { background: #eef3fb; border: 1px solid #dce6f6; border-radius: 14px; padding: 16px 18px; color: #1d2b45; margin: 20px 0 6px; }
+    .price .amount { font-size: 30px; font-weight: 700; line-height: 1.2; }
+    .price .terms { font-size: 14px; color: #4c5c78; margin-top: 6px; }
+    ul { margin: 8px 0 0; padding-left: 20px; color: #46546c; }
+    li { margin-bottom: 6px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+    button { border: 0; border-radius: 12px; background: #172f57; color: #fff; padding: 13px 20px; min-height: 48px; font: inherit; cursor: pointer; }
+    button.secondary { background: #e9eef7; color: #172f57; }
+    form { display: grid; gap: 12px; margin-top: 16px; }
+    label { display: grid; gap: 5px; font-weight: 600; font-size: 15px; }
+    input, select, textarea { width: 100%; border: 1px solid #d6dce8; border-radius: 10px; padding: 12px; font: inherit; background: #fff; color: #172033; }
+    input:focus, select:focus, textarea:focus { outline: 2px solid #9db8e6; outline-offset: 1px; }
+    textarea { min-height: 105px; resize: vertical; }
+    .check { display: flex; align-items: flex-start; gap: 9px; font-weight: 400; font-size: 13px; color: #526078; }
+    .check input { width: auto; margin-top: 6px; }
+    .muted { font-size: 12px; color: #768197; }
+    .success, .error { display: none; padding: 12px; border-radius: 10px; font-size: 14px; }
+    .success { background: #e8f7ed; color: #1b6331; }
+    .error { background: #fff0ef; color: #8f2922; }
+    footer { text-align: center; margin: 20px; color: #8a93a3; font-size: 12px; }
+    .trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+    @media (max-width: 420px) {
+      .wrap { width: calc(100% - 24px); margin: 18px auto; }
+      .price .amount { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap" id="experiment"
+    data-endpoint="https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/lead-capture">
+    <section class="panel">
+      <span class="badge">Pilot · limited slots</span>
+      <h1>Your offer on a real page — built, tested and live in three business days.</h1>
+      <p>You have a concrete service or product and a clear audience, but no page that asks for the next step. This pilot gives you one focused offer page and a working request form, so you can see whether real visitors with the right problem raise their hand.</p>
+
+      <div class="price">
+        <div class="amount">$149 one-time</div>
+        <div class="terms">Price range $99–$199 depending on scope. Delivery: three business days after the brief and form backend access. Test offer, not a promise of views, leads or sales.</div>
+      </div>
+
+      <h2>What you get</h2>
+      <ul>
+        <li>One single-file offer page in English, up to 8 sections.</li>
+        <li>The title, audience, what is included, what is not included, price and delivery time written plainly.</li>
+        <li>An attached request form with an explicit consent sentence and a spam honeypot.</li>
+        <li>Three campaign links with UTM parameters.</li>
+        <li>One round of copy revisions.</li>
+        <li>A short 7-day count report: page views, form views, button clicks and submitted requests. Counts only.</li>
+      </ul>
+
+      <h2>Who this is for</h2>
+      <p>Founders and small teams with one specific offer and one specific audience. Not for full websites, e-commerce stores, multi-page funnels or paid advertising.</p>
+
+      <h2>What is not included</h2>
+      <ul>
+        <li>No traffic purchase and no promise of visits, leads or revenue.</li>
+        <li>No payment integration, no automated email and no CRM setup.</li>
+        <li>No second language, no copywriting for a new offer, no ongoing maintenance.</li>
+        <li>A/B variant test is optional and billed separately at $99.</li>
+      </ul>
+
+      <h2>What happens after you ask</h2>
+      <p>You send the brief and the address of your form backend. I confirm the scope in writing before any work starts. If your offer does not fit this scope, you get a written “no” instead of a payment request. Payment is requested only after written scope confirmation.</p>
+
+      <div class="actions">
+        <button type="button" data-intent="pilot">Request the pilot</button>
+        <button type="button" class="secondary" data-intent="contact">Ask a question</button>
+      </div>
+
+      <h2 id="request">Send your request</h2>
+      <p>Your contact details are used only to reply to this request through the channel you choose.</p>
+      <form id="lead-form" novalidate>
+        <label>Preferred contact channel
+          <select name="contact_method" required>
+            <option value="email">Email</option>
+            <option value="telegram">Telegram</option>
+          </select>
+        </label>
+        <label>Your contact address
+          <input name="contact_value" maxlength="320" required placeholder="you@example.com">
+        </label>
+        <label>Name (optional)
+          <input name="contact_name" maxlength="100">
+        </label>
+        <label>What do you need? (optional)
+          <textarea name="need_description" maxlength="2000" placeholder="Your offer, audience and the next step you want visitors to take."></textarea>
+        </label>
+        <label>Request type
+          <select name="intent" required>
+            <option value="contact">Question about the offer</option>
+            <option value="pilot">Pilot request</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="consent" required>
+          <span>I agree to be contacted about this request only, through the channel I selected. This consent is not a newsletter signup and not permission for marketing messages.</span>
+        </label>
+        <label class="trap" aria-hidden="true">Website
+          <input name="website" tabindex="-1" autocomplete="off">
+        </label>
+        <button id="submit-button" type="submit">Send request</button>
+        <div id="success" class="success" role="status">Request received. I will reply through your chosen channel.</div>
+        <div id="error" class="error" role="alert">The request did not go through. Please try again.</div>
+      </form>
+      <p class="muted">Contact details are not published in the public repository or on the page.</p>
+    </section>
+    <footer>Experiment ID: <span id="experiment-label"></span></footer>
+  </main>
+
+  <script>
+    (() => {
+      const root = document.getElementById("experiment");
+      const form = document.getElementById("lead-form");
+      const endpoint = root.dataset.endpoint;
+      const experimentId = document.documentElement.dataset.experimentId;
+      const label = document.getElementById("experiment-label");
+      const submit = document.getElementById("submit-button");
+      const success = document.getElementById("success");
+      const error = document.getElementById("error");
+      const intentField = form.elements.intent;
+      const params = new URLSearchParams(location.search);
+      label.textContent = experimentId;
+
+      const getSessionId = () => {
+        const key = "experiment_session";
+        let value = sessionStorage.getItem(key);
+        if (!value) {
+          value = crypto.randomUUID();
+          sessionStorage.setItem(key, value);
+        }
+        return value;
+      };
+
+      const context = () => ({
+        experiment_id: experimentId,
+        session_id: getSessionId(),
+        language: document.documentElement.lang || "en",
+        page_path: location.pathname,
+        utm_source: params.get("utm_source") || "",
+        utm_medium: params.get("utm_medium") || "",
+        utm_campaign: params.get("utm_campaign") || "",
+        utm_content: params.get("utm_content") || "",
+        utm_term: params.get("utm_term") || ""
+      });
+
+      const sendEvent = (eventType) => {
+        if (!experimentId || experimentId === "replace-with-experiment-id") return;
+        fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "event", event_type: eventType, ...context() }),
+          keepalive: true
+        }).catch(() => {});
+      };
+
+      if (experimentId && experimentId !== "replace-with-experiment-id") {
+        sendEvent("page_view");
+        sendEvent("lead_form_view");
+      }
+
+      document.querySelectorAll("[data-intent]").forEach((button) => {
+        button.addEventListener("click", () => {
+          intentField.value = button.dataset.intent;
+          sendEvent("cta_click");
+          document.getElementById("request").scrollIntoView({ behavior: "smooth" });
+        });
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        success.style.display = "none";
+        error.style.display = "none";
+        if (!form.reportValidity()) return;
+        if (!experimentId || experimentId === "replace-with-experiment-id") {
+          error.textContent = "The experiment ID is not configured yet.";
+          error.style.display = "block";
+          return;
+        }
+        submit.disabled = true;
+        const values = new FormData(form);
+        const idempotencyKey = crypto.randomUUID();
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "lead",
+              ...context(),
+              idempotency_key: idempotencyKey,
+              contact_method: values.get("contact_method"),
+              contact_value: values.get("contact_value"),
+              contact_name: values.get("contact_name"),
+              need_description: values.get("need_description"),
+              intent: values.get("intent"),
+              consent: values.get("consent") === "on",
+              website: values.get("website")
+            })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || result.ok !== true) throw new Error(result.error || "submit_failed");
+          form.reset();
+          success.style.display = "block";
+        } catch {
+          error.style.display = "block";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
