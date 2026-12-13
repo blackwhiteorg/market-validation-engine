@@ -204,7 +204,6 @@ def main() -> None:
 
     # Partial/blocked outcomes are terminal for this Issue. Never clone the same task.
     # Any continuation must be an explicitly authored, distinct task in AGENT_TASKS.
-    retry_issue_url = None
     final_label = "status:done" if report_status == "completed" else "status:unverified"
 
     # Ensure the terminal status label exists. No report is left waiting in a human review queue.
@@ -276,7 +275,6 @@ def main() -> None:
         "pull_request": pr_url,
         "merged": already_merged,
         "report_status": report_status,
-        "retry_issue": retry_issue_url,
     }, ensure_ascii=False))
 
 
