@@ -106,5 +106,42 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("۱۰۰۰", doc)
 
 
+class LeadCapturePreflightTests(unittest.TestCase):
+    """Regression coverage for the lead-capture browser CORS preflight."""
+
+    def setUp(self):
+        self.source = ROOT / "supabase" / "functions" / "lead-capture" / "index.ts"
+        self.text = self.source.read_text(encoding="utf-8")
+
+    def options_branch(self):
+        at = self.text.find('req.method === "OPTIONS"')
+        self.assertNotEqual(at, -1, "OPTIONS branch not found in lead-capture source")
+        end = self.text.find("\\n", at)
+        return self.text[at:end if end != -1 else len(self.text)]
+
+    def test_options_returns_204_without_body(self):
+        line = self.options_branch()
+        self.assertIn("status: 204", line)
+        self.assertIn("new Response(null", line)
+        self.assertIn("headers: HEADERS", line)
+
+    def test_options_is_answered_before_the_post_only_guard(self):
+        options_at = self.text.find('req.method === "OPTIONS"')
+        post_guard_at = self.text.find('req.method !== "POST"')
+        self.assertNotEqual(options_at, -1)
+        self.assertNotEqual(post_guard_at, -1)
+        self.assertLess(options_at, post_guard_at)
+
+    def test_cors_headers_allow_a_json_preflight(self):
+        self.assertIn('"Access-Control-Allow-Origin": "*"', self.text)
+        self.assertIn('"Access-Control-Allow-Headers": "content-type"', self.text)
+        self.assertIn('"Access-Control-Allow-Methods": "POST, OPTIONS"', self.text)
+
+    def test_lead_validation_still_rejects_bad_input(self):
+        self.assertIn('reply(400, { ok: false, error: "invalid_contact" })', self.text)
+        self.assertIn('reply(400, { ok: false, error: "consent_and_valid_intent_required" })', self.text)
+        self.assertIn('action !== "event" && action !== "lead"', self.text)
+
+
 if __name__ == "__main__":
     unittest.main()
