@@ -15,37 +15,32 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify Cloudflare API credentials
+    name: Verify Cloudflare credentials and read access
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
-      - name: Validate required configuration
+      - name: Validate credentials and verify token
         shell: bash
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           if [[ -z "$CF_TOKEN" ]]; then
             echo "::error::GitHub Secret CLOUDFLARE_API_TOKEN is missing."
             exit 1
           fi
-          if [[ ! "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
-            echo "::error::Repository Variable CLOUDFLARE_ACCOUNT_ID is missing or is not a 32-character Account ID."
-            exit 1
-          fi
 
-      - name: Verify token without exposing it
-        shell: bash
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
           if [[ "$CF_TOKEN" == cfat_* ]]; then
+            if [[ ! "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+              echo "::error::Account API token detected, but CLOUDFLARE_ACCOUNT_ID is missing or invalid. Add it as a repository Variable or Secret."
+              exit 1
+            fi
             endpoint="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/tokens/verify"
+            token_kind="account"
           else
             endpoint="https://api.cloudflare.com/client/v4/user/tokens/verify"
+            token_kind="user-or-legacy"
           fi
 
           response_file="$(mktemp)"
@@ -55,10 +50,44 @@ jobs:
             --header "Authorization: Bearer $CF_TOKEN")"
 
           if [[ "$http_code" != "200" ]] || ! jq -e '.success == true and .result.status == "active"' "$response_file" >/dev/null; then
-            echo "::error::Cloudflare rejected the token or it is not active. HTTP status: $http_code. Response body intentionally suppressed."
+            echo "::error::Cloudflare token verification failed. HTTP status: $http_code. Response body suppressed."
             exit 1
           fi
 
           echo "Cloudflare token is valid and active."
-          echo "Token type: $([[ "$CF_TOKEN" == cfat_* ]] && echo account-owned || echo user-owned/legacy)"
-          echo "No token value or API response body was written to the logs."
+          echo "Token category: $token_kind"
+          if [[ "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "Account ID is configured."
+            echo "CF_ACCOUNT_ID=$CF_ACCOUNT_ID" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No Account ID supplied. Token verified, but Workers and D1 account access checks will be skipped."
+          fi
+
+      - name: Check read-only Workers and D1 access
+        if: ${{ env.CF_ACCOUNT_ID != '' }}
+        shell: bash
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          check_endpoint() {
+            local label="$1"
+            local endpoint="$2"
+            local response_file
+            local http_code
+            response_file="$(mktemp)"
+            http_code="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+              --request GET "$endpoint" \
+              --header "Authorization: Bearer $CF_TOKEN")"
+
+            if [[ "$http_code" == "200" ]] && jq -e '.success == true' "$response_file" >/dev/null; then
+              echo "$label: READ ACCESS OK (HTTP $http_code)"
+            else
+              echo "::warning::$label: access not confirmed (HTTP $http_code). Response body suppressed."
+            fi
+            rm -f "$response_file"
+          }
+
+          check_endpoint "Workers scripts" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts"
+          check_endpoint "D1 databases" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database"
+          echo "Read-only preflight completed. No Cloudflare resources were created or changed."
