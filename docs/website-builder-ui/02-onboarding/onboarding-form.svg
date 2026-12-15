@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="مرحله فرم و شرح درخواست">
+<style>text{font-family:Tahoma,sans-serif;direction:rtl}.m{fill:#5b6b7f;font-size:12px}.w{fill:#fff}.t{fill:#17202b}.e{text-anchor:end}.c{text-anchor:middle}.l{fill:#fff;stroke:#c9d4e0;stroke-width:1.2}</style>
+<rect width="960" height="600" fill="#f4f6f9"/>
+<rect x="24" y="20" width="912" height="560" rx="14" fill="#fff"/>
+<rect x="24" y="80" width="912" height="50" fill="#0b2545"/>
+<text x="906" y="111" class="w e" font-size="17" font-weight="700">سایت‌ساز نمونه</text>
+<text x="64" y="111" class="w" font-size="11" opacity=".85">مرحله ۲ از ۳</text>
+<text x="900" y="172" class="t e" font-size="22" font-weight="700">اطلاعات کسب‌وکار و درخواست</text>
+<text x="900" y="212" class="t e" font-size="13" font-weight="700">نام کسب‌وکار</text>
+<rect x="420" y="224" width="480" height="40" rx="8" class="l"/>
+<text x="884" y="249" class="m e">مثال: نام کسب‌وکار شما</text>
+<text x="900" y="292" class="t e" font-size="13" font-weight="700">حوزه فعالیت</text>
+<rect x="420" y="304" width="480" height="40" rx="8" class="l"/>
+<text x="884" y="329" class="m e">مثال: خدمات، آموزش یا محصول</text>
+<text x="900" y="374" class="t e" font-size="13" font-weight="700">شرح درخواست</text>
+<rect x="56" y="386" width="844" height="92" rx="8" class="l"/>
+<text x="884" y="416" class="m e">سایت شرکتی می‌خواهم با صفحه خدمات و فرم تماس</text>
+<text x="884" y="440" class="m e">راهنما: هدف سایت، صفحات اصلی و نیازهای خاص را بنویسید</text>
+<g fill="#eef4fa" stroke="#c9d4e0"><rect x="690" y="440" width="112" height="26" rx="13"/><rect x="566" y="440" width="112" height="26" rx="13"/></g>
+<g class="m c" font-size="11"><text x="746" y="457">افزودن نیازمندی</text><text x="622" y="457">پیشنهاد صفحه‌ها</text></g>
+<text x="900" y="512" fill="#b03030" class="e" font-size="11">برای ادامه، نام کسب‌وکار و شرح درخواست لازم است</text>
+<g><rect x="760" y="534" width="140" height="34" rx="8" fill="#0e7c86"/><text x="830" y="556" class="w c" font-size="11">مرحله بعد</text>
+<rect x="604" y="534" width="140" height="34" rx="8" fill="#fff" stroke="#c9d4e0"/><text x="674" y="556" class="t c" font-size="11">بازگشت</text></g>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="مرحله انتخاب نوع سایت">
+<style>text{font-family:Tahoma,sans-serif;direction:rtl}.m{fill:#5b6b7f;font-size:12px}.w{fill:#fff}.t{fill:#17202b}.e{text-anchor:end}.c{text-anchor:middle}</style>
+<rect width="960" height="600" fill="#f4f6f9"/>
+<rect x="24" y="20" width="912" height="560" rx="14" fill="#fff"/>
+<rect x="24" y="80" width="912" height="50" fill="#0b2545"/>
+<text x="906" y="111" class="w e" font-size="17" font-weight="700">سایت‌ساز نمونه</text>
+<text x="64" y="111" class="w" font-size="11" opacity=".85">مرحله ۱ از ۳</text>
+<text x="900" y="176" class="t e" font-size="22" font-weight="700">نوع سایت را انتخاب کنید</text>
+<g stroke="#dbe3ec" stroke-width="1.2" fill="#fff">
+<rect x="620" y="208" width="280" height="250" rx="12"/>
+<rect x="338" y="208" width="260" height="250" rx="12"/>
+<rect x="56" y="208" width="260" height="250" rx="12"/></g>
+<rect x="620" y="208" width="280" height="250" rx="12" fill="#f0f7f9" stroke="#0e7c86" stroke-width="2"/>
+<g class="t e" font-size="16" font-weight="700"><text x="880" y="256">قالب شرکتی</text><text x="578" y="256">قالب کاتالوگ</text><text x="296" y="256">فروشگاه ساده</text></g>
+<g class="m e"><text x="880" y="282">معرفی خدمات و شرکت</text><text x="880" y="304">صفحه اصلی، خدمات، تماس</text>
+<text x="578" y="282">معرفی و دسته‌بندی محصولات</text><text x="578" y="304">فیلتر و شبکه محصول</text>
+<text x="296" y="282">نمایش ساده محصول</text><text x="296" y="304">صفحه محصول و سبد</text></g>
+<g fill="#0e7c86"><rect x="734" y="382" width="120" height="34" rx="8"/></g>
+<text x="794" y="404" class="w c" font-size="11">انتخاب‌شده</text>
+<g fill="#fff" stroke="#c9d4e0"><rect x="520" y="382" width="104" height="34" rx="8"/><rect x="238" y="382" width="104" height="34" rx="8"/></g>
+<g class="t c" font-size="11"><text x="572" y="404">انتخاب</text><text x="290" y="404">انتخاب</text></g>
+<rect x="56" y="500" width="844" height="50" rx="10" fill="#fff7e0" stroke="#d9a400" stroke-dasharray="4 3"/>
+<text x="880" y="530" class="m e" fill="#6b5200">داده طراحی؛ هر سه گزینه فقط در همین نمونه قابل انتخاب‌اند</text>
+</svg>
