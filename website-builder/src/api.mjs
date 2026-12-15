@@ -1,0 +1,138 @@
+// Website-builder API v1 core slice (docs/website-builder-api-contract.md).
+// Security: user_id/site_id come from the session and membership lookup, never from the request body.
+// Non-members get 404 for site-scoped resources (no existence leak); members without the role get 403.
+import { createStore } from './store.mjs';
+const enc = new TextEncoder();
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const TYPES = ['corporate', 'catalog', 'shop'];
+const STATUSES = ['draft', 'active', 'archived'];
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const SESSION_S = 86400;
+class HttpError extends Error { constructor(status, code, message, extra) { super(message); this.status = status; this.code = code; this.extra = extra; } }
+async function hashPassword(password, salt) {
+ const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+ const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 10000 }, key, 256);
+ return salt + ':' + hex(bits);
+}
+export function createApp({ store = createStore(), now = () => new Date() } = {}) {
+ const rnd = (n = 32) => hex(crypto.getRandomValues(new Uint8Array(n)));
+ const J = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
+ const fail = (status, code, message, extra) => { throw new HttpError(status, code, message, extra); };
+ const bad = (fields) => { if (Object.keys(fields).length) fail(422, 'validation_failed', 'invalid fields', { fields }); };
+ const str = (v) => (typeof v === 'string' ? v.trim() : '');
+ const cookieOf = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|; )mve_session=([^;]+)/); return m ? m[1] : null; };
+ const cookie = (token, maxAge) => ({ 'set-cookie': 'mve_session=' + token + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=' + maxAge });
+ const siteView = (s) => ({ id: s.id, name: s.name, site_type: s.site_type, public_slug: s.public_slug, status: s.status, created_at: s.created_at, updated_at: s.updated_at });
+ async function readJson(req) {
+  const text = await req.text();
+  if (text.length > 65536) fail(400, 'invalid_request', 'body too large');
+  if (!text) return {};
+  let v;
+  try { v = JSON.parse(text); } catch { fail(400, 'invalid_request', 'invalid JSON body'); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) fail(400, 'invalid_request', 'JSON object required');
+  return v;
+ }
+ async function sessionOf(req) {
+  const token = cookieOf(req);
+  if (!token) return null;
+  const s = store.getSession(await sha256(token));
+  if (!s || s.expires_at <= now().toISOString()) return null;
+  const user = store.getUser(s.user_id);
+  return user ? { user, session: s } : null;
+ }
+ const needUser = (ctx) => { if (!ctx) fail(401, 'unauthenticated', 'authentication required'); return ctx; };
+ const needCsrf = (req, ctx) => { if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.get('x-csrf-token') !== ctx.session.csrf) fail(403, 'forbidden', 'invalid csrf token'); };
+ function needSite(ctx, siteId, roles) {
+  const role = store.membership(siteId, ctx.user.id);
+  const site = store.getSite(siteId);
+  if (!site || !role) fail(404, 'not_found', 'resource not found');
+  if (roles && !roles.includes(role)) fail(403, 'forbidden', 'role not allowed');
+  return site;
+ }
+ async function issueSession(user) {
+  const token = rnd(), csrf = rnd(16);
+  store.createSession(await sha256(token), user.id, csrf, new Date(now().getTime() + SESSION_S * 1000).toISOString());
+  return { ...cookie(token, SESSION_S), 'x-csrf-token': csrf };
+ }
+ async function handle(req) {
+  const parts = new URL(req.url).pathname.split('/').filter(Boolean);
+  if (parts[0] !== 'api' || parts[1] !== 'v1') fail(404, 'not_found', 'route not found');
+  const r = parts.slice(2), m = req.method, ctx = await sessionOf(req);
+  if (r[0] === 'auth') {
+   if (r[1] === 'signup' && m === 'POST') {
+    const b = await readJson(req), email = str(b.email).toLowerCase(), fields = {};
+    if (!EMAIL.test(email)) fields.email = 'invalid';
+    if (typeof b.password !== 'string' || b.password.length < 8) fields.password = 'min 8 characters';
+    bad(fields);
+    if (store.findUserByEmail(email)) fail(409, 'conflict', 'email already registered');
+    const user = store.createUser(email, await hashPassword(b.password, rnd(16)));
+    return J(201, { user: { id: user.id, email: user.email, created_at: user.created_at } }, await issueSession(user));
+   }
+   if (r[1] === 'login' && m === 'POST') {
+    const b = await readJson(req), email = str(b.email).toLowerCase();
+    const user = email ? store.findUserByEmail(email) : null;
+    const [salt, hash] = (user ? user.password_hash : 'x:y').split(':');
+    const cand = await hashPassword(typeof b.password === 'string' ? b.password : '', salt || 'x');
+    if (!user || cand.split(':')[1] !== hash) fail(401, 'unauthenticated', 'invalid credentials');
+    return J(200, { user: { id: user.id, email: user.email, created_at: user.created_at } }, await issueSession(user));
+   }
+   if (r[1] === 'logout' && m === 'POST') {
+    const u = needUser(ctx); needCsrf(req, u);
+    const token = cookieOf(req);
+    if (token) store.deleteSession(await sha256(token));
+    return J(204, undefined, cookie('', 0));
+   }
+   if (r[1] === 'session' && m === 'GET') return J(200, ctx ? { authenticated: true, user: { id: ctx.user.id, email: ctx.user.email } } : { authenticated: false });
+  }
+  if (r[0] === 'sites') {
+   const u = needUser(ctx);
+   if (r.length === 1 && m === 'GET') return J(200, { data: store.listSitesForUser(u.user.id).map((s) => ({ ...siteView(s), role: s.role })), page: { next_cursor: null, has_more: false } });
+   if (r.length === 1 && m === 'POST') {
+    needCsrf(req, u);
+    const b = await readJson(req), name = str(b.name), fields = {};
+    if (name.length < 1 || name.length > 80) fields.name = '1..80 characters';
+    if (!TYPES.includes(b.site_type)) fields.site_type = 'must be corporate, catalog or shop';
+    bad(fields);
+    const key = req.headers.get('idempotency-key'), scope = 'user:' + u.user.id;
+    if (!key || key.length < 8 || key.length > 128) fail(400, 'invalid_request', 'Idempotency-Key required');
+    const hash = JSON.stringify({ name, site_type: b.site_type }), prev = store.getIdem(scope, key);
+    if (prev) {
+     if (prev.request_hash !== hash) fail(409, 'idempotency_conflict', 'idempotency key reused with a different body');
+     return J(prev.response.status, prev.response.body);
+    }
+    const site = store.createSite(u.user.id, name, b.site_type), body = { site: siteView(site) };
+    store.putIdem(scope, key, hash, { status: 201, body });
+    return J(201, body, { location: '/api/v1/sites/' + site.id });
+   }
+   const siteId = r[1];
+   if (r.length === 2 && m === 'GET') return J(200, { site: siteView(needSite(u, siteId)) });
+   if (r.length === 2 && m === 'PATCH') {
+    needCsrf(req, u);
+    needSite(u, siteId, ['owner', 'editor']);
+    const b = await readJson(req), patch = {}, fields = {};
+    if ('name' in b) { const n = str(b.name); if (n.length < 1 || n.length > 80) fields.name = '1..80 characters'; else patch.name = n; }
+    if ('status' in b) { if (!STATUSES.includes(b.status)) fields.status = 'invalid'; else patch.status = b.status; }
+    bad(fields);
+    return J(200, { site: siteView(store.updateSite(siteId, patch)) });
+   }
+   if (r.length === 2 && m === 'DELETE') {
+    needCsrf(req, u);
+    needSite(u, siteId, ['owner']);
+    store.softDeleteSite(siteId);
+    return J(204);
+   }
+  }
+  fail(404, 'not_found', 'route not found');
+ }
+ return {
+  store,
+  async fetch(req) {
+   const requestId = crypto.randomUUID();
+   try { return await handle(req); } catch (e) {
+    if (e instanceof HttpError) return J(e.status, { error: { code: e.code, message: e.message, ...(e.extra || {}), request_id: requestId } });
+    return J(500, { error: { code: 'internal_error', message: 'internal error', request_id: requestId } });
+   }
+  },
+ };
+}
