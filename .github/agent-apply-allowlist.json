@@ -22,7 +22,8 @@
     "templates/**",
     "supabase/functions/lead-capture/**",
     "tests/**",
-    "experiments/**"
+    "experiments/**",
+    "website-builder/**"
   ],
   "auto": [
     "docs/**"
