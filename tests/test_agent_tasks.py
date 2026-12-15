@@ -79,7 +79,7 @@ class AgentTaskTests(unittest.TestCase):
         self.assertEqual(len(tasks), 1)
 
     def test_missing_status_is_rejected(self):
-        report = report_for([], status="completed").replace("STATUS: completed\\n", "")
+        report = report_for([], status="completed").replace("STATUS: completed\n", "")
         with self.assertRaisesRegex(ValidationError, "explicit STATUS"):
             validate_report_handoff(report)
 
