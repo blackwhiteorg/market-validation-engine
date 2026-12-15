@@ -37,12 +37,16 @@ jobs:
               exit 1
             fi
             endpoint="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/tokens/verify"
-            token_kind="account"
+            token_kind="account-owned (cfat_)"
+          elif [[ "$CF_TOKEN" == cfut_* ]]; then
+            endpoint="https://api.cloudflare.com/client/v4/user/tokens/verify"
+            token_kind="user-owned (cfut_)"
           else
             endpoint="https://api.cloudflare.com/client/v4/user/tokens/verify"
-            token_kind="user-or-legacy"
+            token_kind="legacy/unprefixed"
           fi
 
+          echo "Token category: $token_kind"
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
           http_code="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
@@ -50,7 +54,8 @@ jobs:
             --header "Authorization: Bearer $CF_TOKEN")"
 
           if [[ "$http_code" != "200" ]] || ! jq -e '.success == true and .result.status == "active"' "$response_file" >/dev/null; then
-            echo "::error::Cloudflare token verification failed. HTTP status: $http_code. Response body suppressed."
+            api_error_code="$(jq -r '.errors[0].code // "unknown"' "$response_file" 2>/dev/null || echo unknown)"
+            echo "::error::Cloudflare token verification failed. HTTP status: $http_code; API error code: $api_error_code. Response body suppressed."
             exit 1
           fi
 
