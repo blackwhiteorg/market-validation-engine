@@ -86,9 +86,14 @@ class ApplyPathTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             apply.parse_patch(diff_for("../outside.md"), self.limits())
 
+    def test_parent_issue_status_preserves_partial_and_blocked_reports(self):
+        self.assertEqual(apply.applied_parent_status("completed"), ("status:done", "closed"))
+        self.assertEqual(apply.applied_parent_status("partial"), ("status:unverified", "closed"))
+        self.assertEqual(apply.applied_parent_status("blocked"), ("status:unverified", "closed"))
+
     def test_parent_issue_is_finalized_after_apply_review_decision(self):
         source = (ROOT / "scripts" / "apply_agent_change.py").read_text(encoding="utf-8")
-        self.assertIn('set_parent_issue_status(issue_number, "status:done", "closed")', source)
+        self.assertIn("applied_parent_status(report_status)", source)
         self.assertIn('set_parent_issue_status(issue_number, "status:review", "open")', source)
 
     def test_new_patch_files_are_cleaned_before_the_second_apply(self):
