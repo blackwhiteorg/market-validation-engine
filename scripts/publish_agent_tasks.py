@@ -143,6 +143,20 @@ def parse_agent_tasks(report: str) -> list[dict[str, Any]]:
     return tasks
 
 
+def validate_report_handoff(report: str) -> list[dict[str, Any]]:
+    """Require explicit continuation work whenever a report is incomplete."""
+    match = STATUS_RE.search(report)
+    if not match:
+        raise ValidationError("report requires an explicit STATUS: completed|partial|blocked")
+    status = match.group(1).lower()
+    tasks = parse_agent_tasks(report)
+    if status in {"partial", "blocked"} and not tasks:
+        raise ValidationError(
+            "partial/blocked reports must publish at least one independent follow-up task"
+        )
+    return tasks
+
+
 def github_api(method: str, path: str, payload: Any = None) -> Any:
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
@@ -349,23 +363,10 @@ def main() -> int:
         raise RuntimeError("invalid claim_id")
     if not isinstance(report, str) or not report.strip():
         raise RuntimeError("invalid report")
-    if not should_publish_followups(report):
-        activated = refresh_waiting_tasks()
-        print(json.dumps({
-            "ok": True, "created": 0, "reason": "invalid_or_missing_status",
-            "waiting_activated": activated,
-        }))
-        return 0
-
     try:
-        tasks = parse_agent_tasks(report)
+        tasks = validate_report_handoff(report)
     except ValidationError as exc:
-        activated = refresh_waiting_tasks()
-        print(json.dumps({
-            "ok": True, "created": 0, "reason": "invalid_agent_tasks",
-            "detail": str(exc), "waiting_activated": activated,
-        }))
-        return 0
+        raise ValidationError("refusing report without a valid continuation handoff: " + str(exc)) from exc
 
     all_items = all_issues()
     if not any(item.get("number") == issue_number for item in all_items):
