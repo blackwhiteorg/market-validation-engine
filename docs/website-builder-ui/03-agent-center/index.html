@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مرکز درخواست‌ها — نمونه نمایشی</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#0f172a;font:14px/1.7 Vazirmatn,Tahoma,sans-serif}button,select,textarea{font:inherit;cursor:pointer}
+.bar{background:#0f172a;color:#e2e8f0;padding:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}.bar b{color:#fde68a}.bar select{background:#1e293b;color:#fff;border:1px solid #475569;border-radius:7px;padding:3px 7px}
+.wrap{max-width:1000px;margin:auto;min-height:calc(100vh - 42px)}
+main{padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}h1{font-size:20px;margin:3px 0}h2{font-size:14px;margin:0 0 6px}.sub{color:#64748b;font-size:12px;margin:0}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:13px;padding:12px}.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+textarea{width:100%;min-height:58px;border:1px solid #e2e8f0;border-radius:9px;padding:7px}textarea:focus{outline:2px solid #bfd0ff;border-color:#2456e6}
+.btn{border:0;border-radius:8px;padding:6px 11px;background:#2456e6;color:#fff;font-weight:700;font-size:13px}.btn:focus-visible{outline:2px solid #93b4ff}.btn:disabled{background:#cbd5e1;color:#64748b;cursor:not-allowed}.btn.g{background:#fff;color:#334155;border:1px solid #e2e8f0}
+.badge{border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700}.w{background:#fef6e4;color:#a16207}.r{background:#eaf0ff;color:#2456e6}.o{background:#e6f6f2;color:#0f766e}.x{background:#fdecea;color:#b42318}.m{background:#f1f5f9;color:#475569}
+.msg{display:flex;gap:7px;margin:7px 0}.av{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;flex:0 0 auto}.av.u{background:#e0e7ff;color:#3730a3}.av.b{background:#dcfce7;color:#166534}
+.bub{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 9px;font-size:12px}.msg.u .bub{background:#f1f5ff;border-color:#dbe5ff}
+ol{list-style:none;margin:7px 0 0;padding:0}.step{display:grid;grid-template-columns:14px 1fr auto;gap:7px;padding:4px 0;border-bottom:1px dashed #e2e8f0;font-size:12px}.step:last-child{border:0}.dot{width:12px;height:12px;border-radius:50%;border:2px solid #cbd5e1;margin-top:5px}
+.step.d .dot{background:#0f766e;border-color:#0f766e}.step.n .dot{background:#2456e6;border-color:#2456e6}.step.e .dot{background:#b42318;border-color:#b42318}.when{color:#64748b;font-size:11px}
+.note{border-radius:9px;padding:6px 9px;font-size:12px;margin-top:7px;background:#f8fafc;color:#475569}.note.wa{background:#fef6e4;color:#a16207}.note.ba{background:#fdecea;color:#b42318}.note.ok{background:#e6f6f2;color:#0f766e}
+.hide{display:none}.res{background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:8px;margin-top:8px}.thumb{height:48px;border-radius:7px;background:#eef2f7;border:1px dashed #cbd5e1;display:grid;place-items:center;color:#64748b;font-size:11px;margin-bottom:6px}
+#toast{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;border-radius:9px;padding:6px 12px;font-size:12px;opacity:0;transition:.2s}#toast.on{opacity:1}
+@media(max-width:780px){main{padding:10px}.step{grid-template-columns:14px 1fr}.when{grid-column:2;text-align:left}}
+</style></head><body>
+<div class="bar"><b>نمونه نمایشی</b><span>داده طراحی و غیرواقعی؛ درخواستی ارسال نمی‌شود.</span><label for="s">وضعیت:</label><select id="s"></select></div>
+<div class="wrap"><main><div><span class="badge r">نمونه نمایشی</span><h1>گفت‌وگو با ایجنت</h1><p class="sub">درخواست خود را بنویسید و پیشرفت کار را پیگیری کنید.</p></div>
+<section class="card"><h2>درخواست جدید</h2><textarea id="txt" maxlength="2000" placeholder="مثلاً: صفحه اصلی را ساده‌تر کن و بخش تماس را به پایین منتقل کن."></textarea><div class="row" style="margin-top:6px"><small class="sub">ارسال واقعی غیرفعال است.</small><button id="send" class="btn" onclick="toast('نمونه نمایشی؛ درخواستی ارسال نشد.')">ثبت درخواست (نمایشی)</button></div><div id="fn" class="note wa hide"></div></section>
+<section class="card"><div class="row"><h2>درخواست فعال</h2><span id="bd" class="badge"></span></div><div class="msg u"><span class="av u">شما</span><div class="bub">صفحه اصلی را ساده‌تر کن و بخش تماس را به پایین منتقل کن. <small>— داده طراحی</small></div></div><div class="msg"><span class="av b">ای</span><div class="bub" id="al"></div></div><div id="nt" class="note"></div><ol id="tl"></ol><div id="rs" class="res hide"><div class="thumb">پیش‌نمایش نمایشی تغییر</div><div class="row"><span>نتیجه آماده بازبینی است.</span><button class="btn" onclick="toast('پیش‌نمایش نمایشی است؛ انتشار واقعی ندارد.')">مشاهده پیش‌نمایش</button></div></div><div class="row" style="margin-top:8px"><button id="rv" class="btn g" onclick="toast('درخواست اصلاح نمایشی است؛ ارسالی انجام نشد.')">درخواست اصلاح مجدد</button><span class="sub">زمان‌ها نمایشی و نامشخص‌اند.</span></div></section>
+</main></div><div id="toast" role="status" aria-live="polite"></div>
+<script>
+const $=s=>document.querySelector(s),D={
+q:['در صف','w','درخواست ثبت شد و در نوبت بررسی است.',[['ثبت درخواست','d'],['بررسی درخواست','n'],['آماده‌سازی تغییر','']],'','',0],
+r:['در حال انجام','r','بررسی شد و تغییر در حال آماده‌سازی است.',[['ثبت درخواست','d'],['بررسی درخواست','d'],['آماده‌سازی تغییر','n'],['بازبینی نتیجه','']],'','',0],
+i:['نیازمند اطلاعات','w','برای ادامه توضیح کوتاهی لازم است: بخش تماس بالا یا پایین فوتر؟',[['ثبت درخواست','d'],['بررسی درخواست','d'],['دریافت اطلاعات','n']],'پاسخ را در گفت‌وگو بنویسید؛ ارسال واقعی ندارد.','wa',0],
+p:['متوقف‌شده','m','کار موقتاً متوقف شده است.',[['ثبت درخواست','d'],['بررسی درخواست','d'],['توقف موقت','n']],'برای ادامه، وضعیت را از منوی بالا عوض کنید.','',0],
+o:['انجام‌شده','o','تغییر آماده بازبینی است؛ نتیجه را ببینید یا اصلاح بخواهید.',[['ثبت درخواست','d'],['بررسی درخواست','d'],['آماده‌سازی تغییر','d'],['بازبینی نتیجه','d']],'این نتیجه نمایشی است و سایتی منتشر نشده است.','ok',1],
+x:['ناموفق','x','آماده‌سازی ممکن نشد؛ درخواست را ساده‌تر یا دقیق‌تر بنویسید.',[['ثبت درخواست','d'],['بررسی درخواست','d'],['آماده‌سازی تغییر','e']],'پیام ساده است؛ جزئیات فنی نمایش داده نمی‌شود.','ba',0],
+n:['ایجنت در دسترس نیست','m','سرویس پردازش درخواست‌ها در دسترس نیست؛ بعداً تلاش کنید.',[['ثبت درخواست','d'],['در انتظار در دسترس‌بودن سرویس','n']],'ارسال درخواست جدید تا رفع وضعیت غیرفعال است.','wa',0],
+l:['محدودیت استفاده','w','به سقف درخواست‌های این دوره رسیده‌اید؛ در دوره بعد دوباره تلاش کنید.',[['ثبت درخواست','d'],['بررسی سقف استفاده','n']],'سقف نمایشی است؛ داده واقعی نمایش داده نمی‌شود.','wa',0],
+c:['درخواست ناقص','w','درخواست نیاز به توضیح بیشتری دارد؛ کدام صفحه و کدام بخش؟',[['ثبت درخواست','d'],['بررسی کافی‌بودن توضیح','n']],'مثال: «صفحه خدمات» و «بخش پرسش‌های متداول» را مشخص کنید.','wa',0]},
+NM={q:'در صف',r:'در حال انجام',i:'نیازمند اطلاعات',p:'متوقف‌شده',o:'انجام‌شده',x:'ناموفق',n:'ایجنت در دسترس نیست',l:'محدودیت استفاده',c:'درخواست ناقص'};
+$('#s').innerHTML=Object.keys(D).map(k=>`<option value="${k}">${NM[k]}</option>`).join('');
+function show(k){const d=D[k];$('#bd').textContent=d[0];$('#bd').className='badge '+d[1];$('#al').textContent=d[2];const n=$('#nt');n.textContent=d[4];n.className='note '+d[5]+(d[4]?'':' hide');$('#tl').innerHTML=d[3].map(([t,s])=>`<li class="step ${s}"><span class="dot"></span><span>${t}</span><span class="when">${s==='d'?'—':'زمان نامشخص'}</span></li>`).join('');$('#rs').classList.toggle('hide',!d[6]);$('#rv').disabled=k==='n';const off=['n','l','c'].includes(k);$('#send').disabled=off;$('#txt').disabled=off;$('#fn').classList.toggle('hide',k!=='c');if(k==='c')$('#fn').textContent='متن باید صفحه و بخش موردنظر را مشخص کند.';}
+$('#s').onchange=e=>show(e.target.value);let t;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(t);t=setTimeout(()=>e.classList.remove('on'),2400);}show('q');
+</script></body></html>
