@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from publish_agent_tasks import ValidationError, parse_agent_tasks, status_of
+from publish_agent_tasks import ValidationError, status_of, validate_report_handoff
 
 API = "https://api.github.com"
 REPO = "blackwhiteorg/market-validation-engine"
@@ -98,6 +98,11 @@ def main() -> None:
     actual_hash = hashlib.sha256(report_bytes).hexdigest()
     if not re.fullmatch(r"[0-9a-f]{64}", report_hash) or actual_hash != report_hash:
         fail("report hash mismatch")
+
+    try:
+        validate_report_handoff(report)
+    except ValidationError as exc:
+        fail("report handoff validation failed: " + str(exc))
 
     report_status = status_of(report)
 
