@@ -27,6 +27,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from publish_agent_tasks import status_of
+
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWLIST_PATH = ROOT / ".github" / "agent-apply-allowlist.json"
 API = "https://api.github.com"
@@ -224,6 +226,13 @@ def ensure_apply_label() -> None:
     )
 
 
+def applied_parent_status(report_status: str) -> tuple[str, str]:
+    """An auto-applied patch does not make a partial/blocked task complete."""
+    if report_status == "completed":
+        return "status:done", "closed"
+    return "status:unverified", "closed"
+
+
 def set_parent_issue_status(issue_number: int, status: str, state: str) -> None:
     """Reflect the final code-PR state on the parent agent task."""
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
@@ -239,7 +248,7 @@ def set_parent_issue_status(issue_number: int, status: str, state: str) -> None:
     labels.append(status)
     update: dict[str, object] = {"state": state, "labels": labels}
     if state == "closed":
-        update["state_reason"] = "completed"
+        update["state_reason"] = "completed" if status == "status:done" else "not_planned"
     github_api("PATCH", "/repos/" + REPO + "/issues/" + str(issue_number), update)
 
 
@@ -270,6 +279,7 @@ def main() -> None:
         fail("invalid issue number")
     if not isinstance(report, str) or not report.strip():
         fail("report is empty")
+    report_status = status_of(report)
     actual_report_hash = hashlib.sha256(report.encode("utf-8")).hexdigest()
     if not re.fullmatch(r"[0-9a-f]{64}", report_hash) or actual_report_hash != report_hash:
         fail("report hash mismatch")
@@ -362,7 +372,8 @@ def main() -> None:
     result.update({"pull_request": pr_url})
 
     if pull_request.get("merged"):
-        set_parent_issue_status(issue_number, "status:done", "closed")
+        parent_status, parent_state = applied_parent_status(report_status)
+        set_parent_issue_status(issue_number, parent_status, parent_state)
         result["status"] = "already_applied"
         print(json.dumps(result, ensure_ascii=False))
         return
@@ -382,7 +393,8 @@ def main() -> None:
             fail("GitHub did not confirm the apply merge")
         result["status"] = "applied"
         result["merge_sha"] = merge.get("sha")
-        set_parent_issue_status(issue_number, "status:done", "closed")
+        parent_status, parent_state = applied_parent_status(report_status)
+        set_parent_issue_status(issue_number, parent_status, parent_state)
     else:
         result["status"] = "awaiting_owner_merge"
         set_parent_issue_status(issue_number, "status:review", "open")
