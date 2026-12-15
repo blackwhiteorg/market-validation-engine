@@ -53,7 +53,22 @@ jobs:
             --request GET "$endpoint" \
             --header "Authorization: Bearer $CF_TOKEN")"
 
-          if [[ "$http_code" != "200" ]] || ! jq -e '.success == true and .result.status == "active"' "$response_file" >/dev/null; then
+          verified=false
+          if [[ "$http_code" == "200" ]] && jq -e '.success == true and .result.status == "active"' "$response_file" >/dev/null; then
+            verified=true
+          elif [[ "$token_kind" == "legacy/unprefixed" && "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "Legacy token: retrying the account-owned verification endpoint."
+            endpoint="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/tokens/verify"
+            http_code="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+              --request GET "$endpoint" \
+              --header "Authorization: Bearer $CF_TOKEN")"
+            if [[ "$http_code" == "200" ]] && jq -e '.success == true and .result.status == "active"' "$response_file" >/dev/null; then
+              verified=true
+              token_kind="legacy account-owned"
+            fi
+          fi
+
+          if [[ "$verified" != "true" ]]; then
             api_error_code="$(jq -r '.errors[0].code // "unknown"' "$response_file" 2>/dev/null || echo unknown)"
             echo "::error::Cloudflare token verification failed. HTTP status: $http_code; API error code: $api_error_code. Response body suppressed."
             exit 1
