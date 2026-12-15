@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" direction="rtl">
+<style>text{font-family:Tahoma,sans-serif;fill:#0f172a}.m{fill:#64748b}.w{fill:#fff;stroke:#e2e8f0}.b{font-weight:bold}.e{text-anchor:end}.c{text-anchor:middle}.s{font-size:12px}.l{font-size:13px;text-anchor:end}.h{font-size:14px;font-weight:bold;text-anchor:end}</style>
+<rect width="1200" height="700" fill="#f5f7fb"/><rect width="1200" height="40" fill="#0f172a"/><text x="1176" y="26" fill="#fde68a" class="b e" style="font-size:12px">نمونه نمایشی — داده طراحی و غیرواقعی</text>
+<rect y="40" width="220" height="660" fill="#fff"/><line x1="220" y1="40" x2="220" y2="700" stroke="#e2e8f0"/>
+<rect x="172" y="64" width="30" height="30" rx="9" fill="#2456e6"/><text x="187" y="85" fill="#fff" class="b c" style="font-size:15px">چ</text><text x="122" y="86" class="b e" style="font-size:16px">چابک‌ساز</text>
+<rect x="20" y="120" width="180" height="34" rx="9" fill="#eaf0ff"/><text x="188" y="143" fill="#2456e6" class="b l">گفت‌وگو با ایجنت</text>
+<g class="l"><text x="188" y="188">داشبورد</text><text x="188" y="224">سایت‌های من</text><text x="188" y="260">پیش‌نمایش</text><text x="188" y="296">تنظیمات</text></g>
+<rect x="20" y="612" width="180" height="62" rx="11" fill="#f8fafc" stroke="#e2e8f0" stroke-dasharray="5 4"/><text x="188" y="638" class="m s e">این صفحه نمونه طراحی است؛</text><text x="188" y="658" class="m s e">وضعیت‌ها قابل انتخاب‌اند.</text>
+<text x="1164" y="84" fill="#2456e6" class="s e">نمونه نمایشی</text><text x="1164" y="120" class="b e" style="font-size:23px">گفت‌وگو با ایجنت</text><text x="1164" y="146" class="m s e">درخواست ساخت یا اصلاح را بنویسید و پیشرفت کار را پیگیری کنید.</text>
+<rect x="260" y="164" width="904" height="136" rx="15" class="w"/><text x="1142" y="192" class="h">درخواست جدید</text>
+<rect x="280" y="208" width="864" height="46" rx="10" fill="#f8fafc" stroke="#e2e8f0"/><text x="1128" y="237" fill="#94a3b8" class="s e">مثلاً: صفحه اصلی را ساده‌تر کن و بخش تماس را به پایین منتقل کن.</text>
+<rect x="1008" y="264" width="156" height="30" rx="8" fill="#eaf0ff"/><text x="1086" y="284" fill="#2456e6" class="b c" style="font-size:12px">ثبت درخواست (نمایشی)</text><text x="992" y="284" class="m e" style="font-size:11px">ارسال واقعی غیرفعال است؛ حداکثر ۲۰۰۰ کاراکتر</text>
+<rect x="260" y="314" width="904" height="356" rx="15" class="w"/><text x="1142" y="344" class="h">درخواست فعال</text><rect x="1006" y="358" width="120" height="24" rx="12" fill="#eaf0ff"/><text x="1066" y="374" fill="#2456e6" class="b c" style="font-size:11px">در حال انجام</text>
+<circle cx="816" cy="398" r="15" fill="#e0e7ff"/><text x="816" y="403" fill="#3730a3" class="b c" style="font-size:11px">شما</text>
+<rect x="540" y="382" width="260" height="44" rx="12" fill="#f1f5ff" stroke="#dbe5ff"/><text x="786" y="401" class="s e">صفحه اصلی را ساده‌تر کن و بخش تماس</text><text x="786" y="417" class="s e">را به پایین منتقل کن. (داده طراحی)</text>
+<circle cx="816" cy="458" r="15" fill="#dcfce7"/><text x="816" y="463" fill="#166534" class="b c" style="font-size:11px">ای</text>
+<rect x="594" y="444" width="206" height="40" rx="12" fill="#f8fafc" stroke="#e2e8f0"/><text x="786" y="461" class="s e">در حال آماده‌سازی تغییر هستم؛</text><text x="786" y="476" class="s e">زمان تقریبی: نامشخص</text>
+<g class="s e"><line x1="284" y1="518" x2="1140" y2="518" stroke="#e2e8f0" stroke-dasharray="4 4"/><circle cx="1128" cy="518" r="7" fill="#0f766e"/><text x="600" y="523">ثبت درخواست</text><text x="284" y="523" class="m">—</text>
+<line x1="284" y1="556" x2="1140" y2="556" stroke="#e2e8f0" stroke-dasharray="4 4"/><circle cx="1128" cy="556" r="7" fill="#0f766e"/><text x="600" y="561">بررسی درخواست</text><text x="284" y="561" class="m">—</text>
+<line x1="284" y1="594" x2="1140" y2="594" stroke="#e2e8f0" stroke-dasharray="4 4"/><circle cx="1128" cy="594" r="7" fill="#2456e6"/><text x="600" y="599" class="b">آماده‌سازی تغییر</text><text x="284" y="599" class="m">زمان نامشخص</text>
+<line x1="284" y1="632" x2="1140" y2="632" stroke="#e2e8f0" stroke-dasharray="4 4"/><circle cx="1128" cy="632" r="7" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><text x="600" y="637" class="m">بازبینی نتیجه</text><text x="284" y="637" class="m">زمان نامشخص</text></g>
+<text x="1142" y="660" class="m e" style="font-size:11px">پیش‌نمایش نتیجه نمایشی است؛ هیچ سایتی منتشر نمی‌شود و تاریخچه فقط نمونه طراحی است.</text>
+</svg>
