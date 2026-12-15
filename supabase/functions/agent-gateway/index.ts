@@ -102,6 +102,39 @@ function readRole(body: string): string | null {
   return null;
 }
 
+function validateReportHandoff(report: string): string | null {
+  const statusLine = report.split(/\r?\n/)
+    .map((line) => line.trim().replace(/^[-*]\s*/, '').replace(/\*\*/g, ''))
+    .find((line) => /^STATUS\s*:/i.test(line));
+  const status = statusLine?.match(/^STATUS\s*:\s*(completed|partial|blocked)\b/i)?.[1]?.toLowerCase();
+  if (!status) return 'report_status_required';
+
+  const startMarker = '<!-- AGENT_TASKS_START -->';
+  const endMarker = '<!-- AGENT_TASKS_END -->';
+  if (report.split(startMarker).length !== 2 || report.split(endMarker).length !== 2) {
+    return 'agent_tasks_block_required';
+  }
+  const start = report.indexOf(startMarker) + startMarker.length;
+  const end = report.indexOf(endMarker, start);
+  if (end < start) return 'agent_tasks_block_malformed';
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(report.slice(start, end).trim());
+  } catch {
+    return 'agent_tasks_json_invalid';
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+      || (payload as Record<string, unknown>).schema_version !== 3
+      || !Array.isArray((payload as Record<string, unknown>).tasks)) {
+    return 'agent_tasks_schema_invalid';
+  }
+  const tasks = (payload as { tasks: unknown[] }).tasks;
+  if (tasks.length > 2) return 'too_many_follow_up_tasks';
+  if (status !== 'completed' && tasks.length === 0) return 'follow_up_task_required';
+  return null;
+}
+
 function labelsFor(issue: Record<string, unknown>): string[] {
   const labels = Array.isArray(issue.labels) ? issue.labels : [];
   return labels.map((item) => {
@@ -334,6 +367,9 @@ async function submit(
   if (typeof report !== 'string' || report.trim().length === 0) {
     return reply(400, { ok: false, error: 'empty_report' });
   }
+  const handoffError = validateReportHandoff(report);
+  if (handoffError) return reply(422, { ok: false, error: handoffError });
+
   const reportBytes = new TextEncoder().encode(report);
   if (reportBytes.byteLength > MAX_REPORT_BYTES) {
     return reply(413, { ok: false, error: 'report_too_large', max_bytes: MAX_REPORT_BYTES });
