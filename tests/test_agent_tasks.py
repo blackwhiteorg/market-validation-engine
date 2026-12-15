@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import publish_agent_tasks as publisher
 from publish_agent_tasks import (
     ValidationError, dependencies_satisfied, issue_dependencies, issue_is_done, task_issues_by_key,
-    make_issue_body, parse_agent_tasks, should_publish_followups, status_of,
+    make_issue_body, parse_agent_tasks, should_publish_followups, status_of, validate_report_handoff,
 )
 
 
@@ -62,6 +62,26 @@ class AgentTaskTests(unittest.TestCase):
 
     def test_empty_list_is_valid_when_no_followup_is_needed(self):
         self.assertEqual(parse_agent_tasks(report_for([])), [])
+
+    def test_completed_report_may_have_no_followup(self):
+        self.assertEqual(validate_report_handoff(report_for([], status="completed")), [])
+
+    def test_partial_report_requires_followup_task(self):
+        with self.assertRaisesRegex(ValidationError, "must publish at least one"):
+            validate_report_handoff(report_for([], status="partial"))
+
+    def test_blocked_report_requires_followup_task(self):
+        with self.assertRaisesRegex(ValidationError, "must publish at least one"):
+            validate_report_handoff(report_for([], status="blocked"))
+
+    def test_partial_report_with_followup_is_valid(self):
+        tasks = validate_report_handoff(report_for([one_task()], status="partial"))
+        self.assertEqual(len(tasks), 1)
+
+    def test_missing_status_is_rejected(self):
+        report = report_for([], status="completed").replace("STATUS: completed\\n", "")
+        with self.assertRaisesRegex(ValidationError, "explicit STATUS"):
+            validate_report_handoff(report)
 
     def test_missing_block_is_rejected(self):
         with self.assertRaises(ValidationError):
