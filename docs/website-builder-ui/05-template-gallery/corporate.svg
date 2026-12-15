@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="قالب شرکتی">
+<style>text{font-family:Tahoma,sans-serif;direction:rtl}.m{fill:#5b6b7f;font-size:12px}.w{fill:#fff}.t{fill:#0b2545}.s{stroke:#d6e0ea;stroke-width:1.2;fill:#fff}.e{text-anchor:end}.c{text-anchor:middle}</style>
+<rect width="960" height="600" fill="#eef3f8"/>
+<rect x="24" y="20" width="912" height="560" rx="14" fill="#fff"/>
+<rect x="24" y="80" width="912" height="50" fill="#0b2545"/>
+<g class="e"><text x="906" y="111" class="w" font-size="17" font-weight="700">برند نمونه</text>
+<g class="w" font-size="12"><text x="790" y="110">خانه</text><text x="742" y="110">خدمات</text><text x="680" y="110">تماس</text></g></g>
+<rect x="44" y="92" width="76" height="26" rx="6" fill="#0e7c86"/><text x="82" y="110" class="w c" font-size="11">مشاوره</text>
+<rect x="24" y="130" width="912" height="190" fill="#f5f9fc"/>
+<g class="e"><text x="900" y="190" class="t" font-size="30" font-weight="700">راه‌حل‌های سازمانی</text>
+<text x="900" y="226" class="m">پیش‌نمایش طراحی — بدون داده واقعی</text></g>
+<rect x="804" y="262" width="96" height="30" rx="7" fill="#0b2545"/><text x="852" y="282" class="w c" font-size="11">شروع گفتگو</text>
+<rect x="696" y="262" width="96" height="30" rx="7" fill="#fff" stroke="#0b2545"/><text x="744" y="282" class="t c" font-size="11">خدمات</text>
+<rect x="650" y="152" width="220" height="126" rx="10" fill="#d9e8f2"/><circle cx="694" cy="182" r="12" fill="#f5c04a"/>
+<text x="900" y="360" class="t e" font-size="18" font-weight="700">خدمات ما</text>
+<g class="s"><rect x="628" y="380" width="272" height="100" rx="10"/><rect x="358" y="380" width="244" height="100" rx="10"/><rect x="88" y="380" width="244" height="100" rx="10"/></g>
+<g class="t e" font-size="14" font-weight="700"><text x="888" y="422">خدمت نمونه یک</text><text x="594" y="422">خدمت نمونه دو</text><text x="324" y="422">خدمت نمونه سه</text></g>
+<g class="m e"><text x="888" y="450">داده طراحی</text><text x="594" y="450">داده طراحی</text><text x="324" y="450">داده طراحی</text></g>
+</svg>
