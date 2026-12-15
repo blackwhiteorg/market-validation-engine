@@ -13,6 +13,7 @@ on:
       - "templates/**"
       - "docs/**"
       - "tests/**"
+      - "website-builder/**"
       - ".github/workflows/agent-report.yml"
       - "skills/agent-entrypoint/SKILL.md"
       - "README.md"
