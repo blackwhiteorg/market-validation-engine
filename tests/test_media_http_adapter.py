@@ -39,7 +39,11 @@ class T(unittest.TestCase):
   r.put(key,b"abc"); self.assertEqual(r.get(key),b"abc"); r.delete(key); self.assertIsNone(r.get(key))
  def test_images(self):
   p=ha.sanitize_image(png(b"<?php x ?>"),"image/png"); self.assertNotIn(b"tEXt",p); self.assertNotIn(b"Exif",p); self.assertNotIn(b"<?php",p)
-  j=ha.sanitize_image(jpeg(),"image/jpeg"); self.assertNotIn(b"Exif",j); self.assertNotIn(b"<script>",j); self.assertTrue(j.endswith(b"\xff\xd9"))
+  if ha._RECO.mime_supported("image/jpeg"):
+   j=ha.sanitize_image(jpeg(),"image/jpeg"); self.assertNotIn(b"Exif",j); self.assertNotIn(b"<script>",j); self.assertTrue(j.endswith(b"\xff\xd9"))
+  else:
+   with self.assertRaises(ha.AdapterError) as e: ha.sanitize_image(jpeg(),"image/jpeg")
+   self.assertEqual((e.exception.status,e.exception.code),(415,"image_reencode_unavailable"))
  def test_http(self):
   r=self.req("OPTIONS","/api/v1/sites/a/media"); self.assertEqual(r["headers"]["access-control-allow-origin"],self.url); self.assertNotEqual(r["headers"]["access-control-allow-origin"],"*")
   self.assertEqual(json.loads(self.req("POST","/api/v1/sites/a/media","eva",csrf="bad")["body"])["error"]["code"],"csrf_invalid")
