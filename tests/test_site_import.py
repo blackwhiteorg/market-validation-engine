@@ -7,8 +7,44 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("site_import", ROOT / "website-builder/export/site_import.py")
 im = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(im)
+export_spec = importlib.util.spec_from_file_location("site_export", ROOT / "website-builder/export/site_export.py")
+ex = importlib.util.module_from_spec(export_spec)
+export_spec.loader.exec_module(ex)
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
 sha = im.sha
+
+
+def resign(pkg):
+    files = pkg["files"]
+    pkg["manifest"]["files"] = [{"path": p, "sha256": sha(files[p]), "bytes": len(files[p])} for p in sorted(files)]
+    m = pkg["manifest"]
+    m["manifest_sha256"] = sha(im.canon({k: v for k, v in m.items() if k != "manifest_sha256"}))
+    return pkg
+
+
+def full_repo():
+    a, b = "site-a", "site-b"
+    return {
+        "sites": [{"id": a, "site_id": a, "site_type": "shop", "name": "A Shop", "public_slug": "a", "status": "published"},
+                  {"id": b, "site_id": b, "site_type": "corporate", "name": "B", "public_slug": "b"}],
+        "settings": [{"site_id": a, "settings_json": {"brand": "A", "smtp_password": "x", "nested": {"token": "t", "ok": 1}}},
+                     {"site_id": b, "settings_json": {"brand": "B", "secret": "b"}}],
+        "pages": [{"site_id": a, "id": "p1", "slug": "home", "title": "A home", "custom_meta": {"keep": True},
+                   "content_json": {"blocks": [{"type": "hero", "text": "Hi"}], "media_ids": ["m1"], "media_asset_id": "m1"}, "version": 2},
+                  {"site_id": b, "id": "p2", "slug": "home", "title": "B home"}],
+        "modules": [{"site_id": a, "id": "mod1", "module_key": "hero", "enabled": 1, "config_json": {"ok": True}}],
+        "releases": [{"site_id": a, "id": "r1", "version_no": 1, "status": "published"}],
+        "domains": [{"site_id": a, "id": "d1", "hostname": "a.example", "status": "active"}],
+        "categories": [{"site_id": a, "id": "c1", "slug": "cat", "name": "Cat"}, {"site_id": b, "id": "c2", "slug": "cat"}],
+        "products": [{"site_id": a, "id": "pr1", "category_id": "c1", "media_id": "m1", "slug": "p", "title": "P",
+                      "data_json": {"token": "no", "sku": "SKU-1"}},
+                     {"site_id": b, "id": "pr2", "category_id": "c2", "slug": "p"}],
+        "orders": [{"site_id": a, "id": "o1", "customer": {"name": "redacted"}}],
+        "order_items": [{"site_id": a, "id": "oi1", "order_id": "o1", "product_id": "pr1"}],
+        "media": [{"site_id": a, "media_id": "m1", "original_name": "../../a.png", "mime_type": "image/png",
+                   "width": 2, "height": 3, "data": PNG},
+                  {"site_id": b, "media_id": "m2", "original_name": "b.png", "mime_type": "image/png", "data": PNG}],
+    }
 
 
 def make_package(sid="site-a", extra_tenant=False, secret=False):
@@ -132,6 +168,113 @@ class ImportTest(unittest.TestCase):
         with self.assertRaises(im.ImportError_) as e:
             im.import_package(pkg, {}, "site-a")
         self.assertEqual(e.exception.code, "E-MEDIA")
+
+    def test_real_export_import_round_trip_compares_content_and_assets(self):
+        pkg = ex.export_site(full_repo(), "site-a", now="2026-01-01T00:00:00Z", package_id="round-1")
+        self.assertTrue(ex.verify_package(pkg))
+        self.assertTrue(im.verify_package(pkg))
+        store = {}
+        rep = im.import_package(pkg, store, "site-target", now="2026-01-02T00:00:00Z")["report"]
+        self.assertTrue(rep["regenerated_ids"])
+        for name in im.ENTITY_FILES + ("media",):
+            self.assertEqual(rep["counts"][name], pkg["manifest"]["counts"][name], name)
+        idm = rep["id_map"]
+        target = store["sites"]["site-target"]
+        self.assertEqual(target["site"]["name"], "A Shop")
+        self.assertEqual(target["site"]["public_slug"], "a")
+        self.assertEqual(target["settings"]["settings_json"], {"brand": "A", "nested": {"ok": 1}})
+        page = target["pages"][0]
+        self.assertEqual(page["id"], idm["p1"])
+        self.assertEqual((page["slug"], page["title"], page["version"]), ("home", "A home", 2))
+        self.assertEqual(page["custom_meta"], {"keep": True})
+        self.assertEqual(page["content_json"]["blocks"], [{"type": "hero", "text": "Hi"}])
+        self.assertEqual(page["content_json"]["media_ids"], [idm["m1"]])
+        self.assertEqual(page["content_json"]["media_asset_id"], idm["m1"])
+        product = target["products"][0]
+        self.assertEqual((product["category_id"], product["media_id"]), (idm["c1"], idm["m1"]))
+        self.assertEqual(product["data_json"]["sku"], "SKU-1")
+        item = target["order_items"][0]
+        self.assertEqual((item["order_id"], item["product_id"]), (idm["o1"], idm["pr1"]))
+        self.assertEqual(target["domains"][0]["hostname"], "a.example")
+        self.assertEqual(set(store["media"]["site-target"]), {idm["m1"]})
+        self.assertEqual(store["media"]["site-target"][idm["m1"]], PNG)
+        meta = store["media"]["site-target:meta"][idm["m1"]]
+        self.assertEqual((meta["original_name"], meta["mime_type"], meta["width"], meta["height"]),
+                         ("a.png", "image/png", 2, 3))
+        self.assertEqual(meta["sha256"], sha(PNG))
+        self.assertTrue(meta["storage_key"].startswith("tenant/site-target/media/"))
+        self.assertNotIn("site-a", json.dumps(target))
+        self.assertNotIn("smtp_password", json.dumps(target))
+
+    def test_executable_and_unsupported_files_rejected_without_publish(self):
+        old = "media/m1/%s.png" % sha(PNG)
+        cases = []
+        pkg = make_package()
+        evil = b"\x7fELF" + b"\x00" * 50
+        pkg["files"][old] = evil
+        meta = json.loads(pkg["files"]["media/media.json"])
+        meta[0]["sha256"], meta[0]["size_bytes"] = sha(evil), len(evil)
+        pkg["files"]["media/media.json"] = im.canon(meta)
+        cases.append((resign(pkg), "E-MEDIA"))
+        pkg = make_package()
+        script = b"#!/bin/sh\nrm -rf /\n"
+        pkg["files"][old] = script
+        meta = json.loads(pkg["files"]["media/media.json"])
+        meta[0]["sha256"], meta[0]["size_bytes"] = sha(script), len(script)
+        pkg["files"]["media/media.json"] = im.canon(meta)
+        cases.append((resign(pkg), "E-MEDIA"))
+        pkg = make_package()
+        pkg["files"]["media/m1/payload.sh"] = pkg["files"].pop(old)
+        cases.append((resign(pkg), "E-MEDIA"))
+        pkg = make_package()
+        meta = json.loads(pkg["files"]["media/media.json"])
+        meta[0]["mime_type"] = "application/x-sh"
+        pkg["files"]["media/media.json"] = im.canon(meta)
+        cases.append((resign(pkg), "E-MEDIA"))
+        pkg = make_package()
+        pkg["files"]["bin/tool"] = b"#!/bin/sh\n"
+        cases.append((resign(pkg), "E-CONTAINER"))
+        pkg = make_package()
+        pkg["files"]["data/site.json"] = im.canon({"site_id": "site-b", "name": "B"})
+        cases.append((resign(pkg), "E-SCOPE"))
+        keep = {"sites": {"existing": {"site": {"name": "Keep"}}}, "media": {}}
+        for pkg, code in cases:
+            with self.assertRaises(im.ImportError_) as e:
+                im.import_package(pkg, keep, "site-new")
+            self.assertEqual(e.exception.code, code)
+            self.assertEqual(keep, {"sites": {"existing": {"site": {"name": "Keep"}}}, "media": {}})
+        with self.assertRaises(im.ImportError_) as e:
+            im.import_package(make_package(), keep, "existing")
+        self.assertEqual(e.exception.code, "E-SCOPE")
+        self.assertEqual(keep["sites"]["existing"]["site"]["name"], "Keep")
+
+    def test_container_limits_and_schema_version_rejected(self):
+        pkg = make_package()
+        total = sum(len(b) for b in pkg["files"].values())
+        for limits in ({"max_files": len(pkg["files"]) - 1},
+                       {"max_file_bytes": max(len(b) for b in pkg["files"].values()) - 1},
+                       {"max_total_bytes": total - 1}, {"max_manifest_bytes": 10},
+                       {"max_files": True}):
+            with self.assertRaises(im.ImportError_) as e:
+                im.verify_package(pkg, limits=limits)
+            self.assertEqual(e.exception.code, "E-CONTAINER")
+        store = {}
+        with self.assertRaises(im.ImportError_) as e:
+            im.import_package(pkg, store, "site-new", limits={"max_total_bytes": total - 1})
+        self.assertEqual(e.exception.code, "E-CONTAINER")
+        self.assertNotIn("sites", store)
+        for version in ({"major": 2, "minor": 0}, {"major": 1, "minor": 1}, {"major": 1, "minor": -1},
+                        {"major": True, "minor": 0}, {}):
+            p = make_package()
+            p["manifest"]["schema_version"] = version
+            with self.assertRaises(im.ImportError_) as e:
+                im.verify_package(p)
+            self.assertEqual(e.exception.code, "E-VERSION")
+        p = make_package()
+        p["manifest"]["encryption"] = {"alg": "scrypt"}
+        with self.assertRaises(im.ImportError_) as e:
+            im.verify_package(p)
+        self.assertEqual(e.exception.code, "E-DECRYPT")
 
 
 if __name__ == "__main__":

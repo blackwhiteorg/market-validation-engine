@@ -1,6 +1,14 @@
 // Site package import: validation, D1/R2 adapter, and authenticated HTTP handler.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED = /^(data\/(site\.json|settings\.json|pages\.ndjson|modules\.ndjson|categories\.ndjson|products\.ndjson|orders\.ndjson|order_items\.ndjson|releases\.ndjson|domains\.ndjson)|media\/media\.json|media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80})$/i;
+const MEDIA_EXT = { 'image/png': ['png'], 'image/jpeg': ['jpg', 'jpeg'], 'image/webp': ['webp'], 'image/gif': ['gif'] };
+function mediaTypeOk(bytes, mime) {
+if (mime === 'image/png') return bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+if (mime === 'image/jpeg') return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+if (mime === 'image/gif') return bytes.length >= 6 && String.fromCharCode(...bytes.slice(0, 6)).match(/^GIF8[79]a$/) !== null;
+if (mime === 'image/webp') return bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+return false;
+}
 export class ImportError extends Error {
 constructor(code, status = 422, message = 'import rejected') { super(message); this.code = code; this.status = status; }
 }
@@ -83,11 +91,16 @@ let list; try { list = JSON.parse(dec.decode(data)); } catch { throw new ImportE
 if (!Array.isArray(list)) throw new ImportError('E-MEDIA', 422);
 for (const m of list) {
 if (!m || typeof m.media_id !== 'string' || !UUID.test(m.media_id) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m.media_id) || typeof m.original_name !== 'string' || m.original_name.includes('..') || /[\u0000-\u001f]/.test(m.original_name)) throw new ImportError('E-MEDIA', 422);
+if (!Object.prototype.hasOwnProperty.call(MEDIA_EXT, m.mime_type)) throw new ImportError('E-MEDIA', 422);
 const prefix = `media/${m.media_id}/`;
-const hit = [...map.entries()].find(([p]) => p.startsWith(prefix));
-if (!hit || (await sha256Hex(hit[1])) !== m.sha256) throw new ImportError('E-MEDIA', 422);
+const hits = [...map.entries()].filter(([p]) => p.startsWith(prefix));
+if (hits.length !== 1) throw new ImportError('E-MEDIA', 422);
+const hit = hits[0];
+const ext = hit[0].slice(hit[0].lastIndexOf('.') + 1).toLowerCase();
+if (!MEDIA_EXT[m.mime_type].includes(ext) || m.size_bytes !== hit[1].length || !mediaTypeOk(hit[1], m.mime_type) || (await sha256Hex(hit[1])) !== m.sha256) throw new ImportError('E-MEDIA', 422);
 records.media.push({ ...m, path: hit[0], bytes: hit[1] });
 }
+for (const [p] of map) if (p.startsWith('media/') && p !== 'media/media.json' && !list.some((m) => p.startsWith(`media/${m.media_id}/`))) throw new ImportError('E-MEDIA', 422);
 }
 }
 return { manifest, files: map, records, counts: { pages: records.pages.length, settings: records.settings.length, media: records.media.length }, manifestSha256 };
