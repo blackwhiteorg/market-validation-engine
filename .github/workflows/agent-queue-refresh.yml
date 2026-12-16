@@ -1,0 +1,30 @@
+name: Autonomous agent queue dependency refresh
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: agent-queue-dependency-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the default branch without persisting credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Refresh dependencies and release newly ready tasks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_agent_tasks.py --refresh-only
