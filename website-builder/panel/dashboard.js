@@ -112,8 +112,8 @@
       state.page = parsed.page;
       state.pages = parsed.pages;
       state.sites = parsed.sites;
-      $("logout").classList.toggle("hide", false);
       if (!state.sites.length && state.page === 1) { show("empty"); return; }
+      $("logout").classList.toggle("hide", false);
       renderList();
       show("list-wrap");
     }).catch(function () { errorView(MSG.net); }).then(function () {

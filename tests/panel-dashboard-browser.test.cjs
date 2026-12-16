@@ -73,6 +73,7 @@ test('loading, paginated list, mobile layout and logout CSRF',{skip},async()=>{
  await page.goto(server.url+'/dashboard.html');
  await visible(page.locator('#loading'));
  assert.equal(await page.getAttribute('#loading','aria-busy'),'true');
+ assert.equal(await page.locator('#logout').isHidden(),true);
  await visible(page.locator('#list-wrap'));
  assert.equal(await page.locator('.site').count(),12);
  assert.equal(await page.locator('#pageinfo').textContent(),'صفحه 1 از 3');
@@ -130,6 +131,7 @@ test('two users own isolation, empty, 401 and network states at 360px and deskto
  assert.match(await empty.page.locator('#empty').textContent(),/هنوز سایتی نساخته‌اید/);
  assert.equal(await empty.page.locator('.site').count(),0);
  assert.equal(await empty.page.locator('#list-wrap').isHidden(),true);
+ assert.equal(await empty.page.locator('#logout').isHidden(),true);
  assert.equal(await noOverflow(empty.page),true);
  await empty.context.close();
 
@@ -137,10 +139,12 @@ test('two users own isolation, empty, 401 and network states at 360px and deskto
  await anon.page.goto(server.url+'/dashboard.html');
  await visible(anon.page.locator('#cd'));
  assert.equal(await anon.page.locator('#cd-msg').textContent(),'برای دیدن سایت‌ها وارد حساب خود شوید.');
+ assert.equal(await anon.page.locator('#logout').isHidden(),true);
  assert.equal(await noOverflow(anon.page),true);
  await anon.context.addCookies([{name:'mve_session',value:'userB',url:server.url}]);
  await anon.page.click('#cd-retry');
  await visible(anon.page.locator('#list-wrap'));
+ assert.equal(await anon.page.locator('#logout').isVisible(),true);
  assert.equal(await anon.page.locator('.site').count(),2);
  assert.doesNotMatch(await anon.page.locator('#list').textContent(),/سایت الف/);
  await anon.context.close();
