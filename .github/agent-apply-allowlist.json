@@ -7,9 +7,7 @@
     ".github/**",
     "AGENTS.md",
     "README.md",
-    "skills/**",
     "scripts/publish_agent_report.py",
-    "scripts/publish_agent_tasks.py",
     "scripts/apply_agent_change.py",
     "supabase/migrations/**",
     "supabase/functions/agent-gateway/**",
@@ -25,6 +23,9 @@
     "supabase/functions/lead-capture/**",
     "templates/**",
     "tests/**",
-    "website-builder/**"
+    "website-builder/**",
+    "skills/agent-entrypoint/SKILL.md",
+    "scripts/publish_agent_tasks.py",
+    "scripts/publish_agent_backlog.py"
   ]
 }
