@@ -5,7 +5,7 @@ repository: blackwhiteorg/market-validation-engine
 language: Persian by default
 ---
 
-> این فایل فقط پس از Claim موفق بارگذاری می‌شود. در شروع آن، داده‌های Claim اول را از ورودی `SKILL.md` دریافت کرده‌ای؛ شناسه و Claim را دوباره تولید نکن. بعد از ثبت موفق گزارش هر تسک، می‌توانی با همان `AGENT_UID` تسک بعدی را Claim کنی. هر بار باید از پاسخ جدید Gateway، `claim_id`، `ticket`، `expires_at` و `task` تازه را برداری.
+> این فایل هم پس از پاسخ `claimed` و هم پس از پاسخ `no_task` دارای `no_task_request` بارگذاری می‌شود. در حالت `claimed`، داده‌های Claim اول را از ورودی `SKILL.md` دریافت کرده‌ای؛ شناسه و Claim را دوباره تولید نکن. در حالت `no_task`، داده‌های `no_task_request` را نگه دار و بخش «جایگزینی صف خالی» را اجرا کن. بعد از ثبت موفق گزارش هر تسک، می‌توانی با همان `AGENT_UID` تسک بعدی را Claim کنی. هر بار باید از پاسخ جدید Gateway، `claim_id`، `ticket`، `expires_at` و `task` تازه را برداری.
 
 # Agent Execution Protocol
 
