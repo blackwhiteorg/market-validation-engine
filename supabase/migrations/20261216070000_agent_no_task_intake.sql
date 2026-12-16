@@ -42,8 +42,7 @@ begin
   end if;
 
   delete from agent_gateway.no_task_requests
-  where created_at < pg_catalog.clock_timestamp() - interval '2 days'
-    and status in ('submitted', 'issued');
+  where created_at < pg_catalog.clock_timestamp() - interval '2 days';
 
   insert into agent_gateway.no_task_requests (
     request_id, agent_uid, capability_hash, expires_at, status
