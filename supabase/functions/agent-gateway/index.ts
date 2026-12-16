@@ -8,6 +8,7 @@ const GITHUB_API = 'https://api.github.com';
 const MAX_REPORT_BYTES = 45 * 1024;
 const CLAIM_TTL_MS = 20 * 60 * 1000;
 const MAX_CHECKPOINT_BYTES = 16 * 1024;
+const NO_TASK_TICKET_TTL_MS = 30 * 60 * 1000;
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'content-type',
@@ -69,7 +70,7 @@ async function databaseRpc(name: string, args: Record<string, unknown>): Promise
   return JSON.parse(text);
 }
 
-async function checkRateLimit(req: Request, action: string): Promise<boolean> {
+async function checkRateLimit(req: Request, action: string, limit = 200): Promise<boolean> {
   // Coarse abuse control only; forwarding headers do not prove caller identity.
   const forwarded = req.headers.get('cf-connecting-ip')
     ?? req.headers.get('x-real-ip')
@@ -78,7 +79,7 @@ async function checkRateLimit(req: Request, action: string): Promise<boolean> {
   const bucketHash = (await sha256('mve-rate:' + forwarded)).slice(0, 40);
   return await databaseRpc('agent_check_rate_limit', {
     p_bucket_key: action + ':' + bucketHash,
-    p_limit: 200,
+    p_limit: limit,
   }) === true;
 }
 
@@ -132,6 +133,72 @@ function validateReportHandoff(report: string): string | null {
   const tasks = (payload as { tasks: unknown[] }).tasks;
   if (tasks.length > 2) return 'too_many_follow_up_tasks';
   if (status !== 'completed' && tasks.length === 0) return 'follow_up_task_required';
+  return null;
+}
+
+
+function validateNoTaskProposal(report: string): string | null {
+  const startMarker = '<!-- AGENT_TASKS_START -->';
+  const endMarker = '<!-- AGENT_TASKS_END -->';
+  if (report.split(startMarker).length !== 2 || report.split(endMarker).length !== 2) {
+    return 'agent_tasks_block_required';
+  }
+  const start = report.indexOf(startMarker) + startMarker.length;
+  const end = report.indexOf(endMarker, start);
+  if (end < start) return 'agent_tasks_block_malformed';
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(report.slice(start, end).trim());
+  } catch {
+    return 'agent_tasks_json_invalid';
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+      || (payload as Record<string, unknown>).schema_version !== 3
+      || !Array.isArray((payload as Record<string, unknown>).tasks)) {
+    return 'agent_tasks_schema_invalid';
+  }
+
+  const tasks = (payload as { tasks: unknown[] }).tasks;
+  if (tasks.length < 1 || tasks.length > 2) return 'no_task_proposal_requires_1_to_2_tasks';
+  const keyPattern = /^[a-z0-9][a-z0-9-]{2,62}$/;
+  const rolePattern = /^[a-z][a-z0-9._-]{1,79}$/;
+  const stages = new Set([
+    'evidence', 'offer', 'page', 'traffic', 'lead', 'qualification',
+    'pilot', 'paid', 'repeatability', 'infrastructure',
+  ]);
+  const priorities = new Set(['P0', 'P1', 'P2', 'P3']);
+  const keys = new Set<string>();
+  for (const raw of tasks) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return 'agent_task_item_invalid';
+    }
+    const task = raw as Record<string, unknown>;
+    if (typeof task.task_key !== 'string' || !keyPattern.test(task.task_key)
+        || keys.has(task.task_key)) return 'agent_task_key_invalid';
+    if (typeof task.role !== 'string' || !rolePattern.test(task.role)) {
+      return 'agent_task_role_invalid';
+    }
+    if (typeof task.outcome_stage !== 'string' || !stages.has(task.outcome_stage)) {
+      return 'agent_task_outcome_stage_invalid';
+    }
+    if (typeof task.priority !== 'string' || !priorities.has(task.priority)) {
+      return 'agent_task_priority_invalid';
+    }
+    if (typeof task.title !== 'string' || task.title.trim().length < 8
+        || task.title.length > 160) return 'agent_task_title_invalid';
+    if (typeof task.objective !== 'string' || task.objective.trim().length < 30
+        || task.objective.length > 4000) return 'agent_task_objective_invalid';
+    if (typeof task.revenue_link !== 'string' || task.revenue_link.trim().length < 20
+        || task.revenue_link.length > 600) return 'agent_task_revenue_link_invalid';
+    for (const field of ['scope', 'deliverables', 'acceptance_criteria']) {
+      const value = task[field];
+      if (!Array.isArray(value) || value.length < 1 || value.length > 12
+          || value.some((item) => typeof item !== 'string' || item.trim().length < 5
+            || item.length > 800)) return 'agent_task_' + field + '_invalid';
+    }
+    keys.add(task.task_key);
+  }
   return null;
 }
 
@@ -306,7 +373,26 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
     });
   }
 
-  return reply(200, { ok: true, status: 'no_task', agent_uid: agentUid });
+  const requestId = crypto.randomUUID();
+  const requestTicket = makeTicket();
+  const requestExpiresAt = new Date(Date.now() + NO_TASK_TICKET_TTL_MS).toISOString();
+  const issued = await databaseRpc('agent_issue_no_task_request', {
+    p_request_id: requestId,
+    p_agent_uid: agentUid,
+    p_capability_hash: await sha256(requestTicket),
+    p_expires_at: requestExpiresAt,
+  });
+  if (issued !== true) throw new Error('no_task_request_ticket_not_issued');
+  return reply(200, {
+    ok: true,
+    status: 'no_task',
+    agent_uid: agentUid,
+    no_task_request: {
+      request_id: requestId,
+      ticket: requestTicket,
+      expires_at: requestExpiresAt,
+    },
+  });
 }
 
 async function renew(req: Request, agentUid: string, input: Record<string, unknown>): Promise<Response> {
@@ -448,6 +534,101 @@ async function submit(
   return reply(200, { ok: true, status: 'submitted' });
 }
 
+
+async function submitNoTask(
+  req: Request,
+  agentUid: string,
+  input: Record<string, unknown>,
+): Promise<Response> {
+  if (!await checkRateLimit(req, 'no_task_submit', 5)) {
+    return reply(429, { ok: false, error: 'rate_limited' });
+  }
+
+  const request = input.no_task_request;
+  const requestId = request && typeof request === 'object'
+    ? (request as Record<string, unknown>).request_id : null;
+  const ticket = request && typeof request === 'object'
+    ? (request as Record<string, unknown>).ticket : null;
+  const report = input.report;
+
+  if (!isUuid(requestId)
+      || typeof ticket !== 'string' || !/^[0-9a-f]{64}$/i.test(ticket)) {
+    return reply(400, { ok: false, error: 'invalid_no_task_request' });
+  }
+  if (typeof report !== 'string' || report.trim().length === 0) {
+    return reply(400, { ok: false, error: 'empty_report' });
+  }
+  const reportBytes = new TextEncoder().encode(report);
+  if (reportBytes.byteLength > MAX_REPORT_BYTES) {
+    return reply(413, { ok: false, error: 'report_too_large', max_bytes: MAX_REPORT_BYTES });
+  }
+  const proposalError = validateNoTaskProposal(report);
+  if (proposalError) return reply(422, { ok: false, error: proposalError });
+
+  const githubToken = Deno.env.get('GITHUB_DISPATCH_TOKEN');
+  if (!githubToken) return reply(503, { ok: false, error: 'gateway_not_fully_configured' });
+
+  const reportHash = await sha256(report);
+  const reservation = await databaseRpc('agent_reserve_no_task_request', {
+    p_request_id: requestId,
+    p_agent_uid: agentUid,
+    p_capability_hash: await sha256(ticket),
+    p_report_hash: reportHash,
+  });
+
+  if (reservation === 'submitted') {
+    return reply(200, { ok: true, status: 'queued', request_id: requestId });
+  }
+  if (reservation !== 'reserved' && reservation !== 'delivering') {
+    const code = reservation === 'expired' ? 410 : reservation === 'busy' ? 409 : 403;
+    return reply(code, { ok: false, error: String(reservation ?? 'invalid_no_task_request') });
+  }
+
+  const dispatchResponse = await fetch(
+    GITHUB_API + '/repos/' + REPOSITORY + '/dispatches',
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + githubToken,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+        'User-Agent': 'market-validation-engine-agent-gateway',
+      },
+      body: JSON.stringify({
+        event_type: 'agent_no_task',
+        client_payload: {
+          request_id: requestId,
+          agent_uid: agentUid,
+          report_sha256: reportHash,
+          report,
+        },
+      }),
+    },
+  );
+
+  if (!dispatchResponse.ok) {
+    await databaseRpc('agent_finish_no_task_request', {
+      p_request_id: requestId,
+      p_report_hash: reportHash,
+      p_success: false,
+    });
+    return reply(502, {
+      ok: false,
+      error: 'github_dispatch_failed',
+      github_status: dispatchResponse.status,
+    });
+  }
+
+  await databaseRpc('agent_finish_no_task_request', {
+    p_request_id: requestId,
+    p_report_hash: reportHash,
+    p_success: true,
+  });
+
+  return reply(200, { ok: true, status: 'queued', request_id: requestId });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { status: 204, headers: CORS_HEADERS });
@@ -477,6 +658,7 @@ Deno.serve(async (req: Request) => {
     if (action === 'renew') return await renew(req, agentUid, input);
     if (action === 'checkpoint') return await checkpoint(req, agentUid, input);
     if (action === 'submit') return await submit(req, agentUid, input);
+    if (action === 'submit_no_task') return await submitNoTask(req, agentUid, input);
 
     return reply(400, { ok: false, error: 'unknown_action' });
   } catch (error) {
