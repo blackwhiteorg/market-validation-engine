@@ -399,6 +399,10 @@ def recover_failed_issue(message: str) -> None:
         return
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
     body = str(issue.get("body") or "")
+    # Duplicate repository_dispatch deliveries must not consume retry budget twice.
+    if any(str(label.get("name", "")) == "status:ready" for label in (issue.get("labels") or [])):
+        print("APPLY RECOVERY: task already requeued; duplicate delivery ignored")
+        return
     retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\d+) -->", body)
     attempts = int(retries[-1]) if retries else 0
     safe_error = str(message)[:1000]
