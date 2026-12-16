@@ -45,9 +45,12 @@ Manifest انتشار (فقط طراحی، در `deployments` یا فیلد نس
 ## ۴. پیش‌نمایش خصوصی
 
 - توکن پیش‌نمایش: مقدار تصادفی حداقل ۲۵۶ بیت از مولد امن، در URL به‌صورت `https://sites.chabooksaz.ir/p/<token>` (نام میزبان هدف؛ DNS و TLS هنوز متصل نشده است).
-- ذخیره فقط `token_hash` (SHA-256) با `site_id`, `release_id`, `scopes` (فقط خواندن همان نسخه), `expires_at` پیش‌فرض ۴۸ ساعت و `revoked_at`.
-- دسترسی ناشناس مجاز نیست: درخواست بدون توکن معتبر `404` بدون افشای وجود نسخه می‌گیرد؛ توکن منقضی یا ابطال‌شده هم `404` می‌دهد.
-- ابطال فوری با `POST` صاحب سایت یا با انتشار/بازگشت نسخه؛ ابطال در `audit_events` ثبت می‌شود.
+- قرارداد مشترک در `website-builder/src/preview-access.mjs` است و `website-builder/panel/workspace.mjs` برای صدور، resolve، asset و ابطال از همان سرویس استفاده می‌کند؛ adapter فروشگاه workspace فقط `savePreview`/`previewByHash` قدیمی را به قرارداد توکن نگاشت می‌کند.
+- صدور و resolve فقط برای وضعیت‌های `preview_ready`، `needs_review` و `approved` مجاز است؛ `published`، `working`، `building` و نسخه‌های باطل‌شده از مسیر preview سرو نمی‌شوند (`404`/`409`).
+- ذخیره فقط `token_hash` (SHA-256) با `site_id`, `release_id`, `created_by`, `scopes` شامل `read:release` و `read:assets`، `expires_at` پیش‌فرض ۴۸ ساعت (حداکثر ۷ روز) و `revoked_at`.
+- دسترسی ناشناس مجاز نیست: درخواست بدون توکن معتبر `404` بدون افشای وجود نسخه می‌گیرد؛ توکن منقضی، ابطال‌شده یا متعلق به سایت دیگر هم `404` می‌دهد.
+- پاسخ preview و asset با سربرگ‌های `Cache-Control: private, no-store, max-age=0`، `X-Robots-Tag: noindex, nofollow, noarchive` و `Referrer-Policy: no-referrer` و مسیر asset توکن‌محور و محدود به همان release است؛ asset فقط با scope `read:assets` خوانده می‌شود.
+- ابطال فوری تک‌توکن یا کل یک release فقط برای نقش `owner`/`editor` و روی هر دو مسیر workspace و preview-access اثر می‌کند؛ ابطال در `audit_events` ثبت می‌شود.
 - پیش‌نمایش فقط خواندن است و هرگز مسیر عمومی سایت را تغییر نمی‌دهد.
 
 ## ۵. تأیید مشتری و شاهد Audit
