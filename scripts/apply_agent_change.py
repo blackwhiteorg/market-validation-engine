@@ -378,13 +378,26 @@ def main() -> None:
     # merged only after the patch applies cleanly, the complete test gate passes,
     # and the PR contains exactly the validated files. Protected paths stay denied.
     current = github_api("GET", "/repos/" + REPO + "/pulls/" + str(pr_number))
-    merge = github_api(
-        "PUT",
-        "/repos/" + REPO + "/pulls/" + str(pr_number) + "/merge",
-        {"merge_method": "squash", "sha": (current.get("head") or {}).get("sha")},
-    )
+    try:
+        merge = github_api(
+            "PUT",
+            "/repos/" + REPO + "/pulls/" + str(pr_number) + "/merge",
+            {"merge_method": "squash", "sha": (current.get("head") or {}).get("sha")},
+        )
+    except SystemExit:
+        merge_error = LAST_FAILURE
+        try:
+            github_api("PATCH", "/repos/" + REPO + "/pulls/" + str(pr_number), {"state": "closed"})
+        except BaseException:
+            pass
+        globals()["LAST_FAILURE"] = merge_error
+        raise
     if not merge or merge.get("merged") is not True:
-        fail("GitHub did not confirm the tested allowlisted apply merge")
+        try:
+            github_api("PATCH", "/repos/" + REPO + "/pulls/" + str(pr_number), {"state": "closed"})
+        except BaseException:
+            pass
+        fail("GitHub did not confirm the tested allowlisted apply merge; PR closed and task requeued")
     result["status"] = "applied"
     result["merge_sha"] = merge.get("sha")
     parent_status, parent_state = applied_parent_status(report_status)
