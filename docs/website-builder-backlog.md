@@ -24,6 +24,25 @@
 - دو گیت انسانی مجزا هستند: رضایت داوطلب پایلوت (#378) و مجوز زیرساخت/DNS/سقف هزینه/انتشار (#379).
 - همه تسک‌های جدید افزایشی‌اند؛ Runtime، Gateway و Skill دوم ایجاد نمی‌شود.
 
+
+## فاز 10. تجاری‌سازی کامل SaaS پس از MVP و Production
+
+این فاز پس از پذیرش MVP/Production اجرا می‌شود؛ پرداخت آنلاین، اشتراک پولی و دامنه اختصاصی مشتری جزو MVP اولیه نیستند و به Owner Approval مستقل نیاز دارند.
+
+- [#389 — اقدام مالک: حوزه قضایی، نوع کسب‌وکار و ارز تسویه](https://github.com/blackwhiteorg/market-validation-engine/issues/389)
+- [#382 — ارزیابی رسمی درگاه و پرداخت اشتراکی](https://github.com/blackwhiteorg/market-validation-engine/issues/382)
+- [#390 — اقدام مالک: تأیید ارائه‌دهنده، کارمزد و سطح sandbox/production](https://github.com/blackwhiteorg/market-validation-engine/issues/390)
+- [#383 — چرخه پلن، اشتراک و entitlement](https://github.com/blackwhiteorg/market-validation-engine/issues/383)
+- [#384 — checkout، اتصال درگاه و webhook امن](https://github.com/blackwhiteorg/market-validation-engine/issues/384)
+- [#385 — صورتحساب، تمدید، لغو، بازپرداخت و تطبیق مالی](https://github.com/blackwhiteorg/market-validation-engine/issues/385)
+- [#391 — اقدام مالک: تأیید دامنه اختصاصی و سقف هزینه آن](https://github.com/blackwhiteorg/market-validation-engine/issues/391)
+- [#381 — اتصال و چرخه عمر دامنه اختصاصی هر مشتری](https://github.com/blackwhiteorg/market-validation-engine/issues/381)
+- [#386 — حریم خصوصی، چرخه داده و حذف حساب/سایت](https://github.com/blackwhiteorg/market-validation-engine/issues/386)
+- [#387 — اعلان‌های داخل پنل و مرکز پشتیبانی](https://github.com/blackwhiteorg/market-validation-engine/issues/387)
+- [#388 — دروازه نهایی Go/No-Go عرضه تجاری](https://github.com/blackwhiteorg/market-validation-engine/issues/388)
+
+معیار پایان این فاز: مشتری بتواند با پلن و شرایط شفاف ثبت‌نام کند، سایت بسازد، دامنه مجاز خود را متصل کند، در صورت تأیید پرداخت کند، وضعیت اشتراک/صورتحساب خود را ببیند، داده و حساب خود را طبق سیاست مصوب مدیریت کند و از کانال پشتیبانی استفاده کند. درگاه production و سرویس دامنه فقط پس از Owner Approval و تعیین سقف هزینه فعال می‌شوند.
+
 ## پایان پروژه
 
 پروژه فقط وقتی کامل است که معیارهای تعریف‌شده در برنامه جامع و gate نهایی #253 با شواهد واقعی پاس شوند؛ صرف بسته‌شدن Issueها، وجود Prototype یا Merge شدن کد، دلیل آمادگی فروش نیست.
