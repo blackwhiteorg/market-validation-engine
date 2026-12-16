@@ -61,28 +61,31 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("interval '3 hours'", migration)
         self.assertNotIn("interval '2 hours'", migration)
 
-    def test_short_entrypoint_routes_no_task_into_replenishment_protocol(self):
+    def test_short_entrypoint_stops_when_no_ready_task_exists(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("no_task_request.request_id", skill)
-        self.assertIn("جایگزینی صف خالی", skill)
+        self.assertIn("status=no_task", skill)
+        self.assertIn("صف آماده", skill)
+        self.assertIn("submit_no_task", skill)
         self.assertIn("EXECUTION.md", skill)
+        self.assertIn("بیداری را خاتمه بده", skill)
+        self.assertNotIn("جایگزینی صف خالی", skill)
         self.assertLess(len(skill), 3500)
-        self.assertNotIn("تسک نساز و دقیقاً `no_task` پاسخ بده", skill)
-        self.assertNotIn("حداکثر دو ساعت", skill)
 
-    def test_no_task_replenishment_uses_capability_and_separate_publisher(self):
+    def test_no_task_stops_but_claimed_task_followups_remain_supported(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
         protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
         workflow = (ROOT / ".github/workflows/agent-report.yml").read_text(encoding="utf-8")
         publisher = (ROOT / "scripts/publish_agent_backlog.py").read_text(encoding="utf-8")
         migration_files = list((ROOT / "supabase/migrations").glob("*agent_no_task_intake.sql"))
         self.assertTrue(migration_files)
+        # Keep the legacy endpoint for compatibility, but the Skill must not invoke it.
         self.assertIn("submit_no_task", gateway)
         self.assertIn("agent_reserve_no_task_request", gateway)
-        self.assertIn("status=queued", protocol)
-        self.assertIn("پس از پاسخ `claimed` و هم پس از پاسخ `no_task`", protocol)
-        self.assertIn('"action": "submit_no_task"', protocol)
-        self.assertIn("agent_no_task", workflow)
+        self.assertIn("رفتار وقتی صف آماده خالی است", protocol)
+        self.assertIn("بیداری را فوراً", protocol)
+        self.assertNotIn('"action": "submit_no_task"', protocol)
+        self.assertNotIn("EMPTY_QUEUE_REVIEW", protocol)
+        self.assertIn("<!-- AGENT_TASKS_START -->", protocol)
         self.assertIn("publish_agent_backlog.py", workflow)
         self.assertIn("MVE_TASK_KEY", publisher)
         self.assertIn("MVE_NO_TASK_REQUEST_ID", publisher)
