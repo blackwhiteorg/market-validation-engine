@@ -11,7 +11,7 @@
 <script type="module">
 import {TASK_TYPES,statusView,eventLabel,createRequestCenterApi,createRequestCenter} from './request-center.js';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const c=createRequestCenter({api:createRequestCenterApi({getCsrfToken:()=>$('meta[name="csrf-token"]')?.content||''}),onChange:render});
+const c=createRequestCenter({api:createRequestCenterApi({getCsrfToken:()=>$('meta[name="csrf-token"]')?.content||decodeURIComponent((document.cookie.match(/(?:^|;\s*)mve_csrf=([^;]+)/)||[])[1]||'')}),onChange:render});
 const typeLabel=k=>(TASK_TYPES.find(([x])=>x===k)||[k,k])[1],msg=e=>e?`<p class="alert danger" role="alert">${esc(e.message)}</p>`:'';
 function render(s){
  let h='';

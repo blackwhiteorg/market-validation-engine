@@ -48,9 +48,9 @@ export function createTaskRequestService({getMembership,now=()=>new Date().toISO
  if(typeof getMembership!=='function')throw new TypeError('getMembership is required');
  const tasks=new Map(),events=new Map(),idempotency=new Map(),key=(siteId,id)=>siteId+'\0'+id;
  const findTask=(siteId,ref)=>{for(const t of tasks.values())if(t.site_id===siteId&&(t.id===ref||t.public_ref===ref))return t;return null;};
- const actor=(ctx,siteId,write)=>{
+ const actor=async(ctx,siteId,write)=>{
   if(!ctx||typeof ctx.user_id!=='string'||!ctx.user_id)throw new ApiError(401,'unauthenticated','نشست شما معتبر نیست.');
-  const role=getMembership(siteId,ctx.user_id);if(!role)throw new ApiError(404,'not_found','منبع یافت نشد.');
+  const role=await getMembership(siteId,ctx.user_id);if(!role)throw new ApiError(404,'not_found','منبع یافت نشد.');
   if(write&&!['owner','editor'].includes(role))throw new ApiError(403,'forbidden','این عملیات برای نقش شما مجاز نیست.');return role;
  };
  const addEvent=(task,{event_type,actor_type='system',actor_id=null,payload={},from=null,to=null,created_at})=>{
@@ -59,8 +59,8 @@ export function createTaskRequestService({getMembership,now=()=>new Date().toISO
   list.push(ev);events.set(key(task.site_id,task.id),list);return ev;
  };
  return {
-  createRequest(ctx,siteId,{body,idempotencyKey}={}){
-   actor(ctx,siteId,true);
+  async createRequest(ctx,siteId,{body,idempotencyKey}={}){
+   await actor(ctx,siteId,true);
    if(typeof idempotencyKey!=='string'||idempotencyKey.length<8||idempotencyKey.length>128)throw new ApiError(400,'invalid_request','Idempotency-Key باید بین ۸ تا 128 نویسه باشد.');
    if(!body||typeof body!=='object'||Array.isArray(body))throw new ApiError(400,'invalid_request','بدنه درخواست معتبر نیست.');
    const extra=Object.keys(body).filter(k=>!['request_text','task_type','language'].includes(k));
@@ -75,10 +75,10 @@ export function createTaskRequestService({getMembership,now=()=>new Date().toISO
    addEvent(task,{event_type:'task.created',actor_type:'user',actor_id:ctx.user_id,payload:{status:'queued'},created_at:ts});
    return {status:202,body:{task:taskView(task)}};
   },
-  listTasks(ctx,siteId,opts={}){actor(ctx,siteId,false);const items=[...tasks.values()].filter(t=>t.site_id===siteId).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id)).map(t=>taskView(t));return {status:200,body:pageOf(items,opts)};},
-  getTask(ctx,siteId,taskId){actor(ctx,siteId,false);const task=findTask(siteId,taskId);if(!task)throw new ApiError(404,'not_found','درخواست یافت نشد.');return {status:200,body:{task:taskView(task,true)}};},
-  listEvents(ctx,siteId,taskId,opts={}){actor(ctx,siteId,false);const task=findTask(siteId,taskId);if(!task)throw new ApiError(404,'not_found','درخواست یافت نشد.');const items=(events.get(key(siteId,task.id))||[]).slice().sort((a,b)=>a.seq-b.seq).map(eventView);return {status:200,body:pageOf(items,opts)};},
-  recordEvent(siteId,taskId,{event_type='task.status_changed',status=null,actor_type='agent',actor_id=null,payload={}}={}){
+  async listTasks(ctx,siteId,opts={}){await actor(ctx,siteId,false);const items=[...tasks.values()].filter(t=>t.site_id===siteId).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id)).map(t=>taskView(t));return {status:200,body:pageOf(items,opts)};},
+  async getTask(ctx,siteId,taskId){await actor(ctx,siteId,false);const task=findTask(siteId,taskId);if(!task)throw new ApiError(404,'not_found','درخواست یافت نشد.');return {status:200,body:{task:taskView(task,true)}};},
+  async listEvents(ctx,siteId,taskId,opts={}){await actor(ctx,siteId,false);const task=findTask(siteId,taskId);if(!task)throw new ApiError(404,'not_found','درخواست یافت نشد.');const items=(events.get(key(siteId,task.id))||[]).slice().sort((a,b)=>a.seq-b.seq).map(eventView);return {status:200,body:pageOf(items,opts)};},
+  async recordEvent(siteId,taskId,{event_type='task.status_changed',status=null,actor_type='agent',actor_id=null,payload={}}={}){
    const task=findTask(siteId,taskId);if(!task)throw new ApiError(404,'not_found','درخواست یافت نشد.');
    if(status!==null){if(!PANEL_STATUS[status])throw fieldError('status','وضعیت معتبر نیست.');if(status!==task.status&&!(TRANSITIONS[task.status]||[]).includes(status))throw new ApiError(409,'invalid_transition','تغییر وضعیت مجاز نیست.');}
    const ts=now(),from=task.status;if(status&&status!==task.status){task.status=status;task.updated_at=ts;}
@@ -88,16 +88,16 @@ export function createTaskRequestService({getMembership,now=()=>new Date().toISO
  };
 }
 export function createTaskHistoryHandler(service){
- return function handle({method='GET',path='',headers={},body,session}={}){
+ return async function handle({method='GET',path='',headers={},body,session}={}){
   const h=Object.fromEntries(Object.entries(headers||{}).map(([k,v])=>[k.toLowerCase(),String(v)])),reqId=h['x-request-id']||'req-local';
   try{
    const url=new URL(String(path),'https://local'),m=/^\/api\/v1\/sites\/([^/]+)\/(requests|tasks)(?:\/([^/]+)(?:\/(events))?)?$/.exec(url.pathname);
    if(!m)throw new ApiError(404,'not_found','مسیر یافت نشد.');
    const siteId=decodeURIComponent(m[1]),resource=m[2],taskId=m[3]?decodeURIComponent(m[3]):'',sub=m[4]||'',q={limit:url.searchParams.get('limit')||undefined,cursor:url.searchParams.get('cursor')||''};
-   if(method==='POST'&&resource==='requests'&&!taskId){let parsed=body;if(typeof parsed==='string'){try{parsed=JSON.parse(parsed);}catch{throw new ApiError(400,'invalid_request','بدنه JSON معتبر نیست.');}}return service.createRequest(session,siteId,{body:parsed,idempotencyKey:h['idempotency-key']});}
-   if(method==='GET'&&resource==='tasks'&&!taskId)return service.listTasks(session,siteId,q);
-   if(method==='GET'&&resource==='tasks'&&taskId&&!sub)return service.getTask(session,siteId,taskId);
-   if(method==='GET'&&resource==='tasks'&&taskId&&sub==='events')return service.listEvents(session,siteId,taskId,q);
+   if(method==='POST'&&resource==='requests'&&!taskId){let parsed=body;if(typeof parsed==='string'){try{parsed=JSON.parse(parsed);}catch{throw new ApiError(400,'invalid_request','بدنه JSON معتبر نیست.');}}return await service.createRequest(session,siteId,{body:parsed,idempotencyKey:h['idempotency-key']});}
+   if(method==='GET'&&resource==='tasks'&&!taskId)return await service.listTasks(session,siteId,q);
+   if(method==='GET'&&resource==='tasks'&&taskId&&!sub)return await service.getTask(session,siteId,taskId);
+   if(method==='GET'&&resource==='tasks'&&taskId&&sub==='events')return await service.listEvents(session,siteId,taskId,q);
    throw new ApiError(404,'not_found','مسیر یافت نشد.');
   }catch(err){
    if(err instanceof ApiError)return {status:err.status,body:{error:{code:err.code,message:err.message,request_id:reqId,...(err.fields?{fields:err.fields}:{})}}};

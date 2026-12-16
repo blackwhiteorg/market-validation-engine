@@ -3,6 +3,7 @@
 // Non-members get 404 for site-scoped resources (no existence leak); members without the role get 403.
 // All store calls are awaited so both the in-memory store and the durable D1 store work.
 import { createStore } from './store.mjs';
+import { createTaskRequestService, createTaskHistoryHandler } from '../api/task-request-history.js';
 const enc = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
@@ -16,14 +17,26 @@ async function hashPassword(password, salt) {
  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 10000 }, key, 256);
  return salt + ':' + hex(bits);
 }
-export function createApp({ store = createStore(), now = () => new Date() } = {}) {
+export function createApp({ store = createStore(), now = () => new Date(), taskService } = {}) {
  const rnd = (n = 32) => hex(crypto.getRandomValues(new Uint8Array(n)));
- const J = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
+ const J = (status, body, headers = {}) => {
+  const h = new Headers({ 'content-type': 'application/json; charset=utf-8' });
+  for (const [k, v] of Object.entries(headers)) {
+   if (Array.isArray(v)) { for (const item of v) h.append(k, item); } else h.set(k, v);
+  }
+  return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: h });
+ };
+ const tasks = taskService || createTaskRequestService({
+  getMembership: (siteId, userId) => store.membership(siteId, userId),
+  now: () => now().toISOString(),
+ });
+ const handleTasks = createTaskHistoryHandler(tasks);
  const fail = (status, code, message, extra) => { throw new HttpError(status, code, message, extra); };
  const bad = (fields) => { if (Object.keys(fields).length) fail(422, 'validation_failed', 'invalid fields', { fields }); };
  const str = (v) => (typeof v === 'string' ? v.trim() : '');
  const cookieOf = (req) => { const m = (req.headers.get('cookie') || '').match(/(?:^|; )mve_session=([^;]+)/); return m ? m[1] : null; };
- const cookie = (token, maxAge) => ({ 'set-cookie': 'mve_session=' + token + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=' + maxAge });
+ const cookie = (token, maxAge) => 'mve_session=' + token + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=' + maxAge;
+ const csrfCookie = (token, maxAge) => 'mve_csrf=' + token + '; Secure; SameSite=Lax; Path=/; Max-Age=' + maxAge;
  const siteView = (s) => ({ id: s.id, name: s.name, site_type: s.site_type, public_slug: s.public_slug, status: s.status, created_at: s.created_at, updated_at: s.updated_at });
  async function readJson(req) {
   const text = await req.text();
@@ -54,9 +67,9 @@ export function createApp({ store = createStore(), now = () => new Date() } = {}
  async function issueSession(user) {
   const token = rnd(), csrf = rnd(16);
   await store.createSession(await sha256(token), user.id, csrf, new Date(now().getTime() + SESSION_S * 1000).toISOString());
-  return { ...cookie(token, SESSION_S), 'x-csrf-token': csrf };
+  return { 'set-cookie': [cookie(token, SESSION_S), csrfCookie(csrf, SESSION_S)], 'x-csrf-token': csrf };
  }
- async function handle(req) {
+ async function handle(req, requestId) {
   const parts = new URL(req.url).pathname.split('/').filter(Boolean);
   if (parts[0] !== 'api' || parts[1] !== 'v1') fail(404, 'not_found', 'route not found');
   const r = parts.slice(2), m = req.method, ctx = await sessionOf(req);
@@ -82,12 +95,24 @@ export function createApp({ store = createStore(), now = () => new Date() } = {}
     const u = needUser(ctx); needCsrf(req, u);
     const token = cookieOf(req);
     if (token) await store.deleteSession(await sha256(token));
-    return J(204, undefined, cookie('', 0));
+    return J(204, undefined, { 'set-cookie': [cookie('', 0), csrfCookie('', 0)] });
    }
    if (r[1] === 'session' && m === 'GET') return J(200, ctx ? { authenticated: true, user: { id: ctx.user.id, email: ctx.user.email } } : { authenticated: false });
   }
   if (r[0] === 'sites') {
    const u = needUser(ctx);
+   if (r.length >= 3 && (r[2] === 'requests' || r[2] === 'tasks')) {
+    if (m === 'POST') needCsrf(req, u);
+    const url = new URL(req.url);
+    const out = await handleTasks({
+     method: m,
+     path: url.pathname + url.search,
+     headers: { ...Object.fromEntries(req.headers.entries()), 'x-request-id': requestId },
+     body: m === 'POST' ? await readJson(req) : undefined,
+     session: { user_id: u.user.id },
+    });
+    return J(out.status, out.body);
+   }
    if (r.length === 1 && m === 'GET') return J(200, { data: (await store.listSitesForUser(u.user.id)).map((s) => ({ ...siteView(s), role: s.role })), page: { next_cursor: null, has_more: false } });
    if (r.length === 1 && m === 'POST') {
     needCsrf(req, u);
@@ -128,9 +153,10 @@ export function createApp({ store = createStore(), now = () => new Date() } = {}
  }
  return {
   store,
+  taskService: tasks,
   async fetch(req) {
    const requestId = crypto.randomUUID();
-   try { return await handle(req); } catch (e) {
+   try { return await handle(req, requestId); } catch (e) {
     if (e instanceof HttpError) return J(e.status, { error: { code: e.code, message: e.message, ...(e.extra || {}), request_id: requestId } });
     return J(500, { error: { code: 'internal_error', message: 'internal error', request_id: requestId } });
    }
