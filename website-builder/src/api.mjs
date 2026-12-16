@@ -1,6 +1,7 @@
 // Website-builder API v1 core slice (docs/website-builder-api-contract.md).
 // Security: user_id/site_id come from the session and membership lookup, never from the request body.
 // Non-members get 404 for site-scoped resources (no existence leak); members without the role get 403.
+// All store calls are awaited so both the in-memory store and the durable D1 store work.
 import { createStore } from './store.mjs';
 const enc = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -36,23 +37,23 @@ export function createApp({ store = createStore(), now = () => new Date() } = {}
  async function sessionOf(req) {
   const token = cookieOf(req);
   if (!token) return null;
-  const s = store.getSession(await sha256(token));
+  const s = await store.getSession(await sha256(token));
   if (!s || s.expires_at <= now().toISOString()) return null;
-  const user = store.getUser(s.user_id);
+  const user = await store.getUser(s.user_id);
   return user ? { user, session: s } : null;
  }
  const needUser = (ctx) => { if (!ctx) fail(401, 'unauthenticated', 'authentication required'); return ctx; };
  const needCsrf = (req, ctx) => { if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.get('x-csrf-token') !== ctx.session.csrf) fail(403, 'forbidden', 'invalid csrf token'); };
- function needSite(ctx, siteId, roles) {
-  const role = store.membership(siteId, ctx.user.id);
-  const site = store.getSite(siteId);
+ async function needSite(ctx, siteId, roles) {
+  const role = await store.membership(siteId, ctx.user.id);
+  const site = await store.getSite(siteId);
   if (!site || !role) fail(404, 'not_found', 'resource not found');
   if (roles && !roles.includes(role)) fail(403, 'forbidden', 'role not allowed');
   return site;
  }
  async function issueSession(user) {
   const token = rnd(), csrf = rnd(16);
-  store.createSession(await sha256(token), user.id, csrf, new Date(now().getTime() + SESSION_S * 1000).toISOString());
+  await store.createSession(await sha256(token), user.id, csrf, new Date(now().getTime() + SESSION_S * 1000).toISOString());
   return { ...cookie(token, SESSION_S), 'x-csrf-token': csrf };
  }
  async function handle(req) {
@@ -65,13 +66,13 @@ export function createApp({ store = createStore(), now = () => new Date() } = {}
     if (!EMAIL.test(email)) fields.email = 'invalid';
     if (typeof b.password !== 'string' || b.password.length < 8) fields.password = 'min 8 characters';
     bad(fields);
-    if (store.findUserByEmail(email)) fail(409, 'conflict', 'email already registered');
-    const user = store.createUser(email, await hashPassword(b.password, rnd(16)));
+    if (await store.findUserByEmail(email)) fail(409, 'conflict', 'email already registered');
+    const user = await store.createUser(email, await hashPassword(b.password, rnd(16)));
     return J(201, { user: { id: user.id, email: user.email, created_at: user.created_at } }, await issueSession(user));
    }
    if (r[1] === 'login' && m === 'POST') {
     const b = await readJson(req), email = str(b.email).toLowerCase();
-    const user = email ? store.findUserByEmail(email) : null;
+    const user = email ? await store.findUserByEmail(email) : null;
     const [salt, hash] = (user ? user.password_hash : 'x:y').split(':');
     const cand = await hashPassword(typeof b.password === 'string' ? b.password : '', salt || 'x');
     if (!user || cand.split(':')[1] !== hash) fail(401, 'unauthenticated', 'invalid credentials');
@@ -80,14 +81,14 @@ export function createApp({ store = createStore(), now = () => new Date() } = {}
    if (r[1] === 'logout' && m === 'POST') {
     const u = needUser(ctx); needCsrf(req, u);
     const token = cookieOf(req);
-    if (token) store.deleteSession(await sha256(token));
+    if (token) await store.deleteSession(await sha256(token));
     return J(204, undefined, cookie('', 0));
    }
    if (r[1] === 'session' && m === 'GET') return J(200, ctx ? { authenticated: true, user: { id: ctx.user.id, email: ctx.user.email } } : { authenticated: false });
   }
   if (r[0] === 'sites') {
    const u = needUser(ctx);
-   if (r.length === 1 && m === 'GET') return J(200, { data: store.listSitesForUser(u.user.id).map((s) => ({ ...siteView(s), role: s.role })), page: { next_cursor: null, has_more: false } });
+   if (r.length === 1 && m === 'GET') return J(200, { data: (await store.listSitesForUser(u.user.id)).map((s) => ({ ...siteView(s), role: s.role })), page: { next_cursor: null, has_more: false } });
    if (r.length === 1 && m === 'POST') {
     needCsrf(req, u);
     const b = await readJson(req), name = str(b.name), fields = {};
@@ -96,30 +97,30 @@ export function createApp({ store = createStore(), now = () => new Date() } = {}
     bad(fields);
     const key = req.headers.get('idempotency-key'), scope = 'user:' + u.user.id;
     if (!key || key.length < 8 || key.length > 128) fail(400, 'invalid_request', 'Idempotency-Key required');
-    const hash = JSON.stringify({ name, site_type: b.site_type }), prev = store.getIdem(scope, key);
+    const hash = JSON.stringify({ name, site_type: b.site_type }), prev = await store.getIdem(scope, key);
     if (prev) {
      if (prev.request_hash !== hash) fail(409, 'idempotency_conflict', 'idempotency key reused with a different body');
      return J(prev.response.status, prev.response.body);
     }
-    const site = store.createSite(u.user.id, name, b.site_type), body = { site: siteView(site) };
-    store.putIdem(scope, key, hash, { status: 201, body });
+    const site = await store.createSite(u.user.id, name, b.site_type), body = { site: siteView(site) };
+    await store.putIdem(scope, key, hash, { status: 201, body }, site.id);
     return J(201, body, { location: '/api/v1/sites/' + site.id });
    }
    const siteId = r[1];
-   if (r.length === 2 && m === 'GET') return J(200, { site: siteView(needSite(u, siteId)) });
+   if (r.length === 2 && m === 'GET') return J(200, { site: siteView(await needSite(u, siteId)) });
    if (r.length === 2 && m === 'PATCH') {
     needCsrf(req, u);
-    needSite(u, siteId, ['owner', 'editor']);
+    await needSite(u, siteId, ['owner', 'editor']);
     const b = await readJson(req), patch = {}, fields = {};
     if ('name' in b) { const n = str(b.name); if (n.length < 1 || n.length > 80) fields.name = '1..80 characters'; else patch.name = n; }
     if ('status' in b) { if (!STATUSES.includes(b.status)) fields.status = 'invalid'; else patch.status = b.status; }
     bad(fields);
-    return J(200, { site: siteView(store.updateSite(siteId, patch)) });
+    return J(200, { site: siteView(await store.updateSite(siteId, patch)) });
    }
    if (r.length === 2 && m === 'DELETE') {
     needCsrf(req, u);
-    needSite(u, siteId, ['owner']);
-    store.softDeleteSite(siteId);
+    await needSite(u, siteId, ['owner']);
+    await store.softDeleteSite(siteId);
     return J(204);
    }
   }
