@@ -1,51 +1,42 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ورود اولیه و ساخت سایت — نمونه طراحی</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شروع و ساخت سایت — چابک‌ساز</title>
+<link rel="stylesheet" href="../design-system.css">
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:Tahoma,system-ui,sans-serif;background:#f4f6f9;color:#17202b;line-height:1.7}
-header{background:#0b2545;color:#fff;position:sticky;top:0;z-index:2}
-.wrap{max-width:900px;margin:auto;padding:12px 16px}
-header .wrap{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
-.badge{background:#e7f3f5;color:#0e6670;font-size:12px;padding:2px 8px;border-radius:99px}
-.muted{color:#5b6b7f;font-size:13px}.er{color:#b03030;font-size:12px;margin:6px 0 0}
-button{font:inherit;cursor:pointer;border:1px solid #c9d4e0;background:#fff;color:#17202b;border-radius:8px;padding:8px 14px}
-button:hover{background:#eef4fa}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #0e7c86;outline-offset:2px}
-.primary{background:#0e7c86;color:#fff;border-color:#0e7c86}.dark{background:#0b2545;color:#fff;border-color:#0b2545}
-.panel{background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:18px;margin-top:16px}
-.hero{text-align:center;padding:34px 18px}.hero h1{margin:0 0 8px}.hero p{margin:0 auto 18px;max-width:520px}
-.step{font-size:12px;color:#0e6670;background:#e7f3f5;display:inline-block;padding:2px 9px;border-radius:99px}
-.types,.row{display:grid;gap:12px;grid-template-columns:1fr}.row{display:flex;flex-wrap:wrap;align-items:center}
-@media(min-width:640px){.types{grid-template-columns:repeat(3,1fr)}}
-.type{text-align:right;border:1px solid #dbe3ec;border-radius:12px;padding:14px;background:#fff;cursor:pointer}
-.type:hover{border-color:#0e7c86}.type.on{border:2px solid #0e7c86;background:#f0f7f9}
-.type b{display:block}.type span{font-size:12px;color:#5b6b7f}
-label{display:block;font-weight:700;font-size:14px;margin:14px 0 4px}
-input,textarea{width:100%;font:inherit;border:1px solid #c9d4e0;border-radius:8px;padding:9px 11px;background:#fff;color:#17202b}
-textarea{min-height:110px;resize:vertical}.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.chips button{padding:4px 10px;font-size:12px;border-radius:99px}
-.req{display:inline-flex;gap:6px;align-items:center;background:#eef4fa;border:1px solid #c9d4e0;border-radius:99px;padding:4px 10px;font-size:12px}
-.req button{border:0;background:none;padding:0;color:#b03030;font-weight:700}
-.actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
-.sum{display:grid;gap:10px}.sum div{border:1px solid #dbe3ec;border-radius:10px;padding:10px 12px;background:#f7f9fc}
-.sum span{display:block;font-size:12px;color:#5b6b7f}.sum b{font-size:14px;font-weight:700;white-space:pre-wrap}
-.note{background:#fff7e0;border:1px dashed #d9a400;color:#6b5200;border-radius:10px;padding:9px 12px;font-size:12px;margin-top:14px}
-.ok{text-align:center;padding:26px 14px}.ok .mark{width:54px;height:54px;border-radius:50%;background:#e7f3f5;color:#0e7c86;font-size:26px;display:grid;place-items:center;margin:auto}
+.main{min-width:0}.type{width:100%;text-align:start;align-items:flex-start;cursor:pointer;font:inherit;color:inherit}.type.on{border-color:var(--br);background:var(--bs);box-shadow:0 0 0 1px var(--br)}
+label{display:block;font-weight:700;margin:14px 0 6px;font-size:14px}textarea.input{min-height:120px;resize:vertical}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.chips .btn{min-height:32px;padding:4px 12px;font-size:12.5px}.req{display:inline-flex;gap:4px;align-items:center}.req button{border:0;background:none;color:var(--dg);font-weight:700;cursor:pointer;padding:0 2px}
+.sum>div{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--ln)}.sum>div:last-child{border:0}.sum span{color:var(--mu);font-size:13px}.sum b{font-weight:600;overflow-wrap:anywhere}
+.okmark{width:54px;height:54px;border-radius:50%;background:var(--oks);color:var(--ok);display:grid;place-items:center;font-size:26px;margin:0 auto 10px}
+.hero.cta{text-align:center;padding:34px 20px}.hero.cta .lead{margin-inline:auto}.hero.cta .row{justify-content:center}
+@media(max-width:480px){.crumb{display:none}}
 </style>
 </head>
 <body>
-<header><div class="wrap"><b>سایت‌ساز نمونه</b><span class="badge">نمونه طراحی — بدون ارسال واقعی</span></div></header>
-<main class="wrap">
-<section id="app" class="panel"></section>
+<div class="shell">
+<aside class="side">
+<a class="brand" href="../01-dashboard/index.html"><span class="logo" aria-hidden="true">چ</span><span>چابک‌ساز</span></a>
+<nav class="snav" aria-label="ناوبری اصلی"><a href="../01-dashboard/index.html">داشبورد</a><a href="#start" aria-current="page">ساخت سایت</a></nav>
+<div class="sfoot">نمونه رابط کاربری<br>بدون اتصال به سرور</div>
+</aside>
+<div class="main">
+<header class="top"><nav class="crumb" aria-label="مسیر صفحه"><a href="../01-dashboard/index.html">داشبورد</a><span aria-hidden="true">/</span><b>ساخت سایت</b></nav><div class="topact"><span class="badge">نمونه طراحی</span></div></header>
+<div class="demo" role="note"><span class="tag">نمونه</span><span>بدون ارسال واقعی و داده واقعی.</span></div>
+<main class="wrap" id="app" tabindex="-1"></main>
 <p class="muted" style="text-align:center">اطلاعات فقط در همین صفحه می‌ماند.</p>
-</main>
+</div>
+</div>
 <script>
 let step=0,err='',d={type:'',name:'',field:'',desc:'',reqs:[]};
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const T={corporate:['قالب شرکتی','معرفی خدمات و شرکت'],catalog:['قالب کاتالوگ','معرفی و دسته‌بندی محصولات'],store:['فروشگاه ساده','صفحه محصول و سبد خرید']};
 const H=['صفحه تماس','گالری تصاویر','فرم سفارش'];
-const nav=(next,back,label='ادامه')=>`<div class="actions">${back?'<button data-back>بازگشت</button>':''}<button class="primary" data-${next}>${label}</button></div>`;
+const HEAD=(e,t,l)=>`<div><p class="eyebrow">${e}</p><h1 class="h1" style="margin:6px 0 4px">${t}</h1>${l?`<p class="lead">${l}</p>`:''}</div>`;
+const ERR=()=>err?`<div class="alert danger" role="alert"><span>${err}</span></div>`:'';
+const NAV=(next,back,label='ادامه')=>`<div class="row">${back?`<button class="btn" data-back="${back}">بازگشت</button>`:''}<button class="btn primary" data-${next}>${label}</button></div>`;
 function save(){
 const n=$('#name'),f=$('#field'),t=$('#desc'),r=$('#reqin');
 if(n)d.name=n.value.trim();if(f)d.field=f.value.trim();if(t)d.desc=t.value.trim();
@@ -53,24 +44,24 @@ if(r&&r.value.trim()&&!d.reqs.includes(r.value.trim()))d.reqs.push(r.value.trim(
 }
 function render(){
 let h='';
-if(step===0)h=`<div class="hero"><h1>سایت‌ساز نمونه</h1><p class="muted">در چند مرحله بگویید چه سایتی می‌خواهید.</p><button class="dark" data-start>شروع ساخت سایت</button><div class="note">نمونه طراحی است و درخواست واقعی نمی‌فرستد.</div></div>`;
-if(step===1)h=`<span class="step">مرحله ۱ از ۳</span><h2>نوع سایت را انتخاب کنید</h2><div class="types">${Object.entries(T).map(([k,v])=>`<button class="type ${d.type===k?'on':''}" data-type="${k}"><b>${v[0]}</b><span>${v[1]}</span></button>`).join('')}</div>${err?`<p class="er">${err}</p>`:''}${nav('next-type','', 'مرحله بعد')}`;
-if(step===2)h=`<span class="step">مرحله ۲ از ۳</span><h2>اطلاعات کسب‌وکار و درخواست</h2><p class="muted">فقط اطلاعات ضروری را وارد کنید.</p>
-<label for="name">نام کسب‌وکار *</label><input id="name" value="${esc(d.name)}" placeholder="مثال: نام کسب‌وکار شما">
-<label for="field">حوزه فعالیت</label><input id="field" value="${esc(d.field)}" placeholder="مثال: خدمات، آموزش یا محصول">
-<label for="desc">شرح درخواست *</label><textarea id="desc">${esc(d.desc)}</textarea>
-<div class="chips">${H.map(x=>`<button data-hint="${x}">${x}</button>`).join('')}</div>
-<label for="reqin">افزودن نیازمندی</label><input id="reqin" placeholder="نیازمندی جدید و Enter">
-<div class="chips">${d.reqs.map((x,i)=>`<span class="req">${esc(x)} <button data-del="${i}">×</button></span>`).join('')}</div>
-${err?`<p class="er">${err}</p>`:''}${nav('next-form','1')}`;
-if(step===3)h=`<span class="step">مرحله ۳ از ۳</span><h2>مرور درخواست</h2><div class="sum">
+if(step===0)h=`<section class="hero cta"><span class="badge">مرحله شروع</span><h1 class="h1" style="margin:10px 0 6px">سایت‌ساز چابک‌ساز</h1><p class="lead">در چند مرحله بگویید چه سایتی می‌خواهید.</p><div class="row" style="margin-top:18px"><button class="btn primary" data-start>شروع ساخت سایت</button></div><div class="alert" style="text-align:start;margin-top:18px"><span class="badge warn">نمونه طراحی</span><span>این صفحه نمونه است و درخواست واقعی نمی‌فرستد.</span></div></section>`;
+if(step===1)h=`<div class="stack">${HEAD('مرحله ۱ از ۳','نوع سایت را انتخاب کنید','یک قالب پایه انتخاب کنید؛ همه گزینه‌ها نمایشی‌اند.')}<div class="grid">${Object.entries(T).map(([k,v])=>`<button class="card site type${d.type===k?' on':''}" data-type="${k}" aria-pressed="${d.type===k}"><b class="nm">${v[0]}</b><span class="muted">${v[1]}</span><span class="badge${d.type===k?'':' warn'}">${d.type===k?'انتخاب‌شده':'انتخاب'}</span></button>`).join('')}</div>${ERR()}${NAV('next-type','', 'مرحله بعد')}</div>`;
+if(step===2)h=`<div class="stack">${HEAD('مرحله ۲ از ۳','اطلاعات کسب‌وکار و درخواست','فقط اطلاعات ضروری را وارد کنید.')}<div class="card pad">
+<label for="name">نام کسب‌وکار *</label><input class="input" id="name" value="${esc(d.name)}" placeholder="مثال: نام کسب‌وکار شما">
+<label for="field">حوزه فعالیت</label><input class="input" id="field" value="${esc(d.field)}" placeholder="مثال: خدمات، آموزش یا محصول">
+<label for="desc">شرح درخواست *</label><textarea class="input" id="desc" placeholder="هدف سایت، صفحات اصلی و نیازهای خاص را بنویسید">${esc(d.desc)}</textarea>
+<div class="chips">${H.map(x=>`<button class="btn subtle" data-hint="${x}">${x}</button>`).join('')}</div>
+<label for="reqin">افزودن نیازمندی</label><input class="input" id="reqin" placeholder="نیازمندی جدید و Enter">
+<div class="chips">${d.reqs.map((x,i)=>`<span class="badge req">${esc(x)} <button type="button" data-del="${i}" aria-label="حذف نیازمندی">×</button></span>`).join('')}</div>
+</div>${ERR()}${NAV('next-form','1')}</div>`;
+if(step===3)h=`<div class="stack">${HEAD('مرحله ۳ از ۳','مرور درخواست','')}<div class="card pad sum">
 <div><span>نوع سایت</span><b>${T[d.type]?T[d.type][0]:'انتخاب نشده'}</b></div>
 <div><span>نام کسب‌وکار</span><b>${esc(d.name)||'وارد نشده'}</b></div>
 <div><span>حوزه فعالیت</span><b>${esc(d.field)||'وارد نشده'}</b></div>
 <div><span>شرح درخواست</span><b>${esc(d.desc)||'وارد نشده'}</b></div>
 <div><span>نیازمندی‌ها</span><b>${d.reqs.length?d.reqs.map(esc).join('، '):'نیازمندی اضافه نشده'}</b></div></div>
-<div class="note">این فقط تأیید نمایشی است؛ هیچ درخواست واقعی برای ایجنت ارسال نمی‌شود.</div>${nav('submit','2','تأیید نمایشی')}`;
-if(step===4)h=`<div class="ok"><div class="mark">✓</div><h2>درخواست نمایشی ثبت شد</h2><p class="muted">این نتیجه فقط در همین نمونه نمایش داده می‌شود. هیچ درخواست واقعی ارسال نشد و هیچ سایتی ساخته نشد.</p><button data-reset>شروع دوباره</button></div>`;
+<div class="alert"><span class="badge warn">تأیید نمایشی</span><span>این فقط تأیید نمایشی است؛ هیچ درخواست واقعی برای ایجنت ارسال نمی‌شود.</span></div>${NAV('submit','2','تأیید نمایشی')}</div>`;
+if(step===4)h=`<div class="card empty"><div class="okmark" aria-hidden="true">✓</div><h2 class="h2">درخواست نمایشی ثبت شد</h2><p>این نتیجه فقط در همین نمونه نمایش داده می‌شود. هیچ درخواست واقعی ارسال نشد و هیچ سایتی ساخته نشد.</p><button class="btn primary" data-reset>شروع دوباره</button></div>`;
 $('#app').innerHTML=h;
 }
 document.addEventListener('click',e=>{

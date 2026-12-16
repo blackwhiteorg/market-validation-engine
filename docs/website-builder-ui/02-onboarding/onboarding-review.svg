@@ -13,4 +13,11 @@
 <text x="880" y="491" class="m e" fill="#6b5200">این فقط تأیید نمایشی است؛ هیچ درخواست واقعی برای ایجنت ارسال نمی‌شود</text>
 <g><rect x="764" y="528" width="136" height="34" rx="8" fill="#0e7c86"/><text x="832" y="550" class="w c" font-size="11">تأیید نمایشی</text>
 <rect x="608" y="528" width="136" height="34" rx="8" fill="#fff" stroke="#c9d4e0"/><text x="676" y="550" class="t c" font-size="11">ویرایش درخواست</text></g>
+<style>.q{text-anchor:start;fill:#0f1b2d}.z{text-anchor:start;fill:#55637a}.u{text-anchor:middle;fill:#fff}.n{text-anchor:middle;fill:#0f1b2d}.nm{text-anchor:middle;fill:#55637a}.wh{fill:#fff}.lt{fill:#c7d3e6}.br{fill:#12203a}</style><rect width="960" height="600" fill="#f1f4fa"/><rect width="960" height="66" fill="#0e1a2f"/><rect x="896" y="17" width="32" height="32" rx="9" fill="#2f55d4"/><text x="880" y="39" class="q wh" font-size="15" font-weight="700">چابک‌ساز</text><rect x="722" y="18" width="104" height="30" rx="15" fill="#fff"/><text x="774" y="38" class="u br" font-size="11.5" font-weight="700">ساخت سایت</text><text x="696" y="38" class="q lt" font-size="12.5">داشبورد</text>
+<text x="912" y="106" class="q" font-size="11.5" font-weight="700" fill="#2f55d4">مرحله ۳ از ۳</text><text x="912" y="140" class="q" font-size="24" font-weight="700">مرور درخواست</text>
+<rect x="56" y="164" width="856" height="284" rx="18" fill="#fff" stroke="#dfe6f0"/>
+<g class="z" font-size="12"><text x="884" y="200">نوع سایت</text><text x="884" y="258">نام کسب‌وکار</text><text x="884" y="374">شرح درخواست</text></g>
+<g class="q" font-size="14" font-weight="700"><text x="884" y="222">قالب شرکتی (نمایشی)</text><text x="884" y="280">داده طراحی</text><text x="884" y="396">متن نمونه برای پیش‌نمایش طراحی</text></g>
+<rect x="56" y="468" width="856" height="42" rx="10" fill="#fdf1dd" stroke="#f0dcb8"/><text x="884" y="494" class="q" font-size="12" fill="#8a5300">این فقط تأیید نمایشی است؛ درخواست واقعی ارسال نمی‌شود.</text>
+<rect x="768" y="530" width="144" height="40" rx="10" fill="#2f55d4"/><text x="840" y="556" class="u" font-size="12.5" font-weight="700">تأیید نمایشی</text><rect x="612" y="530" width="140" height="40" rx="10" fill="#fff" stroke="#c7d2e2"/><text x="682" y="556" class="n" font-size="12.5">بازگشت</text>
 </svg>
