@@ -1,6 +1,6 @@
 ---
 name: agent-entrypoint
-version: 3.5.0
+version: 3.6.0
 repository: blackwhiteorg/market-validation-engine
 language: Persian by default
 ---
