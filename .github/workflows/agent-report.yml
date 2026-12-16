@@ -73,7 +73,7 @@ jobs:
       pull-requests: write
       issues: write
     concurrency:
-      group: agent-apply-${{ github.event.client_payload.claim_id || github.run_id }}
+      group: agent-apply-main
       cancel-in-progress: false
     steps:
       - name: Check out default branch
