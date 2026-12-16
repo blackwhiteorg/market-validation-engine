@@ -125,10 +125,14 @@ jobs:
         run: python3 scripts/apply_agent_change.py
 
   publish_tasks:
-    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
-    # Follow-up task publication is independent of patch application. A failed
-    # apply is requeued by apply_agent_change.py and must never suppress handoffs.
-    needs: [publish]
+    # Wait until Apply has finalized the parent task, then re-scan dependencies.
+    # always() keeps handoffs and queue recovery running even when Apply fails.
+    if: >-
+      always() &&
+      github.event_name == 'repository_dispatch' &&
+      github.event.action == 'agent_report' &&
+      needs.publish.result == 'success'
+    needs: [publish, apply]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
