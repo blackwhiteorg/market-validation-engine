@@ -5,6 +5,7 @@ on:
     paths:
       - "scripts/publish_agent_report.py"
       - "scripts/publish_agent_tasks.py"
+      - "scripts/publish_agent_backlog.py"
       - "scripts/apply_agent_change.py"
       - ".github/agent-apply-allowlist.json"
       - "supabase/functions/agent-gateway/index.ts"
@@ -19,7 +20,7 @@ on:
       - "README.md"
       - "docs/agent-gateway-setup.md"
   repository_dispatch:
-    types: [agent_report]
+    types: [agent_report, agent_no_task]
 
 permissions:
   contents: read
@@ -38,7 +39,7 @@ jobs:
         run: python3 -m unittest discover -s tests -v
 
   publish:
-    if: github.event_name == 'repository_dispatch'
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -63,7 +64,7 @@ jobs:
   apply:
     # Mechanical, allowlisted apply of a change carried by an agent report.
     # Report PRs stay report-only; this job runs after the report is archived.
-    if: github.event_name == 'repository_dispatch'
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -87,7 +88,7 @@ jobs:
         run: python3 scripts/apply_agent_change.py
 
   publish_tasks:
-    if: github.event_name == 'repository_dispatch'
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
     needs: [publish, apply]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -108,3 +109,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_agent_tasks.py
+
+  publish_no_task_tasks:
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_no_task'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: agent-no-task-publish-${{ github.event.client_payload.request_id || github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out default branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - name: Publish tasks proposed after the empty-queue review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_agent_backlog.py
