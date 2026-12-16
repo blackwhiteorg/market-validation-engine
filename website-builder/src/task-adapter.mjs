@@ -45,9 +45,12 @@ function publicList(items, maxItems = 12, maxLen = 240) {
 }
 
 function renderIssue(input) {
-  const depends = publicList(input.depends_on, 8, 80)
-    .map((item) => item.replace(/[^a-z0-9-]/gi, ''))
-    .filter((item) => KEY_RE.test(item));
+  // depends_on keys are already schema-validated; do not pass them through free-text redaction,
+  // because long valid task keys would be masked as tokens and silently dropped.
+  const depends = (Array.isArray(input.depends_on) ? input.depends_on : [])
+    .filter((item) => typeof item === 'string' && KEY_RE.test(item))
+    .filter((item, index, all) => all.indexOf(item) === index)
+    .slice(0, 8);
   const dependsText = depends.length ? depends.map((key) => '- `' + key + '`').join('\n') : '- —';
   const scope = renderLines(input.scope);
   const deliverables = renderLines(input.deliverables);
