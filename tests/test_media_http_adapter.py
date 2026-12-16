@@ -6,8 +6,16 @@ def ch(k,p): return len(p).to_bytes(4,"big")+k+p+(zlib.crc32(k+p)&0xffffffff).to
 def png(t=b""):
  return b"\x89PNG\r\n\x1a\n"+ch(b"IHDR",b"\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0")+ch(b"tEXt",b"Exif\x00secret")+ch(b"IDAT",zlib.compress(b"\0\xff\0\0"))+ch(b"IEND",b"")+t
 def jpeg(): return b"\xff\xd8\xff\xe1\0\x0eExif\0\0secret\xff\xc0\0\x0b\x08\0\x01\0\x01\x01\x01\x11\0\xff\xda\0\x08\x01\x01\0\0\x3f\0\x12\x34\xff\xd9<script>x</script>"
+class FakeS3:
+ def __init__(s): s.objects={}; s.calls=[]
+ def __call__(s,m,u,h,b=b""):
+  s.calls.append((m,u,dict(h),b)); path=u.split("/mve-media/",1)[1]; path=path.split("?")[0]
+  if m=="PUT": s.objects[path]=b; return 200,b""
+  if m=="GET": return (200,s.objects[path]) if path in s.objects else (404,b"")
+  if m=="DELETE": s.objects.pop(path,None); return 204,b""
+  return 405,b""
 class API:
- def __init__(s,roles): s.roles=roles;s.records={};s.store=ha.R2Storage()
+ def __init__(s,roles,store): s.roles=roles;s.records={};s.store=store
  def _r(s,a,x,ok):
   if s.roles.get((a,x)) not in ok: raise ha.AdapterError(403,"forbidden")
  def upload(s,a,x,n,c,d,visibility="private",idem_key=None):
@@ -20,8 +28,9 @@ class API:
  def verify_url(s,sid,i,op,e,g): return op=="get" and g=="ok"
 class T(unittest.TestCase):
  def setUp(self):
-  self.r2=ha.R2Storage(secret_key="super-secret",now=lambda:NOW[0])
-  self.api=API({("alice","a"):"owner",("eva","a"):"editor",("val","a"):"viewer",("agent","a"):"editor",("agent","b"):"editor"})
+  self.backend=FakeS3()
+  self.r2=ha.R2Storage(secret_key="super-secret",now=lambda:NOW[0],transport=self.backend)
+  self.api=API({("alice","a"):"owner",("eva","a"):"editor",("val","a"):"viewer",("agent","a"):"editor",("agent","b"):"editor"},self.r2)
   self.s={"alice":{"actor_id":"alice","role":"owner","csrf_token":"c1"},"eva":{"actor_id":"eva","role":"editor","csrf_token":"c3"},"val":{"actor_id":"val","role":"viewer","csrf_token":"c4"},"agent":{"actor_id":"agent","role":"agent","csrf_token":"c5","scopes":["media:upload:a","media:delete:a"]}}
   self.url="https://ai.chabooksaz.ir"
   self.h=ha.MediaHTTPHandler(self.api,self.r2,{self.url},lambda hd:self.s.get(hd.get("x-session")),now=lambda:NOW[0])
@@ -34,7 +43,9 @@ class T(unittest.TestCase):
   r=self.r2; key="sites/a/private/x/1/v1.png"; o=r.presign_put(key,300); u=o["url"]
   self.assertNotIn("super-secret",u); self.assertTrue(r.verify_put(u,key=key))
   self.assertFalse(r.verify_put(u,method="POST",key=key)); self.assertFalse(r.verify_put(u,key="sites/b/private/x/1/v1.png"))
-  self.assertFalse(r.verify_put(u.replace("sig=","sig=0")))
+  self.assertIn("X-Amz-Algorithm=AWS4-HMAC-SHA256",u); self.assertIn("X-Amz-Expires=300",u)
+  self.assertFalse(r.verify_put(u.replace("X-Amz-Signature=","X-Amz-Signature=0")))
+  self.assertFalse(r.verify_put(r.presign_get(key,300)["url"],key=key))
   NOW[0]+=301; self.assertFalse(r.verify_put(u)); NOW[0]=1000.0
   r.put(key,b"abc"); self.assertEqual(r.get(key),b"abc"); r.delete(key); self.assertIsNone(r.get(key))
  def test_images(self):
@@ -67,5 +78,5 @@ class T(unittest.TestCase):
   self.assertFalse(self.r2.verify_put(b["upload_url"],key="sites/b/private/x/1/v1.png"))
   for t in ("0","301"): self.assertEqual(post("a",ttl=t)["status"],422)
   self.assertEqual(post("a","val","c4")["status"],403); self.assertEqual(post("a","agent","c5")["status"],200); self.assertEqual(post("b","agent","c5")["status"],403)
-  logs=json.dumps(self.h.logs); self.assertNotIn("sig=",logs); self.assertNotIn("super-secret",logs)
+  logs=json.dumps(self.h.logs); self.assertNotIn("X-Amz-",logs); self.assertNotIn("super-secret",logs); self.assertNotIn("upload_url",logs)
 if __name__=="__main__": unittest.main()
