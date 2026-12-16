@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequestCenterApi,createRequestCenter,statusView,eventLabel} from '../website-builder/panel/request-center.js';
+
+const res=(s,b)=>({ok:s>=200&&s<300,status:s,json:async()=>b}),E=code=>Object.assign(new Error('خطا'),{code});
+test('contract, site_id, status and redacted history',async()=>{
+ const calls=[],tasks=[];
+ const fetchImpl=async(url,init)=>{const body=init.body?JSON.parse(init.body):null;calls.push({url,init,body});if(url==='/api/v1/sites')return res(200,{data:[{id:'siteA',name:'الف'}]});if(url.endsWith('/requests')){const task={id:'task-1',task_type:body.task_type,status:'queued'};tasks.push({...task,request_text:body.request_text});return res(202,{task});}if(url.endsWith('/tasks'))return res(200,{data:tasks.map(({request_text,...t})=>t)});if(url.endsWith('/tasks/task-1'))return res(200,{task:tasks[0]});return res(200,{data:[{event_type:'task.created'},{event_type:'task.status_changed',payload_redacted:{to_status:'ready-for-preview',request_text:'محرمانه'}}]});};
+ const api=createRequestCenterApi({fetchImpl,getCsrfToken:()=>'csrf'}),c=createRequestCenter({api,makeKey:()=>'request-key-0001'});
+ await c.loadSites();c.newRequest();c.setText('متن آزمون معتبر');c.setType('content');const t=await c.submit();
+ assert.equal(t.id,'task-1');assert.equal(c.getState().view,'detail');
+ const p=calls.find(x=>x.url==='/api/v1/sites/siteA/requests');assert.equal(p.init.credentials,'include');assert.equal(p.init.headers['X-CSRF-Token'],'csrf');assert.equal(p.init.headers['Idempotency-Key'],'request-key-0001');assert.deepEqual(p.body,{request_text:'متن آزمون معتبر',task_type:'content',language:'fa'});
+ assert.equal(eventLabel(c.getState().events[1]),'آماده پیش‌نمایش');assert.ok(!JSON.stringify(c.getState().events.map(eventLabel)).includes('محرمانه'));assert.equal(statusView('queued').label,'ثبت شد');
+});
+test('idempotency, validation, ownership, cancel and correction',async()=>{
+ let fail=true,n=0,bad=true;const keys=[];
+ const api={async listSites(){return [{id:'siteA',name:'الف'},{id:'siteB',name:'ب'}];},async listTasks(){return [];},async getTask(){if(bad)throw E('forbidden');return {id:'task-1',status:'queued',task_type:'site_change',request_text:'م'};},async listEvents(){if(bad)throw E('forbidden');return [];},async submitRequest(sid,body,key){n++;keys.push(key);if(fail){fail=false;throw E('network_error');}if(sid==='siteB')throw E('unauthenticated');return {id:'task-1',status:'queued',task_type:'site_change',request_text:body.request_text};}};
+ const c=createRequestCenter({api,makeKey:()=>'retry-key-12345678'});await c.loadSites();c.newRequest();c.setText('کم');assert.ok((await c.submit(),c.getState().errors.request_text));assert.equal(n,0);
+ c.setText('متن نمونه برای آزمون');assert.equal(await c.submit(),null);assert.equal(c.getState().error.code,'network_error');await Promise.all([c.submit(),c.submit()]);assert.equal(n,2);assert.deepEqual(keys,['retry-key-12345678','retry-key-12345678']);
+ const d=createRequestCenter({api});await d.loadSites();await d.openTask('task-1');assert.equal(d.getState().error.code,'forbidden');assert.equal(d.getState().task,null);assert.equal(d.getState().events.length,0);
+ await d.selectSite('siteB');d.newRequest();d.setText('متن نمونه برای ارسال');await d.submit();assert.equal(d.getState().error.code,'unauthenticated');d.cancelDraft();assert.equal(d.getState().view,'list');assert.equal(d.getState().draft.request_text,'');
+ await d.selectSite('siteA');bad=false;await d.openTask('task-1');d.newRequest(true);const s=d.getState();assert.equal(s.view,'new');assert.equal(s.siteId,'siteA');assert.equal(s.correcting,true);
+});
