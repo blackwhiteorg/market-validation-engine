@@ -1,0 +1,32 @@
+name: Autonomous bottleneck audit scheduler
+
+on:
+  schedule:
+    # Run away from the top of the hour to reduce GitHub schedule contention.
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: autonomous-bottleneck-audit-scheduler
+  cancel-in-progress: false
+
+jobs:
+  enqueue-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out the default branch without persisting credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Enqueue one audit task if none is already open
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/schedule_bottleneck_audit.py
