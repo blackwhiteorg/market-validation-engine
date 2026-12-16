@@ -145,10 +145,15 @@ def main() -> int:
         return 0
 
     head_sha = (pr.get("head") or {}).get("sha")
-    merged = api(
-        "PUT", f"/repos/{REPO}/pulls/{pr_number}/merge",
-        {"merge_method": "squash", "sha": head_sha},
-    )
+    try:
+        merged = api(
+            "PUT", f"/repos/{REPO}/pulls/{pr_number}/merge",
+            {"merge_method": "squash", "sha": head_sha},
+        )
+    except RuntimeError as exc:
+        close_and_requeue(pr_number, issue_number, "GitHub ادغام خودکار را نپذیرفت؛ PR بسته و تسک برای اصلاح دوباره آماده شد. " + str(exc)[:500])
+        print("closed and requeued: merge rejected")
+        return 0
     if not merged or merged.get("merged") is not True:
         close_and_requeue(pr_number, issue_number, "GitHub ادغام خودکار را نپذیرفت؛ احتمال تعارض یا تغییر هم‌زمان main وجود دارد.")
         print("closed and requeued: merge rejected")
