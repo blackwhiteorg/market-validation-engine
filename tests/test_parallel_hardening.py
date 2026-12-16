@@ -168,8 +168,10 @@ class AgentWorkflowOrderingTests(unittest.TestCase):
     def test_followups_publish_even_if_apply_job_fails(self):
         workflow = (ROOT / ".github" / "workflows" / "agent-report.yml").read_text(encoding="utf-8")
         publish_tasks = workflow.split("  publish_tasks:", 1)[1]
-        self.assertIn("needs: [publish]", publish_tasks.split("    runs-on:", 1)[0])
-        self.assertNotIn("needs: [publish, apply]", publish_tasks.split("    runs-on:", 1)[0])
+        header = publish_tasks.split("    runs-on:", 1)[0]
+        self.assertIn("needs: [publish, apply]", header)
+        self.assertIn("always() &&", header)
+        self.assertIn("needs.publish.result == 'success'", header)
 
 
 
