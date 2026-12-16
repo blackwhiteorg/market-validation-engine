@@ -207,6 +207,36 @@ class AgentTaskTests(unittest.TestCase):
         all_issues_mock.assert_called_once_with()
         activate_mock.assert_called_once_with([])
 
+    def test_completed_prerequisite_releases_waiting_issue_with_ready_label(self):
+        waiting = {
+            "number": 340,
+            "state": "open",
+            "body": "<!-- MVE_DEPENDS_ON: prerequisite-step -->",
+            "labels": [{"name": "status:waiting"}],
+        }
+        completed = {
+            "number": 339,
+            "state": "closed",
+            "body": "<!-- MVE_TASK_KEY: prerequisite-step -->",
+            "labels": [{"name": "status:done"}],
+        }
+        with patch.object(publisher, "ensure_ready_label") as ensure_ready, \
+             patch.object(publisher, "github_api") as api:
+            activated = publisher.activate_ready_waiting_tasks([waiting, completed])
+        self.assertEqual(activated, [340])
+        ensure_ready.assert_called_once_with()
+        api.assert_called_once_with(
+            "PATCH",
+            "/repos/" + publisher.REPO + "/issues/340",
+            {"labels": ["status:ready"]},
+        )
+
+    def test_refresh_only_mode_does_not_require_repository_dispatch_event(self):
+        with patch.object(publisher, "refresh_waiting_tasks", return_value=[340]) as refresh, \
+             patch.object(sys, "argv", ["publish_agent_tasks.py", "--refresh-only"]):
+            self.assertEqual(publisher.main(), 0)
+        refresh.assert_called_once_with()
+
     def test_followups_are_published_for_completed_reports(self):
         self.assertTrue(should_publish_followups("STATUS: completed"))
 
