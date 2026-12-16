@@ -62,6 +62,8 @@ test('BUILDER request becomes a scoped issue; raw source text and PII never leak
 test('retry, concurrent reservation and idempotency conflicts follow the contract', async () => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
+  let firstClaimed;
+  const claimed = new Promise((resolve) => { firstClaimed = resolve; });
   const { adapter, store, published } = setup({
     publishIssue: async (issue) => {
       await gate;
@@ -69,7 +71,17 @@ test('retry, concurrent reservation and idempotency conflicts follow the contrac
       return { issue_number: 777 };
     },
   });
+  // Wait for the first request to own the idempotency reservation before
+  // sending the duplicate. Otherwise SHA-256 resolution order decides which
+  // request wins and the loser rejects `pending` as an unhandled rejection.
+  const claimIdempotency = store.claimIdempotency.bind(store);
+  store.claimIdempotency = async (siteId, key, requestHash) => {
+    const result = await claimIdempotency(siteId, key, requestHash);
+    if (result.state === 'created') firstClaimed();
+    return result;
+  };
   const pending = adapter.createTask(baseInput());
+  await claimed;
   await assert.rejects(() => adapter.createTask(baseInput()), (e) => e instanceof AdapterError && e.status === 409 && e.code === 'conflict');
   release();
   const first = await pending;
