@@ -273,7 +273,8 @@ def activate_ready_waiting_tasks(items: list[dict[str, Any]]) -> list[int]:
         if not dependencies_satisfied(dependencies, by_key):
             continue
 
-        remaining_labels = sorted(issue_labels(item) - {"status:waiting"})
+        ensure_ready_label()
+        remaining_labels = sorted((issue_labels(item) - {"status:waiting"}) | {"status:ready"})
         github_api(
             "PATCH",
             f"/repos/{REPO}/issues/{item['number']}",
@@ -282,6 +283,27 @@ def activate_ready_waiting_tasks(items: list[dict[str, Any]]) -> list[int]:
         item["labels"] = [{"name": label} for label in remaining_labels]
         activated.append(int(item["number"]))
     return activated
+
+
+def ensure_ready_label() -> None:
+    """Create the explicit ready label if a concurrent publisher has not done so."""
+    labels = github_api("GET", f"/repos/{REPO}/labels?per_page=100")
+    if any(str(item.get("name", "")).lower() == "status:ready" for item in labels):
+        return
+    try:
+        github_api(
+            "POST",
+            f"/repos/{REPO}/labels",
+            {
+                "name": "status:ready",
+                "color": "0E8A16",
+                "description": "Open agent task with all prerequisites satisfied",
+            },
+        )
+    except RuntimeError:
+        labels = github_api("GET", f"/repos/{REPO}/labels?per_page=100")
+        if not any(str(item.get("name", "")).lower() == "status:ready" for item in labels):
+            raise
 
 
 def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
@@ -342,6 +364,15 @@ def refresh_waiting_tasks() -> list[int]:
 
 
 def main() -> int:
+    if "--refresh-only" in sys.argv[1:]:
+        activated = refresh_waiting_tasks()
+        print(json.dumps({
+            "ok": True,
+            "mode": "refresh-only",
+            "waiting_activated": activated,
+        }, ensure_ascii=False))
+        return 0
+
     event_path = os.environ.get("GITHUB_EVENT_PATH")
     if not event_path:
         raise RuntimeError("GITHUB_EVENT_PATH missing")
@@ -410,6 +441,8 @@ def main() -> int:
         ]
         if waiting_for:
             ensure_waiting_label()
+        else:
+            ensure_ready_label()
 
         result = github_api(
             "POST",
@@ -417,7 +450,7 @@ def main() -> int:
             {
                 "title": ("[AGENT-TASK] " + task["title"])[:240],
                 "body": make_issue_body(task, issue_number, agent_uid),
-                **({"labels": ["status:waiting"]} if waiting_for else {}),
+                "labels": ["status:waiting"] if waiting_for else ["status:ready"],
             },
         )
         created_issue = result if isinstance(result, dict) else {}
@@ -425,7 +458,7 @@ def main() -> int:
         created_issue.setdefault("title", "[AGENT-TASK] " + task["title"])
         created_issue.setdefault("body", make_issue_body(task, issue_number, agent_uid))
         created_issue.setdefault("state", "open")
-        created_issue.setdefault("labels", [{"name": "status:waiting"}] if waiting_for else [])
+        created_issue.setdefault("labels", [{"name": "status:waiting" if waiting_for else "status:ready"}])
         all_items.append(created_issue)
         by_key[task["task_key"]] = created_issue
         existing_keys.add(task["task_key"])
