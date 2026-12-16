@@ -8,7 +8,7 @@
 |---|---|---|
 | طراحی محصول و مرزبندی | تکمیل‌شده | طرح جامع در `docs/website-builder-plan.md`؛ فازهای ممیزی و قراردادها در Issueهای بسته‌شده |
 | مسیر توسعه کد BUILDER | بازبینی‌محور | PR #296 مسیر `website-builder/**` را فقط در tier=review مجاز کرده؛ auto-apply نیست |
-| UI Prototype | موجود؛ چند بخش بازطراحی شده | پنج صفحه ایستا در `docs/website-builder-ui/`; #325/#354? بازبینی صفحه‌به‌صفحه بر اساس وضعیت Issues انجام شود |
+| UI Prototype | موجود؛ چند بخش بازطراحی شده | پنج صفحه ایستا در `docs/website-builder-ui/`; Prototypeهای ایستا موجودند؛ وضعیت هر بهبود بصری فقط بر اساس Issue مربوط بررسی شود |
 | API اولیه | در بازبینی، ناقص | Issue #244 گزارش partial دارد؛ PR #320 باز و ادغام‌نشده است |
 | وضعیت PR #320 | نیازمند بازبینی/CI | PR شامل API، Store حافظه‌ای و تست است؛ GitHub Actions run #49617113289 با conclusion=action_required و commit status=pending دیده شد؛ موفقیت CI تأیید نشده |
 | ذخیره‌سازی پایدار | هنوز ساخته نشده/اثبات نشده | PR #320 فقط in-memory store دارد؛ D1 یا دیتابیس Production ایجاد نشده |
