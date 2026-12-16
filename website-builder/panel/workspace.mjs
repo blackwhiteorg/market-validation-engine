@@ -1,7 +1,5 @@
-const enc = new TextEncoder();
+import { createPreviewAccessService, PreviewError } from '../src/preview-access.mjs';
 const PREVIEW_STATES = new Set(['working', 'building', 'preview_ready', 'needs_review', 'approved']);
-const PREVIEW_LINK_STATES = new Set(['preview_ready', 'needs_review', 'approved']);
-const PREVIEW_TTL_SECONDS = 48 * 3600;
 export const PREVIEW_URL_BASE = 'https://sites.chabooksaz.ir/p/'; // target host per contract; DNS/TLS not live
 export class WorkspaceError extends Error {
   constructor(status, code, message) {
@@ -28,15 +26,6 @@ const toDate = (v) => {
 };
 const iso = (v) => toDate(v).toISOString();
 const clone = (v) => (v === undefined || v === null ? v : JSON.parse(JSON.stringify(v)));
-const hex = (bytes) => [...new Uint8Array(bytes)].map((x) => x.toString(16).padStart(2, '0')).join('');
-async function sha256Hex(value) {
-  const bits = await crypto.subtle.digest('SHA-256', enc.encode(value));
-  return hex(bits);
-}
-function newPreviewToken() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return hex(bytes);
-}
 function sanitizeSettings(raw) {
   const out = {};
   for (const [key, value] of Object.entries(raw || {})) {
@@ -56,12 +45,13 @@ function releaseMeta(r) {
 }
 const sortReleases = (rows) => [...rows].sort((a, b) => (Number(b.version_no) || 0) - (Number(a.version_no) || 0) || String(b.release_id).localeCompare(String(a.release_id)));
 
-export function createMemoryWorkspaceStore({ sites = [], memberships = {}, settings = {}, pages = {}, releases = [] } = {}) {
+export function createMemoryWorkspaceStore({ sites = [], memberships = {}, settings = {}, pages = {}, releases = [], assets = {} } = {}) {
   const siteMap = new Map(sites.map((s) => [s.id, { ...s }]));
   const memberMap = new Map(Object.entries(memberships));
   const settingsMap = new Map(Object.entries(settings));
   const pageMap = new Map(Object.entries(pages));
   const releaseMap = new Map(Object.entries(releases));
+  const assetMap = new Map(Object.entries(assets));
   const previews = new Map();
   return {
     async listSitesForUser(userId) {
@@ -80,6 +70,26 @@ export function createMemoryWorkspaceStore({ sites = [], memberships = {}, setti
     async releases(siteId) { return clone(releaseMap.get(siteId) || []); },
     async savePreview(record) { previews.set(record.token_hash, clone(record)); },
     async previewByHash(hash) { return clone(previews.get(hash)); },
+    // Shared preview-access store contract (same rows as savePreview/previewByHash).
+    async saveToken(record) { await this.savePreview(record); },
+    async tokenByHash(hash) { return this.previewByHash(hash); },
+    async revokeToken(hash, at) {
+      const row = previews.get(hash);
+      if (!row || row.revoked_at) return false;
+      row.revoked_at = at;
+      return true;
+    },
+    async revokeRelease(siteId, releaseId, at) {
+      let count = 0;
+      for (const row of previews.values()) {
+        if (row.site_id === siteId && row.release_id === releaseId && !row.revoked_at) {
+          row.revoked_at = at;
+          count += 1;
+        }
+      }
+      return count;
+    },
+    async assets(siteId, releaseId) { return clone(assetMap.get(`${siteId}|${releaseId}`) || []); },
   };
 }
 
@@ -88,6 +98,34 @@ export function createWorkspaceService({ store, now = () => new Date() } = {}) {
     if (!store || typeof store[name] !== 'function') throw new WorkspaceError(500, 'invalid_store', `store.${name} is required`);
   }
   const clock = () => toDate(now());
+  const previewStore = {
+    membership: (siteId, userId) => store.membership(siteId, userId),
+    releases: (siteId) => store.releases(siteId),
+    saveToken: (record) => (typeof store.saveToken === 'function' ? store.saveToken(record) : store.savePreview(record)),
+    tokenByHash: (hash) => (typeof store.tokenByHash === 'function' ? store.tokenByHash(hash) : store.previewByHash(hash)),
+    revokeToken: async (hash, at) => {
+      if (typeof store.revokeToken === 'function') return store.revokeToken(hash, at);
+      const row = await store.previewByHash(hash);
+      if (!row || row.revoked_at) return false;
+      row.revoked_at = at;
+      if (typeof store.savePreview === 'function') { await store.savePreview(row); return true; }
+      return false;
+    },
+    revokeRelease: async (siteId, releaseId, at) => {
+      if (typeof store.revokeRelease === 'function') return store.revokeRelease(siteId, releaseId, at);
+      if (typeof store.revokePreviewsForRelease === 'function') return store.revokePreviewsForRelease(siteId, releaseId, at);
+      return 0;
+    },
+    assets: (siteId, releaseId) => (typeof store.assets === 'function' ? store.assets(siteId, releaseId) : []),
+  };
+  const previews = createPreviewAccessService({ store: previewStore, now });
+  const shared = async (fn) => {
+    try { return await fn(); }
+    catch (e) {
+      if (e instanceof PreviewError) throw new WorkspaceError(e.status, e.code, e.message);
+      throw e;
+    }
+  };
   async function requireMember(siteId, userId) {
     const role = await store.membership(siteId, userId);
     const site = await store.site(siteId);
@@ -126,29 +164,19 @@ export function createWorkspaceService({ store, now = () => new Date() } = {}) {
     },
     async createPreviewLink({ userId, siteId, releaseId }) {
       idCheck(userId, 'user_id'); idCheck(siteId, 'site_id'); idCheck(releaseId, 'release_id');
-      const { role } = await requireMember(siteId, userId);
-      if (role !== 'owner' && role !== 'editor') throw forbidden();
-      const release = await findRelease(siteId, releaseId);
-      if (!PREVIEW_LINK_STATES.has(release.status)) throw new WorkspaceError(409, 'preview_not_ready', 'Preview is not ready for this release.');
-      const token = newPreviewToken();
-      const tokenHash = await sha256Hex(token);
-      const date = clock();
-      const expiresAt = new Date(date.getTime() + PREVIEW_TTL_SECONDS * 1000).toISOString();
-      await store.savePreview({ token_hash: tokenHash, site_id: siteId, release_id: releaseId, scopes: ['read:release'], expires_at: expiresAt, revoked_at: null });
-      return { mode: 'preview', requires_token: true, release_id: releaseId, version_no: release.version_no, preview_url: PREVIEW_URL_BASE + token, expires_at: expiresAt };
+      return shared(() => previews.issuePreview({ userId, siteId, releaseId }));
     },
     async resolvePreview({ token, siteId } = {}) {
-      if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw notFound();
-      const record = await store.previewByHash(await sha256Hex(token));
-      if (!record || record.revoked_at || !(iso(record.expires_at) > iso(clock()))) throw notFound();
-      if (siteId !== undefined && record.site_id !== siteId) throw notFound();
-      const release = (await store.releases(record.site_id)).find((r) => r.release_id === record.release_id);
-      if (!release) throw notFound();
-      return {
-        mode: 'preview', requires_token: true, site_id: record.site_id,
-        release_id: release.release_id, version_no: release.version_no,
-        expires_at: record.expires_at, scopes: clone(record.scopes),
-      };
+      return shared(() => previews.resolvePreview({ token, siteId }));
+    },
+    async resolvePreviewAsset({ token, siteId, actorUserId, assetPath } = {}) {
+      return shared(() => previews.resolvePreviewAsset({ token, siteId, actorUserId, assetPath }));
+    },
+    async revokePreview({ userId, siteId, token } = {}) {
+      return shared(() => previews.revokePreview({ userId, siteId, token }));
+    },
+    async revokeReleasePreviews({ userId, siteId, releaseId } = {}) {
+      return shared(() => previews.revokeReleasePreviews({ userId, siteId, releaseId }));
     },
     async preparePublishRequest({ userId, siteId, releaseId, approved }) {
       idCheck(userId, 'user_id'); idCheck(siteId, 'site_id'); idCheck(releaseId, 'release_id');
