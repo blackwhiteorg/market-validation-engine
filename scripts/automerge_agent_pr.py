@@ -58,7 +58,7 @@ def update_parent(issue_number: int, state: str, status: str, note: str = "") ->
     labels.append(status)
     update = {"state": state, "labels": labels}
     if note:
-        retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\\d+) -->", body)
+        retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\d+) -->", body)
         attempts = int(retries[-1]) if retries else 0
         if attempts >= 2:
             update["state"] = "closed"
@@ -98,7 +98,7 @@ def main() -> int:
 
     pr = api("GET", f"/repos/{REPO}/pulls/{pr_number}")
     title = str(pr.get("title") or "")
-    match = re.match(r"^\\[AGENT-APPLY\\] #([0-9]+)", title)
+    match = re.match(r"^\[AGENT-APPLY\] #([0-9]+)", title)
     if not match:
         print("skip: not an agent apply PR")
         return 0
