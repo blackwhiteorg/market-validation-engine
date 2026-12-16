@@ -95,7 +95,7 @@ class ApplyPathTests(unittest.TestCase):
         source = (ROOT / "scripts" / "apply_agent_change.py").read_text(encoding="utf-8")
         self.assertIn("applied_parent_status(report_status)", source)
         self.assertNotIn("apply:needs-owner", source)
-        self.assertIn("recover_apply_failure", source)
+        self.assertIn("AGENT_APPLY_RETRY", source)
         self.assertIn('set_parent_issue_status(issue_number, "status:ready", "open")', source)
 
     def test_new_patch_files_are_cleaned_before_the_second_apply(self):
