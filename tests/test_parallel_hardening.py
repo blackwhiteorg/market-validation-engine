@@ -80,6 +80,7 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("submit_no_task", gateway)
         self.assertIn("agent_reserve_no_task_request", gateway)
         self.assertIn("status=queued", protocol)
+        self.assertIn("پس از پاسخ `claimed` و هم پس از پاسخ `no_task`", protocol)
         self.assertIn('"action": "submit_no_task"', protocol)
         self.assertIn("agent_no_task", workflow)
         self.assertIn("publish_agent_backlog.py", workflow)
