@@ -5,6 +5,7 @@ on:
     paths:
       - "scripts/publish_agent_report.py"
       - "scripts/publish_agent_tasks.py"
+      - "scripts/publish_agent_backlog.py"
       - "scripts/apply_agent_change.py"
       - ".github/agent-apply-allowlist.json"
       - "supabase/functions/agent-gateway/index.ts"
@@ -38,7 +39,7 @@ jobs:
         run: python3 -m unittest discover -s tests -v
 
   publish:
-    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report' && github.event.action == 'agent_report' && github.event.action == 'agent_report'
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -63,7 +64,7 @@ jobs:
   apply:
     # Mechanical, allowlisted apply of a change carried by an agent report.
     # Report PRs stay report-only; this job runs after the report is archived.
-    if: github.event_name == 'repository_dispatch'
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -87,7 +88,7 @@ jobs:
         run: python3 scripts/apply_agent_change.py
 
   publish_tasks:
-    if: github.event_name == 'repository_dispatch'
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
     needs: [publish, apply]
     runs-on: ubuntu-latest
     timeout-minutes: 5
