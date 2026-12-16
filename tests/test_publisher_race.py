@@ -79,6 +79,8 @@ class FakeGitHub:
                 return {"id": len(self.comments[number])}
         if method == "GET" and path.startswith(base + "/labels"):
             return []
+        if method == "POST" and path == base + "/labels":
+            return {"name": payload["name"]}
         if method == "PATCH" and "/issues/" in path:
             with self.lock:
                 number = int(path.split("/issues/")[1])

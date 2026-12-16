@@ -185,6 +185,7 @@ def main() -> int:
         {
             "title": f"[AGENT-TASK] [AUDIT] ممیزی گلوگاه‌های اکوسیستم — {bucket} UTC",
             "body": build_issue_body(bucket),
+            "labels": ["status:ready"],
         },
     )
     if not isinstance(result, dict) or not isinstance(result.get("number"), int):

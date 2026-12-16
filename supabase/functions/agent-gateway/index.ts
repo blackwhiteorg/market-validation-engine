@@ -160,7 +160,9 @@ function validateNoTaskProposal(report: string): string | null {
   }
 
   const tasks = (payload as { tasks: unknown[] }).tasks;
-  if (tasks.length < 1 || tasks.length > 2) return 'no_task_proposal_requires_1_to_2_tasks';
+  // Zero proposals is valid: the backlog may already contain every useful task.
+  // Never force agents to create duplicate or low-value work just to close no_task.
+  if (tasks.length > 2) return 'too_many_follow_up_tasks';
   const keyPattern = /^[a-z0-9][a-z0-9-]{2,62}$/;
   const rolePattern = /^[a-z][a-z0-9._-]{1,79}$/;
   const stages = new Set([
