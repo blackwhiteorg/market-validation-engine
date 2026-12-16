@@ -67,9 +67,9 @@ def update_parent(issue_number: int, state: str, status: str, note: str = "") ->
             note = "پس از ۳ تلاش خودکار، PR از دروازهٔ تست عبور نکرد و تسک برای جلوگیری از حلقه بسته شد. علت: " + note
         else:
             attempt = attempts + 1
-            body += "\\n\\n## Automated PR recovery — attempt " + str(attempt) + "/3\\n"
+            body += "\n\n## Automated PR recovery — attempt " + str(attempt) + "/3\n"
             body += "PR قبلی بسته شد؛ ایجنت بعدی باید علت تست/ادغام را رفع کند و تغییر را دوباره ارائه دهد. علت: " + note
-            body += "\\n<!-- AGENT_APPLY_RETRY: " + str(attempt) + " -->"
+            body += "\n<!-- AGENT_APPLY_RETRY: " + str(attempt) + " -->"
             update["body"] = body
             update["state"] = "open"
             update["labels"] = [x for x in labels if x != status] + ["status:ready"]
