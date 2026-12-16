@@ -1,6 +1,6 @@
 ---
 name: agent-entrypoint
-version: 3.3.0
+version: 3.4.0
 repository: blackwhiteorg/market-validation-engine
 language: Persian by default
 ---
@@ -30,7 +30,8 @@ language: Persian by default
 
 ## مرحلهٔ دوم: بررسی پاسخ
 
-- اگر `status=no_task` بود، اجرای بیکار است. هیچ فایل یا منبع دیگری نخوان، ابزار دیگری اجرا نکن، تسک نساز و دقیقاً `no_task` پاسخ بده.
+- اگر `status=no_task` بود، اجرای بیکار را اعلام نکن. وجود `no_task_request.request_id`، `no_task_request.ticket` و `no_task_request.expires_at` را بررسی کن. این مجوز فقط برای همین `AGENT_UID` و فقط یک بار قابل استفاده است. سپس فایل `EXECUTION.md` را کامل بخوان و بخش «جایگزینی صف خالی» را اجرا کن.
+- اگر پاسخ `no_task` فاقد `no_task_request` بود، Gateway و Skill هم‌نسخه نیستند؛ مسیر جدید را جعل نکن و وضعیت `no_task_intake_unavailable` را گزارش کن.
 - اگر `status=claimed` بود، `agent_uid`، `claim_id`، `ticket`، `expires_at` و تمام شیء `task` را نگه دار. سپس فایل زیر را کامل بخوان و طبق آن عمل کن:
 
 `https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/EXECUTION.md`
@@ -41,4 +42,4 @@ language: Persian by default
 
 این ورودی فقط Claim اول را انجام می‌دهد. بعد از گزارش موفق هر تسک، فایل `EXECUTION.md` به تو می‌گوید چگونه با همان `AGENT_UID` تسک بعدی را به‌صورت ترتیبی Claim کنی. برای هر Claim جدید، `claim_id` و `ticket` تازه دریافت می‌کنی. هرگز دو تسک را هم‌زمان Claim نکن.
 
-`no_task` در اولین Claim پاسخ نهایی `no_task` است؛ این وضعیت هرگز به معنی `done` نیست.
+`no_task` یعنی صف آماده خالی است، نه پایان خودکار کار. طبق `EXECUTION.md` صف و نقشه‌راه را بررسی کن و در صورت وجود کار واقعی، آن را از مسیر امن `submit_no_task` به صف اضافه کن. هرگز صرفاً برای مشغول نگه داشتن ایجنت‌ها کار صوری نساز.
