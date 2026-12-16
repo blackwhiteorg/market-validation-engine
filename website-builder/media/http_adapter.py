@@ -14,46 +14,21 @@ def bad(code="unsafe_image", status=415):
 def _chunk(k, p):
     return len(p).to_bytes(4, "big") + k + p + (Z.crc32(k + p) & 0xffffffff).to_bytes(4, "big")
 
+def _load_reencode():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).with_name("image_reencode.py")
+    spec = importlib.util.spec_from_file_location("mve_image_reencode", path)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod
+
+_RECO = _load_reencode()
+
 def sanitize_image(data, mime):
-    if not isinstance(data, (bytes, bytearray)) or len(data) > MAX_BYTES: bad("file_too_large", 413)
-    data = bytes(data)
-    if mime == "image/png":
-        if not data.startswith(b"\x89PNG\r\n\x1a\n"): bad()
-        pos, ihdr, idat, end_ok = 8, None, [], False
-        while pos + 8 <= len(data):
-            size = int.from_bytes(data[pos:pos + 4], "big"); kind = data[pos + 4:pos + 8]; end = pos + 12 + size
-            if end > len(data): bad()
-            p = data[pos + 8:pos + 8 + size]
-            if kind == b"IHDR": ihdr = p
-            elif kind == b"IDAT": idat.append(p)
-            elif kind == b"IEND": end_ok = True; break
-            pos = end
-        if not ihdr or len(ihdr) != 13 or not idat or not end_ok: bad()
-        try: raw = Z.decompress(b"".join(idat), bufsize=MAX_BYTES + 1)
-        except Z.error: bad()
-        if len(raw) > MAX_BYTES: bad("file_too_large", 413)
-        return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", Z.compress(raw, 9)) + _chunk(b"IEND", b"")
-    if mime != "image/jpeg": bad("image_reencode_unavailable")
-    if not data.startswith(b"\xff\xd8"): bad()
-    out, i, n = bytearray(b"\xff\xd8"), 2, len(data)
-    while i < n:
-        if data[i] != 0xFF: bad()
-        while i < n and data[i] == 0xFF: i += 1
-        if i >= n: bad()
-        m = data[i]; i += 1
-        if m == 0xD9: return bytes(out + b"\xff\xd9")
-        if m == 0x01 or 0xD0 <= m <= 0xD7: out += bytes((0xFF, m)); continue
-        if i + 2 > n: bad()
-        ln = int.from_bytes(data[i:i + 2], "big")
-        if ln < 2 or i + ln > n: bad()
-        seg = data[i + 2:i + ln]; i += ln
-        if 0xE0 <= m <= 0xEF or m == 0xFE: continue
-        out += bytes((0xFF, m)) + ln.to_bytes(2, "big") + seg
-        if m == 0xDA:
-            e = data.find(b"\xff\xd9", i)
-            if e < 0: bad()
-            return bytes(out + data[i:e + 2])
-    bad()
+    try:
+        return _RECO.reencode_image(data, mime)
+    except _RECO.ReencodeError as e:
+        raise AdapterError(e.status, e.code)
 
 class R2Storage:
     def __init__(self, account_id="test-account", bucket="mve-media", access_key="test-access", secret_key="test-secret", endpoint=None, now=None):
@@ -149,7 +124,7 @@ class MediaHTTPHandler:
             if method == "POST" and len(parts) == 6 and parts[4] == "media" and parts[5] == "presign":
                 s, c = self._auth(method, h, o, sid, "presign"); actor = s["actor_id"]
                 mime = h.get("content-type", "image/png").split(";")[0].strip().lower()
-                if mime not in ("image/jpeg", "image/png"): bad("image_reencode_unavailable")
+                if not _RECO.mime_supported(mime): bad("image_reencode_unavailable")
                 try: ttl = int(h.get("x-upload-ttl", MAX_TTL))
                 except ValueError: bad("invalid_ttl", 422)
                 out = self.r2.presign_put("sites/%s/private/%s/1/v1.%s" % (sid, uuid.uuid4().hex, EXT[mime]), ttl)
