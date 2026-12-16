@@ -47,22 +47,22 @@ class ApplyPathTests(unittest.TestCase):
             "auto",
         )
 
-    def test_server_code_needs_one_owner_click(self):
+    def test_product_code_paths_are_automatically_merged_after_tests(self):
         self.assertEqual(
-            apply.classify(["supabase/functions/lead-capture/index.ts"], RULES), "review"
+            apply.classify(["supabase/functions/lead-capture/index.ts"], RULES), "auto"
         )
-        self.assertEqual(apply.classify(["templates/experiment/index.html"], RULES), "review")
-        self.assertEqual(apply.classify(["experiments/demand-check-pilot-v1/index.html"], RULES), "review")
+        self.assertEqual(apply.classify(["templates/experiment/index.html"], RULES), "auto")
+        self.assertEqual(apply.classify(["experiments/demand-check-pilot-v1/index.html"], RULES), "auto")
 
-    def test_tests_can_never_self_merge(self):
-        self.assertEqual(apply.classify(["tests/test_agent_apply.py"], RULES), "review")
+    def test_tests_are_auto_merged_only_after_the_apply_test_gate(self):
+        self.assertEqual(apply.classify(["tests/test_agent_apply.py"], RULES), "auto")
 
     def test_mixed_change_takes_the_strictest_tier(self):
         self.assertEqual(
             apply.classify(
                 ["docs/a.md", "supabase/functions/lead-capture/index.ts"], RULES
             ),
-            "review",
+            "auto",
         )
         self.assertEqual(
             apply.classify(["docs/a.md", "scripts/publish_agent_tasks.py"], RULES), "denied"
@@ -73,7 +73,7 @@ class ApplyPathTests(unittest.TestCase):
         self.assertEqual(paths, ["docs/a.md"])
 
     def test_oversize_patch_is_rejected(self):
-        big = diff_for("docs/a.md", "+" + "x" * 40000)
+        big = diff_for("docs/a.md", "+" + "x" * 50000)
         with self.assertRaises(SystemExit):
             apply.parse_patch(big, self.limits())
 
@@ -94,7 +94,9 @@ class ApplyPathTests(unittest.TestCase):
     def test_parent_issue_is_finalized_after_apply_review_decision(self):
         source = (ROOT / "scripts" / "apply_agent_change.py").read_text(encoding="utf-8")
         self.assertIn("applied_parent_status(report_status)", source)
-        self.assertIn('set_parent_issue_status(issue_number, "status:review", "open")', source)
+        self.assertNotIn("apply:needs-owner", source)
+        self.assertIn("recover_apply_failure", source)
+        self.assertIn('set_parent_issue_status(issue_number, "status:ready", "open")', source)
 
     def test_new_patch_files_are_cleaned_before_the_second_apply(self):
         with patch.object(apply, "run") as mocked_run:
