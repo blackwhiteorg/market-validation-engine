@@ -180,7 +180,7 @@ def classify(paths: list[str], rules: dict) -> str:
     return "auto"
 
 
-def test_gate() -> list[str]:
+def test_gate(paths: list[str] | None = None) -> list[str]:
     steps = [
         ("python3", "-m", "py_compile", *sorted(str(p) for p in (ROOT / "scripts").glob("*.py"))),
         ("python3", "-m", "unittest", "discover", "-s", "tests"),
@@ -192,8 +192,25 @@ def test_gate() -> list[str]:
             fail("test gate failed: " + " ".join(step[:3]) + "\n"
                  + (result.stdout + result.stderr)[-2000:])
         notes.append(" ".join(step[:3]) + ": pass")
-    if (ROOT / "supabase/functions").exists():
-        notes.append("deno check: skipped (runtime not guaranteed in this job)")
+    node_tests = sorted(
+        str(path.relative_to(ROOT))
+        for path in (ROOT / "tests").glob("*.test.*")
+        if path.suffix in {".mjs", ".cjs", ".js"}
+    )
+    if node_tests:
+        step = ("node", "--test", *node_tests)
+        result = subprocess.run(step, cwd=ROOT, text=True, capture_output=True)
+        if result.returncode != 0:
+            fail("Node test gate failed\\n" + (result.stdout + result.stderr)[-3000:])
+        notes.append("node --test: pass (" + str(len(node_tests)) + " files)")
+    js_files = sorted((ROOT / "website-builder").rglob("*.mjs")) + sorted((ROOT / "website-builder").rglob("*.cjs"))
+    for path in js_files:
+        step = ("node", "--check", str(path))
+        result = subprocess.run(step, cwd=ROOT, text=True, capture_output=True)
+        if result.returncode != 0:
+            fail("Node syntax check failed for " + str(path.relative_to(ROOT)) + "\\n" + result.stderr[-1500:])
+    if js_files:
+        notes.append("Node syntax: pass (" + str(len(js_files)) + " files)")
     return notes
 
 
@@ -280,7 +297,7 @@ def main() -> None:
     for path in paths:
         if not (ROOT / path).exists():
             fail("patched file is missing: " + path)
-    notes = test_gate()
+    notes = test_gate(paths)
 
     patch_hash = hashlib.sha256(patch.encode("utf-8")).hexdigest()
     branch = "agent-apply/issue-" + str(issue_number) + "-" + claim_id[:8]
@@ -372,34 +389,43 @@ def main() -> None:
     print(json.dumps(result, ensure_ascii=False))
 
 
+def recover_failed_issue(message: str) -> None:
+    payload = read_payload()
+    issue_number = payload.get("issue_number")
+    if not isinstance(issue_number, int) or issue_number < 1:
+        return
+    issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
+    body = str(issue.get("body") or "")
+    retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\\d+) -->", body)
+    attempts = int(retries[-1]) if retries else 0
+    safe_error = str(message)[:1000]
+    if attempts >= 2:
+        set_parent_issue_status(issue_number, "status:unverified", "closed")
+        note = "تغییر پس از ۳ تلاش خودکار همچنان ناموفق بود؛ برای جلوگیری از حلقهٔ بی‌پایان بسته شد. علت: " + safe_error
+    else:
+        attempt = attempts + 1
+        body += "\\n\\n## Automated apply recovery — attempt " + str(attempt) + "/3\\n"
+        body += "ایجنت بعدی باید علت زیر را اصلاح کند و Patch ناموفق را تکرار نکند. علت: " + safe_error
+        body += "\\n<!-- AGENT_APPLY_RETRY: " + str(attempt) + " -->"
+        github_api("PATCH", "/repos/" + REPO + "/issues/" + str(issue_number), {"body": body})
+        set_parent_issue_status(issue_number, "status:ready", "open")
+        note = "Patch ناموفق بود؛ تسک به‌طور خودکار به صف آماده بازگشت. تلاش " + str(attempt) + "/3. علت: " + safe_error
+    github_api("POST", "/repos/" + REPO + "/issues/" + str(issue_number) + "/comments", {"body": note})
+
+
 if __name__ == "__main__":
     try:
         main()
     except SystemExit as error:
         if error.code not in (0, None):
             try:
-                payload = read_payload()
-                issue_number = payload.get("issue_number")
-                if isinstance(issue_number, int) and issue_number > 0:
-                    issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
-                    body = str(issue.get("body") or "")
-                    retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\\d+) -->", body)
-                    attempts = int(retries[-1]) if retries else 0
-                    safe_error = str(LAST_FAILURE or error.code)[:1000]
-                    if attempts >= 2:
-                        set_parent_issue_status(issue_number, "status:unverified", "closed")
-                        note = "تغییر پس از ۳ تلاش خودکار همچنان ناموفق بود؛ برای جلوگیری از حلقهٔ بی‌پایان بسته شد. علت: " + safe_error
-                    else:
-                        attempt = attempts + 1
-                        body += "\\n\\n## Automated apply recovery — attempt " + str(attempt) + "/3\\n"
-                        body += "ایجنت بعدی باید علت زیر را اصلاح کند و Patch ناموفق را تکرار نکند. علت: " + safe_error
-                        body += "\\n<!-- AGENT_APPLY_RETRY: " + str(attempt) + " -->"
-                        github_api("PATCH", "/repos/" + REPO + "/issues/" + str(issue_number), {"body": body})
-                        set_parent_issue_status(issue_number, "status:ready", "open")
-                        note = "Patch ناموفق بود؛ تسک به‌طور خودکار به صف آماده بازگشت. تلاش " + str(attempt) + "/3. علت: " + safe_error
-                    github_api("POST", "/repos/" + REPO + "/issues/" + str(issue_number) + "/comments", {"body": note})
+                recover_failed_issue(LAST_FAILURE or str(error.code))
             except Exception as recovery_error:
                 print("APPLY RECOVERY ERROR: " + str(recovery_error), file=sys.stderr)
         raise
     except (OSError, ValueError, KeyError) as error:
+        try:
+            recover_failed_issue(str(error))
+        except Exception as recovery_error:
+            print("APPLY RECOVERY ERROR: " + str(recovery_error), file=sys.stderr)
         fail(str(error))
