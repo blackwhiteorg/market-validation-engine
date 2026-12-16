@@ -7,6 +7,7 @@ on:
       - "scripts/publish_agent_tasks.py"
       - "scripts/publish_agent_backlog.py"
       - "scripts/apply_agent_change.py"
+      - "scripts/automerge_agent_pr.py"
       - ".github/agent-apply-allowlist.json"
       - "supabase/functions/agent-gateway/index.ts"
       - "supabase/functions/lead-capture/**"
@@ -29,7 +30,7 @@ jobs:
   validate:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -37,6 +38,38 @@ jobs:
         run: python3 -m py_compile scripts/*.py
       - name: Run agent task format tests
         run: python3 -m unittest discover -s tests -v
+      - name: Run Node tests
+        shell: bash
+        run: |
+          mapfile -t node_tests < <(find tests -maxdepth 1 -type f \\( -name "*.test.js" -o -name "*.test.cjs" -o -name "*.test.mjs" \\) -print | sort)
+          if (( ${{"\${#node_tests[@]}"}} )); then node --test "${{"\${node_tests[@]}"}}"; fi
+      - name: Check website-builder JavaScript syntax
+        shell: bash
+        run: |
+          mapfile -d "" js_files < <(find website-builder -type f \\( -name "*.mjs" -o -name "*.cjs" \\) -print0)
+          for file in "${{"\${js_files[@]}"}}"; do node --check "$file"; done
+
+  automerge_agent_apply:
+    # The validation job has read-only credentials and executes PR code.
+    # This job checks out trusted main code only, then merges or requeues.
+    if: always() && github.event_name == 'pull_request' && startsWith(github.event.pull_request.title, '[AGENT-APPLY]')
+    needs: [validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Check out trusted main branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - name: Merge validated agent PR or requeue failed task
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VALIDATE_RESULT: ${{ needs.validate.result }}
+        run: python3 scripts/automerge_agent_pr.py
 
   publish:
     if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_report'
