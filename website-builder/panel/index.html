@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سایت‌ساز</title>
+<style>
+:root{--bg:#f1f4fa;--sf:#fff;--ink:#0f1b2d;--mu:#55637a;--ln:#dfe6f0;--br:#2f55d4;--bs:#e9efff;--er:#b42318;--ok:#067647}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:16px}header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0}
+.brand{font-weight:700}.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:20px;margin:12px 0}
+h1{font-size:1.5rem;margin:.2em 0}h2{font-size:1.15rem;margin:.2em 0}.mu{color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 18px;border-radius:10px;border:1px solid var(--br);background:var(--br);color:#fff;font:inherit;cursor:pointer;text-decoration:none}
+.ghost{background:var(--sf);color:var(--br)}.btn:disabled{opacity:.55;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}label{display:block;font-weight:600;margin:12px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;font:inherit;background:#fff}
+textarea{min-height:96px}.err{color:var(--er);font-size:.9rem;margin:4px 0 0;min-height:1em}
+.alert{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--bs)}
+.alert.bad{border-color:var(--er);background:#fef3f2;color:var(--er)}.hide{display:none}
+.tabs{display:flex;gap:8px}.tabs .btn{flex:1}
+.site{border:1px solid var(--ln);border-radius:10px;padding:10px;margin:8px 0}.tag{font-size:.85rem;background:var(--bs);border-radius:99px;padding:2px 10px;margin-inline-start:6px}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><span class="brand">سایت‌ساز</span><button id="logout" class="btn ghost hide" type="button">خروج</button></header>
+<main id="app">
+  <section id="v-landing" class="card hide">
+    <h1>سایت حرفه‌ای خود را بسازید</h1>
+    <p class="mu">کسب‌وکار خود را توضیح دهید؛ سایت می‌سازیم.</p>
+    <div class="row"><button id="go-signup" class="btn" type="button">ساخت سایت</button><button id="go-login" class="btn ghost" type="button">ورود</button></div>
+  </section>
+  <section id="v-auth" class="card hide">
+    <div class="tabs"><button id="tab-signup" class="btn" type="button">ثبت‌نام</button><button id="tab-login" class="btn ghost" type="button">ورود</button></div>
+    <div id="auth-msg" class="alert hide" role="status"></div>
+    <form id="f-auth" novalidate>
+      <label for="a-email">ایمیل</label><input id="a-email" name="email" type="email" required>
+      <p class="err" data-for="email"></p>
+      <label for="a-pass">رمز عبور</label><input id="a-pass" name="password" type="password" autocomplete="new-password" required>
+      <p class="err" data-for="password"></p>
+      <div id="name-wrap"><label for="a-name">نام نمایشی (اختیاری)</label><input id="a-name" name="display_name" maxlength="80"></div>
+      <div class="row"><button id="a-submit" class="btn" type="submit">ادامه</button><button id="a-back" class="btn ghost" type="button">بازگشت</button></div>
+    </form>
+  </section>
+  <section id="v-onboard" class="card hide">
+    <h1>سایت تازه‌ای بسازید</h1>
+
+    <div id="o-msg" class="alert bad hide" role="alert"></div>
+    <form id="f-onboard" novalidate>
+      <label for="o-desc">کسب‌وکار شما چه کاری انجام می‌دهد؟</label>
+      <textarea id="o-desc" name="description" maxlength="500" required></textarea>
+      <p class="err" data-for="description"></p>
+      <label for="o-type">نوع سایت</label>
+      <select id="o-type" name="site_type" required>
+<option value="corporate">سایت شرکتی</option><option value="catalog">کاتالوگ محصولات</option><option value="shop">فروشگاه ساده</option>
+      </select>
+      <p class="err" data-for="site_type"></p>
+      <label for="o-name">نام سایت</label><input id="o-name" name="name" maxlength="80" required>
+      <p class="err" data-for="name"></p>
+      <div class="row"><button id="o-submit" class="btn" type="submit">ساخت سایت</button><button id="o-cancel" class="btn ghost" type="button">انصراف</button></div>
+    </form>
+  </section>
+  <section id="v-sites" class="card hide">
+    <h1>سایت‌های من</h1>
+    <div id="s-msg" class="alert bad hide" role="alert"></div>
+    <div id="s-list"></div>
+    <div class="row"><button id="go-onboard" class="btn" type="button">ساخت سایت</button><button id="s-retry" class="btn ghost hide" type="button">تلاش دوباره</button></div>
+  </section>
+  <section id="v-loading" class="card">در حال بارگذاری…</section>
+  <section id="v-boot" class="card hide">
+    <div id="b-msg" class="alert bad" role="alert"></div>
+    <div class="row"><button id="b-retry" class="btn" type="button">تلاش دوباره</button></div>
+  </section>
+</main>
+</div>
+<script src="./app.js" defer></script>
+</body>
+</html>
