@@ -13,6 +13,7 @@ from publish_agent_tasks import (
     ValidationError,
     activate_ready_waiting_tasks,
     all_issues,
+    ensure_ready_label,
     ensure_waiting_label,
     github_api,
     issue_is_done,
@@ -29,11 +30,8 @@ MAX_REPORT_BYTES = 45 * 1024
 
 
 def backlog_tasks(report: str) -> list[dict]:
-    """Require one or two new-task proposals; an empty queue is not a license for busywork."""
-    tasks = parse_agent_tasks(report)
-    if not tasks:
-        raise ValidationError("empty-queue request must contain at least one useful task")
-    return tasks
+    """Accept zero to two proposals; zero is the valid no-op when the backlog is complete."""
+    return parse_agent_tasks(report)
 
 
 def make_backlog_issue_body(task: dict, agent_uid: str, request_id: str) -> str:
@@ -145,6 +143,8 @@ def publish(payload: dict) -> dict:
         ]
         if waiting_for:
             ensure_waiting_label()
+        else:
+            ensure_ready_label()
 
         body = make_backlog_issue_body(task, agent_uid, request_id)
         result = github_api(
@@ -153,13 +153,13 @@ def publish(payload: dict) -> dict:
             {
                 "title": ("[AGENT-TASK] " + task["title"])[:240],
                 "body": body,
-                **({"labels": ["status:waiting"]} if waiting_for else {}),
+                "labels": ["status:waiting"] if waiting_for else ["status:ready"],
             },
         )
         if not isinstance(result, dict) or not isinstance(result.get("number"), int):
             raise RuntimeError("GitHub did not return the created Issue")
         result.setdefault("state", "open")
-        result.setdefault("labels", [{"name": "status:waiting"}] if waiting_for else [])
+        result.setdefault("labels", [{"name": "status:waiting" if waiting_for else "status:ready"}])
         issues.append(result)
         by_key[task["task_key"]] = result
         existing_keys.add(task["task_key"])
@@ -193,6 +193,10 @@ def publish(payload: dict) -> dict:
         "duplicates_skipped": duplicates,
         "waiting": waiting,
         "waiting_activated": activated,
+        "reason": (
+            "no_additional_task_needed"
+            if not tasks else "processed_backlog_proposals"
+        ),
     }
 
 
