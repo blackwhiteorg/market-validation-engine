@@ -49,7 +49,12 @@ DANGEROUS_HEADERS = (
 )
 
 
+LAST_FAILURE = ""
+
+
 def fail(message: str) -> None:
+    global LAST_FAILURE
+    LAST_FAILURE = message
     print("ERROR: " + message, file=sys.stderr)
     raise SystemExit(1)
 
@@ -380,7 +385,7 @@ if __name__ == "__main__":
                     body = str(issue.get("body") or "")
                     retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\\d+) -->", body)
                     attempts = int(retries[-1]) if retries else 0
-                    safe_error = str(error.code)[:1000]
+                    safe_error = str(LAST_FAILURE or error.code)[:1000]
                     if attempts >= 2:
                         set_parent_issue_status(issue_number, "status:unverified", "closed")
                         note = "تغییر پس از ۳ تلاش خودکار همچنان ناموفق بود؛ برای جلوگیری از حلقهٔ بی‌پایان بسته شد. علت: " + safe_error
