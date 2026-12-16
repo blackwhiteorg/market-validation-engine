@@ -1,7 +1,7 @@
 name: Agent community — reports and task board
 
 on:
-  pull_request_target:
+  pull_request:
     paths:
       - "scripts/publish_agent_report.py"
       - "scripts/publish_agent_tasks.py"
@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -53,7 +53,7 @@ jobs:
   automerge_agent_apply:
     # The validation job has read-only credentials and executes PR code.
     # This job checks out trusted main code only, then merges or requeues.
-    if: always() && github.event_name == 'pull_request_target' && startsWith(github.event.pull_request.title, '[AGENT-APPLY]') && contains(github.event.pull_request.labels.*.name, 'apply:needs-owner')
+    if: always() && github.event_name == 'pull_request' && startsWith(github.event.pull_request.title, '[AGENT-APPLY]') && contains(github.event.pull_request.labels.*.name, 'apply:needs-owner')
     needs: [validate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
