@@ -1,5 +1,13 @@
-import hashlib as H, hmac as M, json, re, time, uuid, zlib as Z
-from urllib.parse import parse_qs as pq, quote as q, urlparse as up, urlsplit as us
+import hmac as M, json, re, time, uuid, zlib as Z
+from urllib.parse import parse_qs as pq, urlsplit as us
+from pathlib import Path
+import importlib.util as _iu
+try:
+    from r2_sigv4 import R2Storage, R2StorageError
+except ImportError:
+    _sp = _iu.spec_from_file_location("mve_r2_sigv4", Path(__file__).with_name("r2_sigv4.py"))
+    _mod = _iu.module_from_spec(_sp); _sp.loader.exec_module(_mod)
+    R2Storage, R2StorageError = _mod.R2Storage, _mod.R2StorageError
 MAX_TTL, MAX_BYTES = 300, 5 * 1024 * 1024
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "font/woff2": "woff2"}
 KEY_RE = re.compile(r"^[A-Za-z0-9._/-]{1,512}$")
@@ -30,44 +38,15 @@ def sanitize_image(data, mime):
     except _RECO.ReencodeError as e:
         raise AdapterError(e.status, e.code)
 
-class R2Storage:
-    def __init__(self, account_id="test-account", bucket="mve-media", access_key="test-access", secret_key="test-secret", endpoint=None, now=None):
-        self.bucket, self.access_key, self._secret = bucket, access_key, secret_key
-        self.endpoint = (endpoint or "https://%s.r2.cloudflarestorage.com" % account_id).rstrip("/")
-        self.now, self.objects = now or time.time, {}
-    def _key(self, k):
-        if not isinstance(k, str) or not KEY_RE.match(k) or k.startswith("/") or ".." in k.split("/") or "//" in k: bad("invalid_key", 400)
-        return k
-    def put(self, k, d):
-        k = self._key(k)
-        if not isinstance(d, (bytes, bytearray)): bad("invalid_body", 400)
-        self.objects[k] = bytes(d); return {"key": k, "size": len(d), "sha256": H.sha256(d).hexdigest()}
-    def get(self, k): return self.objects.get(self._key(k))
-    def delete(self, k): self.objects.pop(self._key(k), None)
-    def _path(self, k): return "/" + q(self.bucket + "/" + k, safe="/~-._")
-    def _sig(self, path, exp): return M.new(self._secret.encode(), ("PUT\n%s\n%d" % (path, exp)).encode(), H.sha256).hexdigest()
-    def presign_put(self, k, expires=MAX_TTL):
-        k = self._key(k)
-        try: expires = int(expires)
-        except (TypeError, ValueError): bad("invalid_ttl", 422)
-        if not 1 <= expires <= MAX_TTL: bad("invalid_ttl", 422)
-        exp = int(self.now()) + expires; path = self._path(k)
-        return {"url": "%s%s?expires=%d&sig=%s" % (self.endpoint, path, exp, self._sig(path, exp)), "expires_at": exp, "method": "PUT"}
-    def verify_put(self, url, method="PUT", key=None):
-        if method != "PUT" or not isinstance(url, str): return False
-        u = us(url)
-        if u.netloc != up(self.endpoint).hostname: return False
-        if key is not None and u.path != self._path(self._key(key)): return False
-        z = pq(u.query)
-        try: exp, sig = int(z["expires"][0]), z["sig"][0]
-        except (KeyError, ValueError, IndexError): return False
-        if not int(self.now()) <= exp <= int(self.now()) + MAX_TTL: return False
-        return M.compare_digest(sig, self._sig(u.path, exp))
-
 class MediaHTTPHandler:
     def __init__(self, api, r2=None, allowed_origins=None, session_from=None, now=None):
         self.api, self.r2, self.allowed_origins = api, r2 or R2Storage(now=now), set(allowed_origins or [])
         self.session_from, self.now, self.logs = session_from or (lambda h: None), now or time.time, []
+
+    @classmethod
+    def from_env(cls, api, allowed_origins, session_from, now=None, transport=None):
+        """Build a Worker-style handler from server-side R2_* environment variables."""
+        return cls(api, R2Storage.from_env(now=now, transport=transport), allowed_origins, session_from, now=now)
 
     def _json(self, s, body, h=None):
         return {"status": s, "headers": {"content-type": "application/json; charset=utf-8", **(h or {})}, "body": json.dumps(body).encode()}
