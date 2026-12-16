@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createMemoryCache, invalidate, renderPage, renderSeo, renderSitemap, handleRender } from '../src/renderer-assets-seo-cache.mjs';
+const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222', H = 'shop.example.test';
+const siteA = { id: A, version: 3, primary_host: H, status: 'published', language: 'fa' };
+const siteB = { id: B, version: 1, primary_host: H, status: 'published', language: 'fa' };
+const page = (s, slug, x = {}) => ({ site_id: s.id, slug, title: 'عنوان <تست>', description: 'توضیح "سایت"', status: 'published', asset_ids: [], ...x });
+const asset = (s, id, x = {}) => ({ id, site_id: s.id, status: 'active', visibility: 'public', mime_type: 'image/webp', storage_key: `sites/${s.id}/public/${id}/1/original.webp`, version: 1, width: 1200, height: 800, alt: 'تصویر', variants: ['w480', 'w960'], ...x });
+test('two sites sharing host/path never leak cache; host spoof rejected', () => {
+  const cache = createMemoryCache();
+  const r1 = handleRender({ site: siteA, page: page(siteA, '/', { title: 'فروشگاه الف' }), host: H, path: '/', cache });
+  const r2 = handleRender({ site: siteB, page: page(siteB, '/', { title: 'فروشگاه ب' }), host: H, path: '/', cache });
+  assert.equal(r1.headers['x-cache'], 'MISS'); assert.equal(r2.headers['x-cache'], 'MISS');
+  assert.ok(r1.body.includes('فروشگاه الف') && !r1.body.includes('فروشگاه ب'));
+  assert.ok(r2.body.includes('فروشگاه ب') && !r2.body.includes('فروشگاه الف'));
+  assert.equal(handleRender({ site: siteA, page: page(siteA, '/'), host: H, path: '/', cache }).headers['x-cache'], 'HIT');
+  const sp = handleRender({ site: siteA, page: page(siteA, '/'), host: 'evil.example.test', routeHost: H, path: '/', cache });
+  assert.equal(sp.status, 500); assert.equal(sp.headers['cache-control'], 'no-store');
+assert.equal(handleRender({ site: siteA, page: page(siteA, '/'), host: H, path: '/../x' }).status, 404);
+});
+test('public and preview caches separate; preview no-store and never stored', () => {
+  const cache = createMemoryCache();
+  const pub = handleRender({ site: siteA, page: page(siteA, '/p'), host: H, path: '/p', cache });
+  const pre = handleRender({ site: siteA, page: page(siteA, '/p', { title: 'پیش‌نمایش' }), host: H, path: '/p', mode: 'preview', cache });
+  assert.equal(pre.headers['cache-control'], 'private, no-store');
+  assert.notEqual(pub.key, pre.key); assert.equal(cache.size(), 1);
+  assert.ok(pre.body.includes('پیش‌نمایش') && !pre.body.includes('preview'));
+  const s2 = createMemoryCache();
+  const r = handleRender({ site: siteA, page: page(siteA, '/p'), host: H, path: '/p', mode: 'preview', cache: s2 });
+  assert.equal(r.headers['x-cache'], undefined); assert.equal(s2.size(), 0);
+});
+test('invalidation per site/version removes stale cache; rollback old version key', () => {
+  const cache = createMemoryCache();
+  handleRender({ site: siteA, page: page(siteA, '/x'), host: H, path: '/x', cache });
+  handleRender({ site: siteB, page: page(siteB, '/x'), host: H, path: '/x', cache });
+  assert.equal(cache.size(), 2); assert.equal(invalidate(cache, { siteId: A }), 1); assert.equal(cache.size(), 1);
+  const v4 = { ...siteA, version: 4 };
+  const nv = handleRender({ site: v4, page: page(v4, '/x', { title: 'نسخه ۴' }), host: H, path: '/x', cache });
+  assert.equal(nv.headers['x-cache'], 'MISS'); assert.ok(nv.body.includes('نسخه ۴'));
+  invalidate(cache, { siteId: A, version: 4 });
+  const rb = handleRender({ site: siteA, page: page(siteA, '/x', { title: 'نسخه ۳' }), host: H, path: '/x', cache });
+  assert.equal(rb.status, 200); assert.ok(rb.body.includes('نسخه ۳'));
+});
+test('SEO from same site data, escaped; sitemap excludes other site and drafts', () => {
+  const p = page(siteA, '/about', { title: 'درباره <ما>', description: 'a "quote" & <tag>' });
+  const html = renderPage({ site: siteA, page: p, host: H });
+  assert.ok(html.includes('<title>درباره &lt;ما&gt;</title>'));
+  assert.ok(html.includes('href="https://shop.example.test/about"'));
+  assert.ok(renderSeo({ site: siteA, page: { ...p, status: 'draft' }, host: H, mode: 'preview' }).includes('noindex,nofollow'));
+  const xml = renderSitemap({ site: siteA, host: H, pages: [page(siteA, '/a'), page(siteA, '/secret', { noindex: true }), page(siteA, '/draft', { status: 'draft' }), page(siteB, '/b')] });
+  assert.ok(xml.includes('https://shop.example.test/a</loc>'));
+});
+test('assets: same-site active public, srcset, safe attrs, XSS stripped', () => {
+  const a = asset(siteA, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  const foreign = asset(siteB, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+  const priv = asset(siteA, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', { visibility: 'private' });
+  const html = renderPage({ site: siteA, page: page(siteA, '/', { title: 'صفحه', asset_ids: [a.id, foreign.id, priv.id] }), host: H, assets: [a, foreign, priv], mediaBase: 'https://media.example.test', body: '<script>alert(1)</script><p onclick="x()">متن</p>' });
+  assert.ok(html.includes(`srcset="https://media.example.test/sites/${A}/public/${a.id}/1/vw480.webp 480w`));
+  assert.ok(!html.includes('bbbbbbbb') && !html.includes('cccccccc'));
+  assert.ok(!html.includes('<script') && !html.includes('onclick=') && html.includes('متن'));
+  const bad = asset(siteA, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', { storage_key: `sites/${B}/public/x/1/original.webp` });
+  assert.equal(renderPage({ site: siteA, page: page(siteA, '/', { asset_ids: [bad.id] }), host: H, assets: [bad] }).includes('<img'), false);
+});
