@@ -5,8 +5,8 @@ A report may carry one ``AGENT_APPLY`` block that holds a unified diff. This
 script reads that block from the gateway dispatch event, rejects every path
 that is not explicitly allowlisted, enforces size caps, proves the diff applies
 to the current ``main``, runs the repository test gate, and only then creates a
-branch. Paths in the ``auto`` tier are merged at once; every other path keeps
-the pull request open for one owner click and labels it.
+branch. Every allowlisted product path is merged only after the full test gate;
+protected control-plane and secret-bearing paths remain denied.
 
 Ordinary report pull requests are untouched: ``publish_agent_report.py`` still
 refuses any report PR that contains more than the report file.
