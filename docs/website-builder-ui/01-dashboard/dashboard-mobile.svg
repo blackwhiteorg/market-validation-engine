@@ -33,4 +33,13 @@ text{font-family:Vazirmatn,IRANSans,"Segoe UI",Tahoma,sans-serif;fill:#15202b}
 <text x="195" y="738" class="m g" font-size="11">سایت‌های من</text>
 <circle cx="65" cy="708" r="9" fill="#eef2f8"/>
 <text x="65" y="738" class="m g" font-size="11">ساخت سایت</text>
+<rect width="390" height="760" fill="#f1f4fa"/><rect width="390" height="102" fill="#0e1a2f"/>
+<rect x="342" y="12" width="32" height="32" rx="9" fill="#2f55d4"/><text x="330" y="34" class="r w k" font-size="14">چابک‌ساز</text>
+<rect x="294" y="54" width="80" height="32" rx="16" fill="#fff"/><text x="334" y="75" class="m k" font-size="11.5" fill="#12203a">داشبورد</text><text x="232" y="75" class="m" font-size="11.5" fill="#c7d3e6">سایت‌های من</text><text x="154" y="75" class="m" font-size="11.5" fill="#c7d3e6">ساخت سایت</text>
+<rect y="102" width="390" height="50" fill="#fff"/><circle cx="352" cy="127" r="16" fill="#e9efff"/><rect x="16" y="110" width="110" height="34" rx="10" fill="#2f55d4"/><text x="71" y="132" class="m w k" font-size="12">ساخت سایت</text>
+<rect y="152" width="390" height="56" fill="#16233a"/>
+<rect x="12" y="224" width="366" height="172" rx="18" fill="#eef3ff"/><text x="358" y="286" class="r k" font-size="24" fill="#0f1b2d">داشبورد</text>
+<rect x="252" y="340" width="106" height="34" rx="10" fill="#2f55d4"/><text x="305" y="362" class="m w k" font-size="12">ساخت سایت</text>
+<text x="378" y="432" class="r k" font-size="15" fill="#0f1b2d">سایت‌های شما</text><rect x="12" y="450" width="366" height="180" rx="18" fill="#fff" stroke="#c7d2e2" stroke-dasharray="6 5"/>
+<text x="195" y="542" class="m k" font-size="15" fill="#0f1b2d">هنوز سایتی نساخته‌اید</text><rect x="135" y="564" width="120" height="34" rx="10" fill="#2f55d4"/><text x="195" y="586" class="m w k" font-size="12">ساخت سایت</text>
 </svg>

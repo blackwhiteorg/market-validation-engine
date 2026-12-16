@@ -3,109 +3,68 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Prototype پنل چابک‌ساز — داشبورد و سایت‌ها</title>
+<title>داشبورد — چابک‌ساز</title>
+<link rel="stylesheet" href="../design-system.css">
 <style>
-:root{--bg:#f5f7fa;--sf:#fff;--ink:#15202b;--mu:#5c6b7a;--ln:#e3e8ef;--br:#2f5bea;--bs:#eaf0ff;--wn:#8a5a00;--ws:#fdf3e2;--dg:#b42318;--ds:#fdeceb;--sh:0 1px 2px rgba(16,32,48,.06),0 10px 28px rgba(16,32,48,.07)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 Vazirmatn,IRANSans,"Segoe UI",Tahoma,sans-serif}
-a{color:inherit;text-decoration:none}h1,h2,h3,p{margin:0}
-:focus-visible{outline:3px solid #9db4ff;outline-offset:2px;border-radius:8px}
-.p{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 16px;background:#15202b;color:#cfd8e3;font-size:12.5px}
-.pt{background:var(--br);color:#fff;border-radius:99px;padding:1px 10px;font-weight:700}
-.p nav{display:flex;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
-.p nav a{padding:2px 10px;border-radius:99px;border:1px solid #33414f}
-.p nav a[aria-current]{background:#fff;color:#15202b;border-color:#fff}
-.sw{display:flex;gap:6px;align-items:center;cursor:pointer}
-.t{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--sf);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:5}
-.b{display:flex;align-items:center;gap:10px;font-weight:700}
-.l{width:34px;height:34px;border-radius:10px;background:var(--br);color:#fff;display:grid;place-items:center}
-.ta{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
-.btn{font:inherit;border:1px solid var(--ln);background:var(--sf);color:var(--ink);border-radius:10px;padding:8px 14px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
-.btn:hover{background:#f0f3f8}
-.pri{background:var(--br);border-color:var(--br);color:#fff;font-weight:600}
-.pri:hover{background:#2549c4}
-.btn[disabled]{opacity:.55;cursor:not-allowed}
-.a{width:36px;height:36px;border-radius:50%;border:1px solid var(--ln);background:#eef2f8;font:inherit;cursor:pointer}
-.mw{position:relative}
-.m{position:absolute;inset-inline-start:0;top:44px;min-width:210px;background:var(--sf);border:1px solid var(--ln);border-radius:12px;box-shadow:var(--sh);padding:6px;z-index:9}
-.m button{width:100%;text-align:start;font:inherit;background:none;border:0;padding:8px 10px;color:var(--mu);cursor:not-allowed}
-.n{display:flex;gap:4px;padding:6px 12px;background:var(--sf);border-bottom:1px solid var(--ln);overflow-x:auto}
-.n a{padding:8px 12px;border-radius:9px;color:var(--mu);white-space:nowrap}
-.n a[aria-current]{background:var(--bs);color:var(--br);font-weight:600}
-.w{max-width:1080px;margin:0 auto;padding:20px 16px 64px}
-.cr{font-size:12.5px;color:var(--mu);margin-bottom:10px}
-h1{font-size:22px;line-height:1.4}
-.ld{color:var(--mu);margin-top:4px}
-.c{background:var(--sf);border:1px solid var(--ln);border-radius:14px;box-shadow:var(--sh)}
-.pd{padding:18px}
-.sc{margin-top:26px}
-.sc h2{font-size:16px;margin-bottom:10px}
-.r{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.bt{justify-content:space-between}
-.e{text-align:center;padding:34px 18px;border:1px dashed #cfd8e3;background:#fbfcfe}
-.e h3{font-size:16px}
-.e p{color:var(--mu);max-width:46ch;margin:6px auto 14px}
-.bd{font-size:12px;border-radius:99px;padding:2px 10px;background:var(--ws);color:var(--wn);white-space:nowrap}
-.bn{display:flex;gap:8px;align-items:center;background:var(--ws);color:var(--wn);border:1px solid #f0dfc0;border-radius:10px;padding:8px 12px;font-size:12.5px;margin-bottom:12px}
-.tb{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 14px}
-input,select{font:inherit;color:inherit;background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:9px 12px}
-input[type=search]{min-width:220px;flex:1}
-.g{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
-.s{padding:16px;display:flex;flex-direction:column;gap:8px}
-.s .nm{font-weight:700}
-.mt{color:var(--mu);font-size:12.5px}
-.sk{background:#eef2f8;border-radius:10px;height:14px;margin-bottom:10px}
-.er{border-color:#f3c6c2;background:var(--ds)}
-.er h3{color:var(--dg)}
-.hn{font-size:12.5px;color:var(--mu);margin-top:8px}
-.dm{display:none}
-body:has(#dm:checked) .dm{display:block}
-body:has(#dm:checked) .nd{display:none}
-@media(max-width:560px){.p{font-size:11.5px}.w{padding:16px 12px 48px}h1{font-size:20px}.t{padding:8px 12px}input[type=search]{min-width:0}}
+.main{min-width:0}.dm{display:none}body:has(#dm:checked) .dm{display:block}body:has(#dm:checked) .nd{display:none}
+.menu{inset-inline-start:auto;inset-inline-end:0}.toolbar select{width:auto;flex:0 0 auto}
+@media(max-width:480px){.crumb{display:none}.demo{padding:7px 12px}}
 </style>
 </head>
 <body>
-<div class="p" role="note"><span class="pt">Prototype</span><span>نمونه قابل بازبینی؛ بدون داده واقعی و بدون اتصال به سرور.</span><label class="sw"><input type="checkbox" id="dm"> داده طراحی (غیرواقعی)</label><nav aria-label="نماها"><a href="#dashboard">داشبورد</a><a href="#new">ساخت سایت</a><a href="#loading">بارگذاری</a><a href="#error">خطا</a></nav></div>
-<header class="t"><a class="b" href="#dashboard"><span class="l" aria-hidden="true">چ</span><span>چابک‌ساز</span></a><div class="ta"><button class="btn pri" data-go="new">ساخت سایت</button><div class="mw"><button class="a" id="ab" aria-expanded="false" aria-haspopup="true" aria-label="منوی حساب">م</button><div class="m" id="am" hidden><button disabled>پروفایل</button><button disabled>تنظیمات حساب</button><button disabled>خروج</button><p class="hn">در Prototype غیرفعال است.</p></div></div></div></header>
-<nav class="n" aria-label="ناوبری اصلی"><a href="#dashboard" data-nav="dashboard">داشبورد</a><a href="#sites" data-nav="sites">سایت‌های من</a><a href="#new" data-nav="new">ساخت سایت</a></nav>
-<main class="w" id="v" tabindex="-1"></main>
+<div class="shell">
+<aside class="side">
+<a class="brand" href="#dashboard"><span class="logo" aria-hidden="true">چ</span><span>چابک‌ساز</span></a>
+<nav class="snav" aria-label="ناوبری اصلی"><a href="#dashboard" data-nav="dashboard">داشبورد</a><a href="#sites" data-nav="sites">سایت‌های من</a><a href="#new" data-nav="new">ساخت سایت</a></nav>
+<div class="sfoot">نمونه رابط کاربری<br>بدون اتصال به سرور</div>
+</aside>
+<div class="main">
+<header class="top">
+<nav class="crumb" id="bc" aria-label="مسیر صفحه"></nav>
+<div class="topact"><a class="btn primary" href="#new">ساخت سایت</a><div class="mw"><button class="avatar" id="ab" aria-expanded="false" aria-haspopup="true" aria-label="منوی حساب">م</button><div class="menu" id="am" hidden><button disabled>پروفایل</button><button disabled>تنظیمات</button><button disabled>خروج</button><p class="hint">در نمونه غیرفعال است.</p></div></div></div>
+</header>
+<div class="demo" role="note"><span class="tag">نمونه</span><span>بدون داده واقعی.</span><label><input type="checkbox" id="dm"> داده طراحی</label><nav aria-label="نماها"><a href="#dashboard">داشبورد</a><a href="#new">ساخت سایت</a><a href="#loading">بارگذاری</a><a href="#error">خطا</a></nav></div>
+<main class="wrap" id="v" tabindex="-1"></main>
+</div>
+</div>
 <script>
-const V=document.getElementById('v');
-const C=(...i)=>'<div class="cr">'+i.map(([t,h])=>h?'<a href="'+h+'">'+t+'</a>':t).join(' / ')+'</div>';
-const N='<a class="btn pri" href="#new">ساخت سایت</a>';
-const K='<article class="c s" data-st="draft"><div class="r bt"><span class="nm">سایت نمونه — داده طراحی</span><span class="bd">پیش‌نویس</span></div><div class="mt">سایت شرکتی · آخرین تغییر: ۲ روز پیش</div><div class="r" style="margin-top:6px"><button class="btn" disabled>باز کردن</button><button class="btn" disabled>پیش‌نمایش</button></div></article>';
-const Z=(t,p)=>'<div class="c e"><h3>'+t+'</h3><p>'+p+'</p>'+N+'</div>';
-const B='<div class="bn"><span class="bd">داده طراحی</span><span>این بخش با داده طراحی و غیرواقعی نمایش داده می‌شود.</span></div>';
+const $=id=>document.getElementById(id),V=$('v'),BC=$('bc');
+const NEW='<a class="btn primary" href="#new">ساخت سایت</a>';
+const BANNER='<div class="alert"><span class="badge warn">داده طراحی</span><span>داده غیرواقعی برای بازبینی ظاهر.</span></div>';
+const CARD='<article class="card site" data-st="draft"><div class="row between"><h3 class="nm">سایت نمونه (داده طراحی)</h3><span class="badge warn">پیش‌نویس</span></div><p class="muted">سایت شرکتی · ۲ روز پیش</p><div class="row"><button class="btn" disabled>باز کردن</button><button class="btn" disabled>پیش‌نمایش</button></div></article>';
+const EMPTY=(t,p)=>'<div class="card empty"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="4" y="6" width="28" height="24" rx="7" fill="#e9efff"/></svg><h3 class="h2">'+t+'</h3><p>'+p+'</p>'+NEW+'</div>';
+const H=(e,t,l)=>'<div><p class="eyebrow">'+e+'</p><h1 class="h1" style="margin:6px 0 4px">'+t+'</h1><p class="lead">'+l+'</p></div>';
 function dash(){
-return C(['داشبورد'])+'<h1>داشبورد</h1><p class="ld">وضعیت سایت‌های شما و آخرین فعالیت‌ها.</p><section class="c pd r bt" style="margin-top:18px"><div><h2>سایت تازه‌ای بسازید</h2><p class="ld">نوع سایت را انتخاب کنید و نیازتان را بنویسید.</p></div>'+N+'</section><section class="sc"><h2>سایت‌های شما</h2><div class="dm">'+B+'<div class="g">'+K+'</div></div><div class="nd">'+Z('هنوز سایتی نساخته‌اید','با یک توضیح کوتاه از کسب‌وکارتان شروع کنید. اولین سایت شما در همین پنل ساخته می‌شود.')+'</div></section><section class="sc"><h2>آخرین فعالیت‌ها</h2><div class="c pd"><p class="hn">فعالیتی ثبت نشده است.</p></div></section>';
+return '<div class="stack"><section class="hero"><p class="eyebrow">مرکز کنترل</p><h1 class="h1" style="margin:6px 0 4px">داشبورد</h1><p class="lead">وضعیت سایت‌ها.</p><div class="row" style="margin-top:16px">'+NEW+'<a class="btn" href="#sites">سایت‌های من</a></div></section><section><h2 class="h2" style="margin-bottom:12px">سایت‌های شما</h2><div class="dm">'+BANNER+'<div class="grid">'+CARD+'</div></div><div class="nd">'+EMPTY('هنوز سایتی نساخته‌اید','با یک توضیح کوتاه از کسب‌وکارتان شروع کنید.')+'</div></section><section><h2 class="h2" style="margin-bottom:12px">فعالیت‌ها</h2><div class="card activity"><span class="dot" aria-hidden="true"></span><p class="muted">فعالیتی ثبت نشده است.</p></div></section></div>';
 }
 function sites(){
-return C(['داشبورد','#dashboard'],['سایت‌های من'])+'<h1>سایت‌های من</h1><p class="ld">جست‌وجو و فیلتر نمایشی است.</p><div class="tb"><input type="search" id="q" placeholder="جست‌وجوی نام سایت" aria-label="جست‌وجوی نام سایت"><select id="fl" aria-label="فیلتر وضعیت"><option value="all">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="review">آماده بازبینی</option><option value="live">منتشرشده</option></select></div><div class="dm">'+B+'<div class="g">'+K+'</div><div class="c e" id="nr" hidden><h3>نتیجه‌ای پیدا نشد</h3><p>عبارت جست‌وجو یا فیلتر را تغییر دهید.</p></div></div><div class="nd">'+Z('هنوز سایتی نساخته‌اید','فهرست سایت‌ها اینجا نمایش داده می‌شود.')+'</div>';
+return '<div class="stack">'+H('مدیریت','سایت‌های من','جست‌وجو و فیلتر نمایشی.')+'<div class="toolbar"><input class="input search" type="search" id="q" placeholder="جست‌وجو" aria-label="جست‌وجوی نام سایت"><select class="input" id="fl" aria-label="فیلتر وضعیت"><option value="all">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="review">آماده بازبینی</option><option value="live">منتشرشده</option></select></div><div class="dm">'+BANNER+'<div class="grid">'+CARD+'</div><div class="card empty" id="nr" hidden><h3 class="h2">نتیجه‌ای پیدا نشد</h3><p>عبارت جست‌وجو یا فیلتر را تغییر دهید.</p></div></div><div class="nd">'+EMPTY('هنوز سایتی نساخته‌اید','فهرست سایت‌ها اینجا نمایش داده می‌شود.')+'</div></div>';
 }
 function nw(){
-return C(['داشبورد','#dashboard'],['ساخت سایت'])+'<h1>ساخت سایت</h1><p class="ld">این مرحله در Prototype غیرفعال است.</p><div class="c pd" style="margin-top:16px"><p>در محصول واقعی: انتخاب نوع سایت، نوشتن نیاز، سپس ساخت سایت.</p><button class="btn pri" disabled>شروع ساخت</button></div>';
+return '<div class="stack">'+H('شروع','ساخت سایت','در نمونه رابط غیرفعال است.')+'<div class="card pad"><div class="alert"><span class="badge warn">غیرفعال</span><span>در محصول واقعی: انتخاب نوع سایت، نوشتن نیاز، سپس ساخت سایت.</span></div><div class="row" style="margin-top:16px"><button class="btn primary" disabled>شروع ساخت</button><a class="btn" href="#dashboard">بازگشت به داشبورد</a></div></div></div>';
 }
 function load(){
-return C(['داشبورد','#dashboard'],['بارگذاری'])+'<h1>داشبورد</h1><p class="ld">حالت بارگذاری (نمایشی).</p><div class="c pd" style="margin-top:16px" aria-busy="true" aria-live="polite"><div class="sk" style="width:38%"></div><div class="sk" style="width:64%"></div><div class="sk" style="height:88px;margin-top:16px"></div></div>';
+return '<div class="stack"><h1 class="h1">داشبورد</h1><div class="card pad" aria-busy="true" aria-live="polite"><div class="skel" style="width:38%"></div><div class="skel" style="width:64%"></div><div class="skel skbox"></div></div></div>';
 }
 function err(){
-return C(['داشبورد','#dashboard'],['خطا'])+'<h1>داشبورد</h1><div class="c pd er" style="margin-top:16px" role="alert"><h3>بارگذاری اطلاعات ناموفق بود</h3><p class="ld">اتصال برقرار نشد. این حالت نمایشی است.</p><div class="r" style="margin-top:12px"><button class="btn" data-go="dashboard">تلاش دوباره</button></div></div>';
+return '<div class="stack"><h1 class="h1">داشبورد</h1><div class="alert danger" role="alert"><div><h2 class="h2">بارگذاری ناموفق بود</h2><p>اتصال برقرار نشد.</p><button class="btn" data-go="dashboard" style="margin-top:12px">تلاش دوباره</button></div></div></div>';
 }
-const R={dashboard:dash,sites,new:nw,loading:load,error:err};
+const R={dashboard:dash,sites:sites,new:nw,loading:load,error:err};
 function bind(){
-const q=document.getElementById('q'),f=document.getElementById('fl'),nr=document.getElementById('nr');
+const q=$('q'),f=$('fl'),nr=$('nr');
 if(!q)return;
-const run=()=>{const t=q.value.trim(),v=f.value;let n=0;document.querySelectorAll('.s').forEach(c=>{const ok=(!t||c.textContent.includes(t))&&(v=='all'||c.dataset.st==v);c.hidden=!ok;if(ok)n++});nr.hidden=n>0};
+const run=()=>{const t=q.value.trim(),v=f.value;let n=0;document.querySelectorAll('.site').forEach(c=>{const ok=(!t||c.textContent.includes(t))&&(v=='all'||c.dataset.st==v);c.hidden=!ok;if(ok)n++});nr.hidden=n>0};
 q.addEventListener('input',run);f.addEventListener('change',run);
 }
 function render(){
-const k=(location.hash||'#dashboard').slice(1);
+const k=(location.hash||'#dashboard').slice(1),L={dashboard:'داشبورد',sites:'سایت‌های من',new:'ساخت سایت',loading:'بارگذاری',error:'خطا'},t=L[k]||L.dashboard;
 V.innerHTML=(R[k]||dash)();
-document.querySelectorAll('.n a').forEach(a=>{const on=a.dataset.nav==k;if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-document.querySelectorAll('.p nav a').forEach(a=>{const on=a.getAttribute('href')=='#'+k;if(on)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-bind();window.scrollTo(0,0);
+BC.innerHTML=k=='dashboard'?'<b>'+t+'</b>':'<a href="#dashboard">'+L.dashboard+'</a> / <b>'+t+'</b>';
+document.querySelectorAll('.snav a').forEach(a=>{if(a.dataset.nav==k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+document.querySelectorAll('.demo nav a').forEach(a=>{if(a.getAttribute('href')=='#'+k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+bind();
 }
-const ab=document.getElementById('ab'),am=document.getElementById('am');
+const ab=$('ab'),am=$('am');
 ab.addEventListener('click',()=>{const o=am.hidden;am.hidden=!o;ab.setAttribute('aria-expanded',String(o))});
 document.addEventListener('click',e=>{
 const g=e.target.closest('[data-go]');
