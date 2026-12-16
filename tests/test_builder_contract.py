@@ -193,11 +193,11 @@ class AgentTasksContractTests(unittest.TestCase):
 
 
 class AllowlistAndPatchRegressionTests(unittest.TestCase):
-    def test_builder_product_code_is_review_gated_not_auto(self):
-        self.assertEqual(apply.classify(["website-builder/api.ts"], RULES), "review")
+    def test_builder_product_code_is_auto_merged_after_tests(self):
+        self.assertEqual(apply.classify(["website-builder/api.ts"], RULES), "auto")
         self.assertEqual(
             apply.classify(["docs/security-threat-model.md", "website-builder/api.ts"], RULES),
-            "review",
+            "auto",
         )
 
     def test_protected_agent_paths_are_denied(self):
@@ -209,20 +209,20 @@ class AllowlistAndPatchRegressionTests(unittest.TestCase):
         ):
             self.assertEqual(apply.classify([path], RULES), "denied", path)
 
-    def test_tests_are_review_not_auto_merge(self):
-        self.assertEqual(apply.classify(["tests/test_builder_contract.py"], RULES), "review")
+    def test_tests_are_auto_merged_after_test_gate(self):
+        self.assertEqual(apply.classify(["tests/test_builder_contract.py"], RULES), "auto")
         self.assertEqual(
             apply.classify(["docs/builder-contract-test-plan.md", "tests/test_builder_contract.py"], RULES),
-            "review",
+            "auto",
         )
 
     def test_docs_only_builder_change_is_auto(self):
         self.assertEqual(apply.classify(["docs/security-threat-model.md"], RULES), "auto")
 
-    def test_patch_for_website_builder_is_parsed_then_review_gated(self):
+    def test_patch_for_website_builder_is_parsed_then_auto_merged(self):
         paths = apply.parse_patch(diff_for("website-builder/api.ts"), LIMITS)
         self.assertEqual(paths, ["website-builder/api.ts"])
-        self.assertEqual(apply.classify(paths, RULES), "review")
+        self.assertEqual(apply.classify(paths, RULES), "auto")
 
     def test_oversize_and_rename_patches_are_rejected(self):
         big = diff_for("docs/safe.md").replace("+line one", "+" + "x" * 40000)

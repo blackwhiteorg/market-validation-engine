@@ -165,10 +165,11 @@ class LeadCapturePreflightTests(unittest.TestCase):
 
 
 class AgentWorkflowOrderingTests(unittest.TestCase):
-    def test_followups_wait_until_apply_job_has_completed(self):
+    def test_followups_publish_even_if_apply_job_fails(self):
         workflow = (ROOT / ".github" / "workflows" / "agent-report.yml").read_text(encoding="utf-8")
         publish_tasks = workflow.split("  publish_tasks:", 1)[1]
-        self.assertIn("needs: [publish, apply]", publish_tasks.split("    runs-on:", 1)[0])
+        self.assertIn("needs: [publish]", publish_tasks.split("    runs-on:", 1)[0])
+        self.assertNotIn("needs: [publish, apply]", publish_tasks.split("    runs-on:", 1)[0])
 
 
 

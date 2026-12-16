@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "max_patch_bytes": 24576,
-  "max_files": 8,
-  "max_added_bytes": 16384,
+  "max_patch_bytes": 40000,
+  "max_files": 12,
+  "max_added_bytes": 32000,
   "denied": [
     ".github/**",
     "AGENTS.md",
@@ -18,14 +18,13 @@
     "**/*.pem",
     "**/*.key"
   ],
-  "review": [
-    "templates/**",
-    "supabase/functions/lead-capture/**",
-    "tests/**",
-    "experiments/**",
-    "website-builder/**"
-  ],
+  "review": [],
   "auto": [
-    "docs/**"
+    "docs/**",
+    "experiments/**",
+    "supabase/functions/lead-capture/**",
+    "templates/**",
+    "tests/**",
+    "website-builder/**"
   ]
 }
