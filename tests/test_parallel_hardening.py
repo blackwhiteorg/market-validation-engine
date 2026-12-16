@@ -61,13 +61,30 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("interval '3 hours'", migration)
         self.assertNotIn("interval '2 hours'", migration)
 
-    def test_short_entrypoint_exits_no_task_without_loading_protocol(self):
+    def test_short_entrypoint_routes_no_task_into_replenishment_protocol(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("دقیقاً `no_task` پاسخ بده", skill)
+        self.assertIn("no_task_request.request_id", skill)
+        self.assertIn("جایگزینی صف خالی", skill)
         self.assertIn("EXECUTION.md", skill)
-        self.assertLess(len(skill), 3000)
-        self.assertNotIn("اگر Gateway پاسخ no_task داد نیز فقط done اعلام کن", skill)
+        self.assertLess(len(skill), 3500)
+        self.assertNotIn("تسک نساز و دقیقاً `no_task` پاسخ بده", skill)
         self.assertNotIn("حداکثر دو ساعت", skill)
+
+    def test_no_task_replenishment_uses_capability_and_separate_publisher(self):
+        gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
+        protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github/workflows/agent-report.yml").read_text(encoding="utf-8")
+        publisher = (ROOT / "scripts/publish_agent_backlog.py").read_text(encoding="utf-8")
+        migration_files = list((ROOT / "supabase/migrations").glob("*agent_no_task_intake.sql"))
+        self.assertTrue(migration_files)
+        self.assertIn("submit_no_task", gateway)
+        self.assertIn("agent_reserve_no_task_request", gateway)
+        self.assertIn("status=queued", protocol)
+        self.assertIn("action: \"submit_no_task\"", protocol)
+        self.assertIn("agent_no_task", workflow)
+        self.assertIn("publish_agent_backlog.py", workflow)
+        self.assertIn("MVE_TASK_KEY", publisher)
+        self.assertIn("MVE_NO_TASK_REQUEST_ID", publisher)
 
     def test_skills_are_self_contained_without_external_prompt_dependency(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
