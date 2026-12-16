@@ -97,6 +97,11 @@ def main() -> int:
         raise RuntimeError("pull_request number missing")
 
     pr = api("GET", f"/repos/{REPO}/pulls/{pr_number}")
+    # Duplicate synchronize/reopen events can arrive for the same legacy PR.
+    # Once another run has merged or closed it, later runs must be no-ops.
+    if pr.get("state") != "open" or pr.get("merged") is True:
+        print("skip: PR is already closed or merged")
+        return 0
     title = str(pr.get("title") or "")
     match = re.match(r"^\[AGENT-APPLY\] #([0-9]+)", title)
     if not match:
