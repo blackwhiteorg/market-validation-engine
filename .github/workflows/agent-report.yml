@@ -41,13 +41,11 @@ jobs:
       - name: Run Node tests
         shell: bash
         run: |
-          mapfile -t node_tests < <(find tests -maxdepth 1 -type f \\( -name "*.test.js" -o -name "*.test.cjs" -o -name "*.test.mjs" \\) -print | sort)
-          if (( ${{"\${#node_tests[@]}"}} )); then node --test "${{"\${node_tests[@]}"}}"; fi
+          find tests -maxdepth 1 -type f \( -name "*.test.js" -o -name "*.test.cjs" -o -name "*.test.mjs" \) -print0 | xargs -0 -r node --test
       - name: Check website-builder JavaScript syntax
         shell: bash
         run: |
-          mapfile -d "" js_files < <(find website-builder -type f \\( -name "*.mjs" -o -name "*.cjs" \\) -print0)
-          for file in "${{"\${js_files[@]}"}}"; do node --check "$file"; done
+          find website-builder -type f \( -name "*.mjs" -o -name "*.cjs" \) -print0 | xargs -0 -r -n1 node --check
 
   automerge_agent_apply:
     # The validation job has read-only credentials and executes PR code.
