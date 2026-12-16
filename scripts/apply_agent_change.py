@@ -201,7 +201,7 @@ def test_gate(paths: list[str] | None = None) -> list[str]:
         step = ("node", "--test", *node_tests)
         result = subprocess.run(step, cwd=ROOT, text=True, capture_output=True)
         if result.returncode != 0:
-            fail("Node test gate failed\\n" + (result.stdout + result.stderr)[-3000:])
+            fail("Node test gate failed\n" + (result.stdout + result.stderr)[-3000:])
         notes.append("node --test: pass (" + str(len(node_tests)) + " files)")
     js_files = sorted((ROOT / "website-builder").rglob("*.mjs")) + sorted((ROOT / "website-builder").rglob("*.cjs"))
     for path in js_files:
@@ -404,9 +404,9 @@ def recover_failed_issue(message: str) -> None:
         note = "تغییر پس از ۳ تلاش خودکار همچنان ناموفق بود؛ برای جلوگیری از حلقهٔ بی‌پایان بسته شد. علت: " + safe_error
     else:
         attempt = attempts + 1
-        body += "\\n\\n## Automated apply recovery — attempt " + str(attempt) + "/3\\n"
+        body += "\n\n## Automated apply recovery — attempt " + str(attempt) + "/3\n"
         body += "ایجنت بعدی باید علت زیر را اصلاح کند و Patch ناموفق را تکرار نکند. علت: " + safe_error
-        body += "\\n<!-- AGENT_APPLY_RETRY: " + str(attempt) + " -->"
+        body += "\n<!-- AGENT_APPLY_RETRY: " + str(attempt) + " -->"
         github_api("PATCH", "/repos/" + REPO + "/issues/" + str(issue_number), {"body": body})
         set_parent_issue_status(issue_number, "status:ready", "open")
         note = "Patch ناموفق بود؛ تسک به‌طور خودکار به صف آماده بازگشت. تلاش " + str(attempt) + "/3. علت: " + safe_error
