@@ -5,6 +5,12 @@ on:
     # Run away from the top of the hour to reduce GitHub schedule contention.
     - cron: "17,47 * * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/bottleneck-audit-scheduler.yml"
+      - "scripts/schedule_bottleneck_audit.py"
+      - "tests/test_bottleneck_audit_scheduler.py"
 
 permissions:
   contents: read
@@ -24,6 +30,11 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+
+      - name: Validate scheduler syntax and unit tests
+        run: |
+          python3 -m py_compile scripts/schedule_bottleneck_audit.py tests/test_bottleneck_audit_scheduler.py
+          python3 -m unittest discover -s tests -p "test_bottleneck_audit_scheduler.py" -v
 
       - name: Enqueue one audit task if none is already open
         env:
