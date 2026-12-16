@@ -37,7 +37,7 @@ begin
   if p_request_id is null or p_agent_uid is null
      or p_capability_hash is null or length(p_capability_hash) <> 64
      or p_expires_at <= pg_catalog.clock_timestamp()
-     or p_expires_at > pg_catalog.clock_timestamp() + interval '11 minutes' then
+     or p_expires_at > pg_catalog.clock_timestamp() + interval '31 minutes' then
     raise exception 'invalid no-task request arguments';
   end if;
 
