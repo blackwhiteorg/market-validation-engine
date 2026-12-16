@@ -158,3 +158,13 @@ GitHub Issues مرجع یگانه وضعیت و اجرای کار است. Supaba
 - ۴۷ تسک اجرایی افزایشی برای تکمیل MVP، Production و تجاری‌سازی.
 - ۵ اقدام مالک جدید/مرتبط در این برنامه: #378، #379، #389، #390 و #391.
 - GitHub Issues مرجع یگانه وضعیت است؛ برای تعداد و وضعیت فعلی، خود Issues را بررسی کنید.
+
+## ثبت عملیاتی زنده — 2026-12-16، پس از اصلاح Gateway
+
+- Migration مربوط به رفع تداخل Claim (`claim_uid_collision_guard`) روی Supabase پروژه `hypvkvewzzbwnqoqokdx` اعمال و در migration history ثبت شد؛ RPC زنده اکنون شاخه `unique_violation` را دارد و هیچ Claim منقضی با وضعیت `claimed` باقی نمانده است.
+- Edge Function مشترک `agent-gateway` از کد شاخه `main` به نسخه ۱۳ Deploy شد؛ وضعیت Supabase برابر `ACTIVE` است. این Deploy، Runtime یا Gateway دوم ایجاد نکرد.
+- تست‌های عملیاتی Claim/Submit/No-task عمداً به ایجنت‌ها واگذار شده‌اند؛ این گزارش فقط migration history، تعریف RPC و نسخه/وضعیت Edge Function را راستی‌آزمایی می‌کند.
+- PR #525 فقط گزارش اجرای Issue #250 و Patch پیشنهادی در بلوک `AGENT_APPLY` را دارد؛ هنوز Merge یا اعمال Patch در `main` اثبات نشده است. بنابراین Issue #250 تا اعمال Patch و راستی‌آزمایی مستقل بسته نمی‌شود.
+- هم‌پوشانی برچسب‌های صف اصلاح شد: Issueهای #416 و #349 فقط `status:in-progress` دارند و از `status:ready` خارج شدند. #250 نیز برای جلوگیری از Claim تکراری به `status:in-progress` منتقل شد.
+- snapshot زنده در این بررسی: ۲۹ Issue با `status:waiting`؛ ۲ Issue با `status:in-progress` در پاسخ جست‌وجوی GitHub (#416 و #349؛ تغییر #250 ممکن است تا به‌روزرسانی index در جست‌وجو منعکس شود)؛ ۱ PR باز (#525). جست‌وجوی `ready` به‌علت تأخیر index، Issue #250 را با وجود برچسب فعلی `in-progress` نیز برگرداند؛ برچسب واقعی Issue مرجع است.
+- Owner Actionهای #378، #379، #389، #390 و #391 همچنان blocker تصمیم انسانی هستند؛ مجوز کلی اجرای فنی، جایگزین انتخاب کشور/ارز/قرارداد پرداخت، رضایت داوطلب پایلوت یا سقف هزینه/میزبانی نمی‌شود.
