@@ -192,9 +192,12 @@ def test_gate(paths: list[str] | None = None) -> list[str]:
             fail("test gate failed: " + " ".join(step[:3]) + "\n"
                  + (result.stdout + result.stderr)[-2000:])
         notes.append(" ".join(step[:3]) + ": pass")
+    node_test_roots = [ROOT / "tests", ROOT / "website-builder" / "tests"]
     node_tests = sorted(
         str(path.relative_to(ROOT))
-        for path in (ROOT / "tests").glob("*.test.*")
+        for test_root in node_test_roots
+        if test_root.exists()
+        for path in test_root.rglob("*.test.*")
         if path.suffix in {".mjs", ".cjs", ".js"}
     )
     if node_tests:
