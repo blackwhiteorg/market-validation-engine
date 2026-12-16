@@ -52,7 +52,7 @@
 
       <div class="price">
         <div class="amount">$149 one-time</div>
-        <div class="terms">Price range $99–$199 depending on scope. Delivery: three business days after the brief and form backend access. Test offer, not a promise of views, leads or sales.</div>
+        <div class="terms">Working price band $99–$199 depending on scope; list price is $299 after two accepted pilots. Delivery: three business days after the written brief and form-backend access arrive. Test offer, not a promise of views, leads or sales.</div>
       </div>
 
       <h2>What you get</h2>
@@ -70,10 +70,21 @@
 
       <h2>What is not included</h2>
       <ul>
-        <li>No traffic purchase and no promise of visits, leads or revenue.</li>
-        <li>No payment integration, no automated email and no CRM setup.</li>
-        <li>No second language, no copywriting for a new offer, no ongoing maintenance.</li>
-        <li>A/B variant test is optional and billed separately at $99.</li>
+        <li>No traffic, ads, cold outreach, posting or messaging, and no promise of visits, leads or revenue.</li>
+        <li>No lead follow-up or replies; requests go to your inbox or the contact channel you choose.</li>
+        <li>No CMS, payment integration, CRM setup, email automation or legal review.</li>
+        <li>No hosting or domain included; you own the host and domain account and pay those costs directly (about $0 to $5/month on free static hosts).</li>
+        <li>No copywriting for a new offer, no second language, no ongoing maintenance and no custom-domain changes without your approval.</li>
+        <li>Optional add-ons are priced separately and not included in $149: second page version or A/B variant +$99; second language +$59.</li>
+      </ul>
+
+      <h2>Delivery assumptions</h2>
+      <p>Before work starts, you confirm in writing:</p>
+      <ul>
+        <li>You send a written brief with the offer, audience and traffic source.</li>
+        <li>You create or already run a free form-backend account and give access, or accept a page that posts to a backend you control.</li>
+        <li>You have a public host, or accept a free static host; a custom domain is published only with your approval.</li>
+        <li>You approve the page copy and scope in writing before payment; no payment is requested until then.</li>
       </ul>
 
       <h2>What happens after you ask</h2>
@@ -116,7 +127,7 @@
           <input name="website" tabindex="-1" autocomplete="off">
         </label>
         <button id="submit-button" type="submit">Send request</button>
-        <div id="success" class="success" role="status">Request received. I will reply through your chosen channel.</div>
+        <div id="success" class="success" role="status">Request received. Reference: <span id="lead-id"></span>. I will reply through your chosen channel.</div>
         <div id="error" class="error" role="alert">The request did not go through. Please try again.</div>
       </form>
       <p class="muted">Contact details are not published in the public repository or on the page.</p>
@@ -134,6 +145,7 @@
       const submit = document.getElementById("submit-button");
       const success = document.getElementById("success");
       const error = document.getElementById("error");
+      const leadId = document.getElementById("lead-id");
       const intentField = form.elements.intent;
       const params = new URLSearchParams(location.search);
       label.textContent = experimentId;
@@ -164,7 +176,7 @@
         if (!experimentId || experimentId === "replace-with-experiment-id") return;
         fetch(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
           body: JSON.stringify({ action: "event", event_type: eventType, ...context() }),
           keepalive: true
         }).catch(() => {});
@@ -195,11 +207,15 @@
         }
         submit.disabled = true;
         const values = new FormData(form);
-        const idempotencyKey = crypto.randomUUID();
+        let idempotencyKey = sessionStorage.getItem("lead_idempotency_key") || "";
+        if (!idempotencyKey) {
+          idempotencyKey = crypto.randomUUID();
+          sessionStorage.setItem("lead_idempotency_key", idempotencyKey);
+        }
         try {
           const response = await fetch(endpoint, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "text/plain;charset=UTF-8" },
             body: JSON.stringify({
               action: "lead",
               ...context(),
@@ -214,9 +230,12 @@
             })
           });
           const result = await response.json().catch(() => ({}));
-          if (!response.ok || result.ok !== true) throw new Error(result.error || "submit_failed");
+          const leadIdValue = typeof result.lead_id === "string" ? result.lead_id.trim() : "";
+          if (!response.ok || result.ok !== true || !leadIdValue) throw new Error(result.error || "submit_failed");
           form.reset();
+          leadId.textContent = leadIdValue;
           success.style.display = "block";
+          sessionStorage.removeItem("lead_idempotency_key");
         } catch {
           error.style.display = "block";
         } finally {
