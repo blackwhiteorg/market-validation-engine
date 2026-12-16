@@ -197,6 +197,31 @@ function validateNoTaskProposal(report: string): string | null {
           || value.some((item) => typeof item !== 'string' || item.trim().length < 5
             || item.length > 800)) return 'agent_task_' + field + '_invalid';
     }
+    const constraints = task.constraints === undefined ? [] : task.constraints;
+    if (!Array.isArray(constraints) || constraints.length > 12
+        || constraints.some((item) => typeof item !== 'string' || item.trim().length < 5
+          || item.length > 800)) return 'agent_task_constraints_invalid';
+    if (task.priority === 'P0') {
+      if (!['pilot', 'paid'].includes(String(task.outcome_stage))
+          || typeof task.priority_evidence !== 'string'
+          || task.priority_evidence.trim().length < 10
+          || task.priority_evidence.length > 500) return 'agent_task_p0_evidence_invalid';
+    }
+    const dependencies = task.depends_on === undefined ? [] : task.depends_on;
+    if (!Array.isArray(dependencies) || dependencies.length > 5
+        || dependencies.some((item) => typeof item !== 'string' || !keyPattern.test(item))
+        || new Set(dependencies).size !== dependencies.length
+        || dependencies.includes(task.task_key)) return 'agent_task_dependencies_invalid';
+    if (task.experiment_id && (typeof task.experiment_id !== 'string'
+        || !keyPattern.test(task.experiment_id))) return 'agent_task_experiment_id_invalid';
+    if (task.market !== undefined && task.market !== ''
+        && (typeof task.market !== 'string' || task.market.length > 120)) {
+      return 'agent_task_market_invalid';
+    }
+    if (task.language !== undefined && task.language !== ''
+        && (typeof task.language !== 'string' || task.language.length > 40)) {
+      return 'agent_task_language_invalid';
+    }
     keys.add(task.task_key);
   }
   return null;
