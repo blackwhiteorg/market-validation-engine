@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>داشبورد — سایت‌های من</title>
+<style>
+:root{--bg:#f1f4fa;--sf:#fff;--ink:#0f1b2d;--mu:#55637a;--ln:#dfe6f0;--br:#2f55d4;--er:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0}
+.brand{font-weight:700}h1{font-size:1.4rem;margin:.4em 0}h2{font-size:1.05rem;margin:.2em 0}
+.mu{color:var(--mu)}.hide{display:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--br);background:var(--br);color:#fff;font:inherit;cursor:pointer;text-decoration:none}
+.btn.ghost{background:var(--sf);color:var(--br)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:16px}
+.site{display:flex;flex-direction:column;gap:6px}.site .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tag{font-size:.8rem;background:#e9efff;border-radius:99px;padding:2px 10px}.tag.draft{background:#fff7e0}.tag.archived{background:#eef1f5}
+.meta{font-size:.85rem;color:var(--mu)}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.alert{border:1px solid var(--er);background:#fef3f2;color:var(--er);border-radius:10px;padding:10px 12px;margin:10px 0}
+.skel{background:linear-gradient(90deg,#e8edf5,#f5f7fb,#e8edf5);border-radius:8px;height:1em;animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.5}}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px}
+@media(min-width:720px){.grid{grid-template-columns:repeat(2,1fr)}.wrap{padding:24px}}
+@media(min-width:1000px){.grid{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a class="brand" href="./dashboard.html">سایت‌ساز</a><button id="logout" class="btn ghost hide" type="button">خروج</button></header>
+<h1>سایت‌های من</h1>
+<div id="cd" class="hide">
+  <div id="cd-msg" class="alert" role="alert"></div>
+  <div class="actions"><button id="cd-retry" class="btn" type="button">تلاش دوباره</button></div>
+</div>
+<section id="loading" aria-busy="true">
+  <p class="mu">در حال بارگذاری…</p>
+  <div class="grid">
+    <div class="card"><div class="skel"></div><div class="skel" style="width:60%;margin-top:8px"></div></div>
+    <div class="card"><div class="skel"></div><div class="skel" style="width:60%;margin-top:8px"></div></div>
+  </div>
+</section>
+<section id="empty" class="card hide">
+  <h2>هنوز سایتی نساخته‌اید</h2>
+  <p class="mu">با توضیح کسب‌وکارتان، اولین سایت را بسازید.</p>
+  <div class="actions"><a id="empty-create" class="btn" href="./onboarding.html">ساخت سایت</a></div>
+</section>
+<section id="list-wrap" class="hide">
+  <div class="actions"><a id="create" class="btn" href="./onboarding.html">ساخت سایت</a></div>
+  <div id="list" class="grid"></div>
+  <nav class="pager" aria-label="صفحه‌بندی">
+    <button id="prev" class="btn ghost" type="button">صفحه قبل</button>
+    <span id="pageinfo" class="meta"></span>
+    <button id="next" class="btn ghost" type="button">صفحه بعد</button>
+  </nav>
+</section>
+</div>
+<script src="./dashboard.js" defer></script>
+</body>
+</html>
