@@ -208,7 +208,7 @@ def test_gate(paths: list[str] | None = None) -> list[str]:
         step = ("node", "--check", str(path))
         result = subprocess.run(step, cwd=ROOT, text=True, capture_output=True)
         if result.returncode != 0:
-            fail("Node syntax check failed for " + str(path.relative_to(ROOT)) + "\\n" + result.stderr[-1500:])
+            fail("Node syntax check failed for " + str(path.relative_to(ROOT)) + "\n" + result.stderr[-1500:])
     if js_files:
         notes.append("Node syntax: pass (" + str(len(js_files)) + " files)")
     return notes
@@ -396,7 +396,7 @@ def recover_failed_issue(message: str) -> None:
         return
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
     body = str(issue.get("body") or "")
-    retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\\d+) -->", body)
+    retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\d+) -->", body)
     attempts = int(retries[-1]) if retries else 0
     safe_error = str(message)[:1000]
     if attempts >= 2:
