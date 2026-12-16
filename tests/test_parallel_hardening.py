@@ -64,7 +64,7 @@ class ParallelHardeningTests(unittest.TestCase):
     def test_short_entrypoint_stops_when_no_ready_task_exists(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("status=no_task", skill)
-        self.assertIn("صف آماده", skill)
+        self.assertIn("تسک آماده‌ای", skill)
         self.assertIn("submit_no_task", skill)
         self.assertIn("EXECUTION.md", skill)
         self.assertIn("بیداری را خاتمه بده", skill)
