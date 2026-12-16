@@ -1,6 +1,6 @@
 ---
 name: agent-entrypoint
-version: 3.4.0
+version: 3.5.0
 repository: blackwhiteorg/market-validation-engine
 language: Persian by default
 ---
@@ -30,8 +30,7 @@ language: Persian by default
 
 ## مرحلهٔ دوم: بررسی پاسخ
 
-- اگر `status=no_task` بود، اجرای بیکار را اعلام نکن. وجود `no_task_request.request_id`، `no_task_request.ticket` و `no_task_request.expires_at` را بررسی کن. این مجوز فقط برای همین `AGENT_UID` و فقط یک بار قابل استفاده است. سپس فایل `EXECUTION.md` را کامل بخوان و بخش «جایگزینی صف خالی» را اجرا کن.
-- اگر پاسخ `no_task` فاقد `no_task_request` بود، Gateway و Skill هم‌نسخه نیستند؛ مسیر جدید را جعل نکن و وضعیت `no_task_intake_unavailable` را گزارش کن.
+- اگر `status=no_task` بود، یعنی اکنون تسک آماده‌ای در صف مشترک وجود ندارد. همان‌جا این بیداری را با وضعیت `no_task` خاتمه بده. فیلدهای احتمالی `no_task_request` را نادیده بگیر؛ آن‌ها را ذخیره، چاپ، ارسال یا مصرف نکن. نقشه‌راه و Issueها را برای ساخت تسک جدید اسکن نکن و `submit_no_task` را فراخوانی نکن. تسک‌های `waiting`، `review` یا `claimed` همچنان در بک‌لاگ وجود دارند و `no_task` به معنی خالی‌بودن کل بک‌لاگ نیست.
 - اگر `status=claimed` بود، `agent_uid`، `claim_id`، `ticket`، `expires_at` و تمام شیء `task` را نگه دار. سپس فایل زیر را کامل بخوان و طبق آن عمل کن:
 
 `https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/EXECUTION.md`
@@ -42,4 +41,4 @@ language: Persian by default
 
 این ورودی فقط Claim اول را انجام می‌دهد. بعد از گزارش موفق هر تسک، فایل `EXECUTION.md` به تو می‌گوید چگونه با همان `AGENT_UID` تسک بعدی را به‌صورت ترتیبی Claim کنی. برای هر Claim جدید، `claim_id` و `ticket` تازه دریافت می‌کنی. هرگز دو تسک را هم‌زمان Claim نکن.
 
-`no_task` یعنی صف آماده خالی است، نه پایان خودکار کار. طبق `EXECUTION.md` صف و نقشه‌راه را بررسی کن و در صورت وجود کار واقعی، آن را از مسیر امن `submit_no_task` به صف اضافه کن. هرگز صرفاً برای مشغول نگه داشتن ایجنت‌ها کار صوری نساز.
+`no_task` یعنی اکنون تسک آماده‌ای برای Claim وجود ندارد؛ این وضعیت به معنی خالی‌بودن کل بک‌لاگ نیست. در این حالت بیداری را خاتمه بده و منتظر Claim بعدی در بیداری مستقل بمان. ساخت تسک ادامه فقط پس از اجرای واقعی یک تسک و از طریق بلوک `AGENT_TASKS` مجاز است.
