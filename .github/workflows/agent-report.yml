@@ -44,7 +44,7 @@ jobs:
       - name: Run Node tests
         shell: bash
         run: |
-          find tests -maxdepth 1 -type f \( -name "*.test.js" -o -name "*.test.cjs" -o -name "*.test.mjs" \) -print0 | xargs -0 -r node --test
+          find tests website-builder/tests -type f \( -name "*.test.js" -o -name "*.test.cjs" -o -name "*.test.mjs" \) -print0 | xargs -0 -r node --test
       - name: Check website-builder JavaScript syntax
         shell: bash
         run: |
