@@ -1,60 +1,130 @@
 # وضعیت اجرایی سایت‌ساز
 
-آخرین به‌روزرسانی: 2026-12-15
+آخرین به‌روزرسانی: 2026-12-16
 
-## وضعیت کلان
+## وضعیت کلان واقعی
 
-| بخش | وضعیت واقعی | شاهد / محدودیت |
+| حوزه | وضعیت | شاهد / محدودیت |
 |---|---|---|
-| مسیر امن توسعه BUILDER | فعال | PR #296 ادغام شده؛ `website-builder/**` فقط review است، نه auto |
-| پایه مستندات سایت‌ساز | در main | PR #222 ادغام شده |
-| مدل داده چندمستاجری و مالکیت | طراحی تکمیل | Issue #227 بسته‌شده |
-| مدل تهدید امنیتی | طراحی تکمیل | Issue #229 بسته‌شده |
-| قرارداد API و احراز هویت | طراحی تکمیل | Issues #230 و #231 بسته‌شده |
-| قرارداد Renderer مشترک | طراحی تکمیل | Issue #233 بسته‌شده |
-| قرارداد رسانه و فایل | طراحی تکمیل | Issue #232 بسته‌شده |
-| قابلیت انتقال و خروجی سایت | طراحی تکمیل | Issue #239 بسته‌شده |
-| قرارداد انتشار، Preview و Rollback | طراحی تکمیل | Issue #235 بسته‌شده |
-| قرارداد Agent-Site | طراحی تکمیل | Issue #236 بسته‌شده |
-| ماتریس تست امنیت و جداسازی | طراحی تکمیل | Issue #237 بسته‌شده؛ طرح آزمون است، نه اجرای تست روی Backend واقعی |
-| UX پنل مشتری | طراحی تکمیل | Issue #234 بسته‌شده |
-| Prototypeهای UI | ۵ بخش آماده بازبینی | داشبورد، onboarding، فضای سایت، گالری قالب و مرکز ثبت/پیگیری درخواست |
-| Cloudflare Token | معتبر و فعال | [Preflight موفق](https://github.com/blackwhiteorg/market-validation-engine/actions/runs/49568483326)؛ فقط READ برای Workers Scripts و D1 Metadata |
-| Backend/API/Renderer واقعی | هنوز پیاده‌سازی نشده | Worker، D1، Storage و API محصول ساخته نشده‌اند |
-| احراز هویت واقعی و داده مشتری | هنوز پیاده‌سازی نشده | Prototypeها داده واقعی ذخیره نمی‌کنند |
-| انتشار عمومی Prototype | Pages روی main فعال است؛ پیش‌نمایش جدید در شاخه مستقل | برای نمایش UI جدید، Pages source باید `gh-pages / (root)` شود؛ [تنظیمات Pages](https://github.com/blackwhiteorg/market-validation-engine/settings/pages) |
-| دامنه اختصاصی و انتشار سایت مشتری | عمداً عقب افتاده | DNS، TLS و دامنه تا زمان نیاز MVP انجام نمی‌شوند |
+| طراحی محصول و مرزبندی | تکمیل‌شده | طرح جامع در `docs/website-builder-plan.md`؛ فازهای ممیزی و قراردادها در Issueهای بسته‌شده |
+| مسیر توسعه کد BUILDER | بازبینی‌محور | PR #296 مسیر `website-builder/**` را فقط در tier=review مجاز کرده؛ auto-apply نیست |
+| UI Prototype | موجود؛ چند بخش بازطراحی شده | پنج صفحه ایستا در `docs/website-builder-ui/`; #325/#354? بازبینی صفحه‌به‌صفحه بر اساس وضعیت Issues انجام شود |
+| API اولیه | در بازبینی، ناقص | Issue #244 گزارش partial دارد؛ PR #320 باز و ادغام‌نشده است |
+| وضعیت PR #320 | نیازمند بازبینی/CI | PR شامل API، Store حافظه‌ای و تست است؛ GitHub Actions run #49617113289 با conclusion=action_required و commit status=pending دیده شد؛ موفقیت CI تأیید نشده |
+| ذخیره‌سازی پایدار | هنوز ساخته نشده/اثبات نشده | PR #320 فقط in-memory store دارد؛ D1 یا دیتابیس Production ایجاد نشده |
+| Auth و ownership واقعی | در حال توسعه/تأییدنشده | کد اولیه در PR #320 هست؛ تا Merge، پیاده‌سازی پایدار و تست security تأیید نشود |
+| Renderer و سه قالب | هنوز پیاده‌سازی و پذیرش نشده | تسک‌های جزئی و gate در صف ثبت شده‌اند |
+| پنل واقعی متصل به API | هنوز پیاده‌سازی و پذیرش نشده | Prototype ایستا با پنل تولیدی متصل به API متفاوت است |
+| Gateway/Skill bridge | قرارداد طراحی شده؛ چرخه واقعی BUILDER هنوز اثبات نشده | همان Gateway و Skill مشترک حفظ می‌شوند؛ هیچ Gateway/Skill دومی ساخته نشده |
+| Preview، approval، publish و rollback | طراحی‌شده؛ پیاده‌سازی تأییدنشده | تست واقعی release هنوز لازم است |
+| Export، backup و restore | قرارداد طراحی‌شده؛ اجرای واقعی تأییدنشده | تست round-trip و restore آزمایشگاهی لازم است |
+| E2E و pilot واقعی | انجام‌نشده | نیازمند تکمیل فازها و رضایت داوطلب |
+| دامنه و میزبانی Production | انجام‌نشده | `ai.chabooksaz.ir` و `sites.chabooksaz.ir` به سرویس سایت‌ساز متصل و TLS آن تأیید نشده‌اند |
+| Cloudflare | فقط دسترسی خواندنی قبلی تأیید شده | Workers Scripts و D1 Metadata در preflight قبلی HTTP 200؛ این دسترسی مجوز ساخت منابع یا DNS نیست |
+| هزینه و زیرساخت | بدون هزینه/منبع جدید | Worker، D1، Storage، DNS، سرویس پولی یا production deployment جدید در این عملیات ساخته/تغییر نشده است |
 
-## تسک‌های آماده Claim
+## بک‌لاگ اجرای کامل
 
-- #238 — طراحی سه قالب اولیه سایت شرکتی، کاتالوگ و فروشگاه ساده
-- #240 — طراحی مانیتورینگ، بکاپ و بازیابی
-- #244 — پیاده‌سازی API و داده پایه؛ پیش‌نیازهای طراحی و Owner Gate تکمیل شده‌اند
+GitHub Issues مرجع یگانه وضعیت و اجرای کار است. این سند فقط نقشه راه و راهنمای خواندن صف است؛ وضعیت تسک‌ها را از روی لینک‌های Issue و برچسب‌های واقعی بررسی کنید، نه از روی این فایل.
 
-تسک‌های بعدی Renderer، پنل، اتصال Gateway/Skill، انتشار و خروجی سایت تا تکمیل وابستگی‌های واقعی خود در حالت waiting می‌مانند.
+### 1. تصمیم نهایی بستر و اقتصاد
+- [#339 — ارزیابی نهایی میزبان، دیتابیس و سقف هزینه](https://github.com/blackwhiteorg/market-validation-engine/issues/339) — آماده Claim
 
-## تصمیم‌های اجرایی ثابت
+### 2. تکمیل API، داده و امنیت
+- [#244 — API و داده پایه](https://github.com/blackwhiteorg/market-validation-engine/issues/244) — بازبینی؛ وابسته به تصمیم/تأیید کد PR #320
+- [#340 — ذخیره‌سازی پایدار و schema](https://github.com/blackwhiteorg/market-validation-engine/issues/340)
+- [#341 — احراز هویت، نشست و نقش‌های اعضا](https://github.com/blackwhiteorg/market-validation-engine/issues/341)
+- [#342 — API مدیریت سایت، صفحه و تنظیمات](https://github.com/blackwhiteorg/market-validation-engine/issues/342)
+- [#343 — درخواست مشتری و تاریخچه تسک](https://github.com/blackwhiteorg/market-validation-engine/issues/343)
+- [#344 — API امن رسانه و فایل](https://github.com/blackwhiteorg/market-validation-engine/issues/344)
+- [#345 — آزمون API و جداسازی چندمستاجری](https://github.com/blackwhiteorg/market-validation-engine/issues/345)
 
-- یک مخزن، یک Gateway و یک Skill مشترک؛ وظایف MARKET و BUILDER از هم تفکیک می‌شوند.
-- GitHub Pages فقط میزبان فایل‌های ایستا است؛ API، احراز هویت، دیتابیس و اجرای ایجنت مستقل‌اند.
-- درخواست مشتری باید به وظیفه قابل پیگیری تبدیل شود؛ چت دائمی مستقیم با ایجنت وجود ندارد.
-- داده مشتری و متن اصلی درخواست نباید وارد Issue، PR یا گزارش عمومی شود.
-- همه عملیات خصوصی با کنترل مالکیت سمت سرور و جداسازی site_id انجام می‌شود.
-- هیچ Worker، D1، Storage، DNS، سرویس پولی یا سایت مشتری بدون نیاز و تأیید جداگانه ایجاد نمی‌شود.
+### 3. موتور Renderer و سه نوع سایت MVP
+- [#346 — resolver میزبان/مسیر](https://github.com/blackwhiteorg/market-validation-engine/issues/346)
+- [#347 — schema محتوا و registry قالب/اجزا](https://github.com/blackwhiteorg/market-validation-engine/issues/347)
+- [#348 — قالب تولیدی شرکتی و کاتالوگ](https://github.com/blackwhiteorg/market-validation-engine/issues/348)
+- [#349 — فروشگاه ساده](https://github.com/blackwhiteorg/market-validation-engine/issues/349)
+- [#350 — رسانه، SEO، cache و صفحات خطا](https://github.com/blackwhiteorg/market-validation-engine/issues/350)
+- [#351 — آزمون نهایی Renderer و جداسازی سایت‌ها](https://github.com/blackwhiteorg/market-validation-engine/issues/351)
+- [#247 — دروازه یکپارچه‌سازی و پذیرش Renderer](https://github.com/blackwhiteorg/market-validation-engine/issues/247)
 
-## وضعیت Cloudflare و هزینه
+### 4. پنل واقعی مشتری
+- [#352 — Landing، ورود و onboarding متصل به API](https://github.com/blackwhiteorg/market-validation-engine/issues/352)
+- [#353 — داشبورد و فهرست سایت‌ها](https://github.com/blackwhiteorg/market-validation-engine/issues/353)
+- [#354 — فرایند ساخت سایت و انتخاب قالب](https://github.com/blackwhiteorg/market-validation-engine/issues/354)
+- [#355 — مرکز درخواست و تاریخچه اجرا](https://github.com/blackwhiteorg/market-validation-engine/issues/355)
+- [#356 — فضای سایت و پیش‌نمایش/نسخه‌ها](https://github.com/blackwhiteorg/market-validation-engine/issues/356)
+- [#357 — تست responsive و دسترس‌پذیری](https://github.com/blackwhiteorg/market-validation-engine/issues/357)
+- [#248 — دروازه یکپارچه‌سازی و پذیرش پنل](https://github.com/blackwhiteorg/market-validation-engine/issues/248)
 
-- توکن account-owned معتبر و فعال است.
-- Workers Scripts و D1 Metadata فقط‌خواندنی با HTTP 200 تأیید شده‌اند.
-- این نتیجه مجوز ساخت یا تغییر منبع، Zone یا DNS نیست.
-- هیچ منبع Cloudflare یا هزینه‌ای ایجاد نشده است.
+### 5. اتصال به ایجنت‌های مشترک MARKET/BUILDER
+- [#358 — آداپتور خصوصی درخواست مشتری به Task](https://github.com/blackwhiteorg/market-validation-engine/issues/358)
+- [#359 — اتصال به همان Gateway و Skill مشترک](https://github.com/blackwhiteorg/market-validation-engine/issues/359)
+- [#360 — جلوگیری اتمیک از تسک تکراری در submit هم‌زمان](https://github.com/blackwhiteorg/market-validation-engine/issues/360)
+- [#361 — تست Claim، Submit، پیشرفت و رگرسیون MARKET](https://github.com/blackwhiteorg/market-validation-engine/issues/361)
+- [#249 — دروازه یکپارچه‌سازی Agent bridge](https://github.com/blackwhiteorg/market-validation-engine/issues/249)
 
-## معیارهای غیرقابل حذف برای MVP
+### 6. Preview، انتشار و Rollback
+- [#362 — snapshot نسخه و build مستقل](https://github.com/blackwhiteorg/market-validation-engine/issues/362)
+- [#363 — Preview خصوصی و دسترسی موقت](https://github.com/blackwhiteorg/market-validation-engine/issues/363)
+- [#364 — تأیید مشتری و انتشار اتمیک](https://github.com/blackwhiteorg/market-validation-engine/issues/364)
+- [#365 — Rollback، audit و تست شکست](https://github.com/blackwhiteorg/market-validation-engine/issues/365)
+- [#250 — دروازه پذیرش Release pipeline](https://github.com/blackwhiteorg/market-validation-engine/issues/250)
 
-- تمام داده‌های وابسته به سایت دارای site_id باشند.
-- مالکیت و نقش کاربر در سمت سرور کنترل شود.
-- دسترسی متقاطع بین دو سایت به‌صورت منفی آزموده شود.
-- Preview خصوصی و از نسخه عمومی جدا باشد.
-- انتشار فقط با تأیید صریح صاحب سایت انجام شود.
-- Rollback به نسخه سالم قابل آزمایش باشد.
-- هیچ ادعای تکمیل بدون تست و شاهد قابل مشاهده ثبت نشود.
+### 7. خروجی، انتقال، پشتیبان‌گیری و پایش
+- [#366 — Export manifest و بسته قابل انتقال](https://github.com/blackwhiteorg/market-validation-engine/issues/366)
+- [#367 — Import امن و آزمون round-trip](https://github.com/blackwhiteorg/market-validation-engine/issues/367)
+- [#368 — Backup، retention و Restore](https://github.com/blackwhiteorg/market-validation-engine/issues/368)
+- [#369 — Monitoring و لاگ امن](https://github.com/blackwhiteorg/market-validation-engine/issues/369)
+- [#251 — دروازه پذیرش Export و Operations](https://github.com/blackwhiteorg/market-validation-engine/issues/251)
+
+### 8. راستی‌آزمایی MVP و پایلوت
+- [#370 — آزمون سرتاسری ساخت تا انتشار](https://github.com/blackwhiteorg/market-validation-engine/issues/370)
+- [#371 — آزمون امنیت و جداسازی دو مشتری](https://github.com/blackwhiteorg/market-validation-engine/issues/371)
+- [#372 — آزمون مرورگر، موبایل/دسکتاپ و بازیابی](https://github.com/blackwhiteorg/market-validation-engine/issues/372)
+- [#378 — اقدام مالک: تأیید داوطلبان پایلوت](https://github.com/blackwhiteorg/market-validation-engine/issues/378)
+- [#373 — اجرای پایلوت رضایت‌محور](https://github.com/blackwhiteorg/market-validation-engine/issues/373)
+- [#252 — دروازه نهایی Go/No-Go MVP](https://github.com/blackwhiteorg/market-validation-engine/issues/252)
+
+### 9. آمادگی تجاری و Production
+- [#374 — سنجش مصرف و اعمال سقف پلن](https://github.com/blackwhiteorg/market-validation-engine/issues/374)
+- [#375 — ممیزی read-only دامنه، TLS و مسیریابی](https://github.com/blackwhiteorg/market-validation-engine/issues/375)
+- [#376 — ممیزی امنیت، حریم خصوصی و آمادگی عملیاتی](https://github.com/blackwhiteorg/market-validation-engine/issues/376)
+- [#379 — اقدام مالک: مجوز میزبان، DNS، سقف هزینه و انتشار](https://github.com/blackwhiteorg/market-validation-engine/issues/379)
+- [#377 — اتصال میزبان و Smoke Test فقط پس از مجوز](https://github.com/blackwhiteorg/market-validation-engine/issues/377)
+- [#253 — دروازه نهایی آمادگی تولید و تحویل تجاری](https://github.com/blackwhiteorg/market-validation-engine/issues/253)
+
+## منطق صف و جلوگیری از تکرار
+
+- GitHub Issues تنها منبع حقیقت برای backlog اجرایی است؛ Supabase فقط Claim/lease/progress مربوط به Gateway را نگه می‌دارد و نسخه دوم backlog نیست.
+- تسک‌های دارای پیش‌نیاز حل‌نشده با `status:waiting` باقی می‌مانند؛ publisher پس از بسته‌شدن پیش‌نیاز با `status:done` آن‌ها را آزاد می‌کند.
+- Task key یکتا با marker `MVE_TASK_KEY` هویت پایدار تسک است. تسک جدید باید خروجی مستقل داشته باشد؛ عنوان متفاوت به‌تنهایی مجوز تکرار نیست.
+- ایجنت‌ها در حالت `no_task` دیگر backlog را اسکن یا task پیشنهاد نمی‌کنند. این یعنی «الان کار آماده نیست»، نه «کل پروژه تمام شده».
+- follow-up فقط پس از اجرای واقعی یک تسک و با بلوک `AGENT_TASKS` ساخته می‌شود.
+- اصلاح race هم‌زمان publisher در #360 ثبت شده؛ تا زمان تکمیل و تست آن، خطر race باید در نظر گرفته شود.
+- تسک‌های MARKET و BUILDER در همان repo و Gateway باقی می‌مانند، ولی عنوان/Objective آن‌ها نوع پروژه را مشخص می‌کند.
+
+## تعریف تکمیل کامل سایت‌ساز
+
+تا زمانی که همه موارد زیر با evidence پاس نشده‌اند، سایت‌ساز «کامل» یا «آماده فروش» نیست:
+1. API و ذخیره‌سازی پایدار، احراز هویت و کنترل نقش/مالکیت.
+2. تست منفی cross-tenant برای تمام داده‌ها، فایل‌ها، درخواست‌ها، preview، export و cache.
+3. یک Renderer مشترک با سه archetype تولیدی: شرکتی، کاتالوگ و فروشگاه ساده.
+4. پنل فارسی واقعی، ثبت‌نام، ایجاد سایت، ثبت درخواست و پیگیری.
+5. چرخه واقعی BUILDER از طریق Gateway/Skill مشترک، با حفظ مسیر MARKET و بدون نشت داده خصوصی.
+6. نسخه‌بندی، preview خصوصی، approval، publish اتمیک و rollback.
+7. Export/Import، backup/restore و پایش/لاگ امن.
+8. E2E روی سه نوع سایت، تست مرورگر و بازیابی.
+9. پایلوت واقعی فقط با داوطلبان دارای رضایت صریح.
+10. کنترل مصرف/هزینه، بررسی دامنه/TLS و ممیزی امنیتی.
+11. اتصال Production و انتشار فقط پس از Owner Approval، سقف هزینه و تأیید جداگانه.
+12. گزارش نهایی GO فقط با evidence؛ موارد نامعلوم یا blocker باید NO-GO بمانند.
+
+## تصمیم‌های ثابت و محدودیت‌ها
+
+- یک مخزن، یک Gateway و یک Skill مشترک؛ MARKET و BUILDER دو نوع پروژه مستقل‌اند.
+- مشتری GitHub، Supabase، Branch، PR و جزئیات فنی را نمی‌بیند.
+- Runtime بیرونی ایجنت‌ها خارج از محصول است؛ Runtime جدید یا scheduler نساز.
+- پرداخت آنلاین در MVP خارج از محدوده است مگر تصمیم و مجوز جداگانه.
+- بودجه پیش‌فرض صفر؛ هیچ خرید یا منبع هزینه‌دار بدون تأیید.
+- هیچ DNS، Worker، D1، Storage، Secret یا Deploy عمومی بدون تأیید صریح تغییر نکند.
