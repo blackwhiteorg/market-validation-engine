@@ -5,3 +5,11 @@
 - مالکیت سمت سرور اعمال می‌شود؛ پنل فقط `GET /sites` را با نشست صدا می‌زند و `user_id`/`site_id` از ورودی نمی‌گیرد. متن‌ها با `textContent` درج می‌شوند.
 - خروج با `POST /auth/logout` و `X-CSRF-Token` از کوکی `mve_csrf`؛ چیزی در `localStorage` ذخیره نمی‌شود.
 - لینک ساخت سایت به `onboarding.html` و لینک هر کارت به `site-workspace.html?id=...` است؛ این دو صفحه در این تسک ساخته نشده‌اند. اجرای مرورگری و اتصال به بک‌اند واقعی بررسی نشده است.
+
+## اتصال ویزارد به ذخیره قالب و همگام‌سازی داشبورد (#519)
+
+- `site-creation-wizard.html` پس از `POST /sites` با `persistCreatedSiteTemplate` از `template-persistence.js` قالب انتخابی را با `PUT /sites/{id}/settings` ذخیره می‌کند. `createSiteCreationFlow` در `site-creation-wiring.js` این جریان را مدیریت می‌کند.
+- رویداد `mve:site-created` فقط پس از ذخیره موفق قالب روی `window` ارسال می‌شود و `detail` آن سایت ذخیره‌شده با `settings_version` است.
+- اگر ذخیره قالب خطا بدهد، پیام فارسی نمایش داده می‌شود و دکمه «تلاش دوباره برای ذخیره قالب» فقط `PUT settings` را دوباره انجام می‌دهد؛ `POST /sites` دوباره صدا زده نمی‌شود.
+- `dashboard.js` شنونده `mve:site-created` است و با دریافت رویداد، `GET /sites?page=1&per_page=12` را دوباره می‌خواند و فهرست را فقط از پاسخ سرور می‌سازد.
+- تست آفلاین این اتصال در `tests/panel-template-wiring.test.mjs` است.
