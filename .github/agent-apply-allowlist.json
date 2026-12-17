@@ -14,7 +14,10 @@
     ".env*",
     "**/.env*",
     "**/*.pem",
-    "**/*.key"
+    "**/*.key",
+    "skills/**",
+    "scripts/publish_agent_tasks.py",
+    "scripts/publish_agent_backlog.py"
   ],
   "review": [],
   "auto": [
@@ -23,9 +26,6 @@
     "supabase/functions/lead-capture/**",
     "templates/**",
     "tests/**",
-    "website-builder/**",
-    "skills/agent-entrypoint/SKILL.md",
-    "scripts/publish_agent_tasks.py",
-    "scripts/publish_agent_backlog.py"
+    "website-builder/**"
   ]
 }
