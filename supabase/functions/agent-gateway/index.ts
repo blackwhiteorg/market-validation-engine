@@ -715,7 +715,7 @@ async function submitNoTask(
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
   if (req.method !== 'POST') {
     return reply(405, { ok: false, error: 'method_not_allowed' });
