@@ -1,0 +1,15 @@
+diff --git a/website-builder/IMPLEMENTATION-STATUS.md b/website-builder/IMPLEMENTATION-STATUS.md
+--- a/website-builder/IMPLEMENTATION-STATUS.md
++++ b/website-builder/IMPLEMENTATION-STATUS.md
+@@ -180,3 +180,11 @@
+ - برای جلوگیری از Done کاذب، #250، #349 و #416 به `status:ready` بازگردانده شدند و روی هر Issue علت دقیق شکست و الزام تولید Patch تازه از آخرین main ثبت شد. PR گزارش قدیمی #525 بسته شد و به‌عنوان کد ادغام‌شده محسوب نمی‌شود.
+ - دو Issue دیگر (#531 و #546) که هم‌زمان `status:ready` و `status:in-progress` داشتند، به‌صورت انحصاری `status:in-progress` شدند تا Claim تکراری ممکن نباشد.
+ - نتیجه عملیاتی: ایجنت‌ها کار را دریافت کرده و تلاش کرده‌اند؛ گلوگاه فعلی کیفیت Patch و استحکام مسیر publish/apply است. تغییر اسکریپت‌های محافظت‌شده publisher/apply خارج از allowlist خودکار است و باید از مسیر نگهداری مستقل انجام شود.
++
++## مسیرهای HTTP تکمیلی انتشار/تأیید/audit و آداپتور D1 پیش‌نمایش — 2026-12-16 (offline only)
++
++- مسیرهای `GET /sites/:id/releases` (هر عضو سایت)، `GET /sites/:id/approvals/:aid`، `POST /sites/:id/approvals/:aid/revoke`، `DELETE /sites/:id/approvals/:aid` و `GET /sites/:id/audit` (فقط owner) با همان احراز هویت، CSRF و جداسازی سایت اضافه شدند؛ کاربر غیرعضو و cross-site پاسخ 404 و نقش ناکافی 403 می‌گیرد.
++- مسیرهای `GET /sites/:id/previews/:rid` و `POST /sites/:id/previews/:rid/token` برای owner/editor اضافه شدند و پاسخ توکن `noindex: true`، `site_id`، وضعیت و `expires_at` دارد؛ metadata پیش‌نمایش فقط انقضای نزدیک‌ترین توکن معتبر را برمی‌گرداند و توکن خام را افشا نمی‌کند.
++- آداپتور `src/d1-preview-adapter.mjs` قراردادهای `releases`، `saveToken`، `tokenByHash`، `latestToken`، `revokeToken`، `revokeRelease` و `assets` را پیاده می‌کند (همراه با ترکیب آن با `createD1ReleaseStore` و `createD1Store` در تست‌ها)؛ فقط `token_hash` SHA-256 ذخیره می‌شود، درج تکراری 409 می‌دهد و `releases` فیلد `release_id` را برای سرویس پیش‌نمایش نگاشت می‌کند.
++- `publish` توکن‌های نسخه منتشرشده را قابل resolve نمی‌کند (وضعیت release) و `rollback` همه توکن‌های فعال نسخه برگشتی را `revoked_at` می‌زند؛ audit رویداد `preview.token_revoked` را بدون توکن خام ثبت می‌کند.
++- تست‌های آفلاین جدید `tests/d1-release-preview-http.test.mjs` (2 تست) و کل مجموعه `tests/*.test.mjs` (83 تست) با `node:sqlite` پاس شدند؛ این شواهد آفلاین است و D1/Cloudflare واقعی یا deploy آزمایش نشد. این تغییر روی Patch #574 سوار است و باید بعد از آن اعمال شود.
