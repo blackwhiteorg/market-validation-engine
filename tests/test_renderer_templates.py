@@ -55,6 +55,37 @@ def catalog_snapshot():
     }
 
 
+def shop_snapshot():
+    return {
+        "schema_version": 1, "site_type": "shop",
+        "content": {
+            "business": {"name": "فروشگاه نمونه (غیرواقعی)", "contact": {"phone": "021-0001"}},
+            "categories": [{"slug": "cat-a", "name": "دسته الف"}, {"slug": "empty-cat", "name": "خالی"}],
+            "products": [
+                {"slug": "p1", "name": "محصول ۱", "summary": "خلاصه", "category_id": "cat-a",
+                 "price": 100000, "stock_status": "in_stock",
+                 "attributes": [{"name": "جنس", "value": "نمونه"}]},
+                {"slug": "p2", "name": "محصول ۲", "category_id": "cat-a", "price": None,
+                 "stock_status": "out_of_stock"},
+                {"slug": "p3", "name": "محصول ۳", "price": 250000,
+                 "stock_status": "unknown"},
+            ],
+            "order_request": {"items": [{"product_id": "p1", "qty": 2}], "customer": {}},
+            "pages": {"home": {"title": "خانه", "copy": {}, "seo": {"title": "فروشگاه"}}},
+        },
+        "presentation": {"template_id": "shop-v1", "template_version": 1, "tokens": {},
+                         "pages": [{"id": "home", "path": "/", "sections": [
+                             {"id": "s_menu", "component": "menu", "variant": "simple",
+                              "options": {"show_cart": True}},
+                             {"id": "s_pg", "component": "products_grid", "variant": "grid",
+                              "options": {"show_price": True}},
+                             {"id": "s_pd", "component": "product_detail", "variant": "default",
+                              "options": {"show_price": True, "show_cart_action": True}},
+                             {"id": "s_cart", "component": "cart", "variant": "default",
+                              "options": {"show_payment": False}}]}]},
+    }
+
+
 class CorporateRendererTest(unittest.TestCase):
     def test_routes_rtl_tokens_and_content(self):
         routes = tpl.render_site(corporate_snapshot())
@@ -106,8 +137,9 @@ class CorporateRendererTest(unittest.TestCase):
                 "presentation": {"template_id": "shop-v1", "template_version": 1, "tokens": {},
                                  "pages": [{"id": "home", "path": "/", "sections": [
                                      {"id": "s", "component": "menu"}]}]}}
-        with self.assertRaises(ValueError):
-            tpl.render_site(shop)
+        routes = tpl.render_site(shop)
+        self.assertIn("/cart", routes)
+        self.assertIn("سبد خرید خالی است؛ سفارش واقعی ثبت نمی‌شود.", routes["/cart"])
 
     def test_invalid_snapshot_rejected_by_schema(self):
         snap = corporate_snapshot()
@@ -162,6 +194,72 @@ class CatalogRendererTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("کالای &quot;ویژه&quot; &amp; خاص", html)
         self.assertNotIn('کالای "ویژه"', html)
+
+
+class ShopRendererTest(unittest.TestCase):
+    def test_routes_cart_and_payment_disabled(self):
+        routes = tpl.render_site(shop_snapshot())
+        for path in ("/", "/products", "/products/cat-a", "/products/p1", "/cart", "/order/confirmation", "/404"):
+            self.assertIn(path, routes)
+            self.assertIn('lang="fa" dir="rtl"', routes[path])
+        home = routes["/"]
+        self.assertIn("--mve-primary:#8f2d56", home)
+        self.assertIn("href=\"/cart\"", home)
+        self.assertIn("سبد خرید", home)
+        self.assertNotIn("/products/empty-cat", routes)
+        # Cart renders real order_request items with qty, total and request form (no payment gateway).
+        cart = routes["/cart"]
+        self.assertIn("محصول ۱", cart)
+        self.assertIn('value="2"', cart)
+        self.assertIn("قیمت نمایشی: 200,000 تومان (غیرواقعی)", cart)
+        self.assertIn("ثبت درخواست سفارش", cart)
+        self.assertIn("پرداخت آنلاین در این نسخه فعال نیست", cart)
+        for bad in ("زرین‌پال", "zarinpal", "stripe", "payment_url", "درگاه پرداخت"):
+            self.assertNotIn(bad, cart.lower())
+        # Product detail has add-to-cart and attributes/stock/price.
+        p1 = routes["/products/p1"]
+        self.assertIn("افزودن به سبد", p1)
+        self.assertIn("موجود", p1)
+        self.assertIn("جنس: نمونه", p1)
+        # Missing price keeps no invented number; cart total becomes unknown if any item lacks price.
+        p2 = routes["/products/p2"]
+        self.assertNotIn('class="mve-price"', p2)
+        self.assertIn("ناموجود", p2)
+        snap = shop_snapshot()
+        snap["content"]["order_request"]["items"].append({"product_id": "p2", "qty": 1})
+        cart2 = tpl.render_site(snap)["/cart"]
+        self.assertIn("نامشخص", cart2)
+        self.assertNotIn("300,000", cart2)
+
+    def test_cart_and_confirmation_noindex_even_for_real_content(self):
+        snap = shop_snapshot()
+        snap["content"]["business"]["name"] = "فروشگاه واقعی"
+        for p in snap["content"]["products"]:
+            p["name"] = p["name"].replace("محصول", "کالای واقعی")
+        snap["content"].pop("order_request")
+        routes = tpl.render_site(snap)
+        self.assertNotIn('role="note"', routes["/"])
+        self.assertIn("noindex,nofollow", routes["/cart"])
+        self.assertIn("noindex,nofollow", routes["/order/confirmation"])
+        self.assertIn("سبد خرید خالی است؛ سفارش واقعی ثبت نمی‌شود.", routes["/cart"])
+        self.assertNotIn("noindex", routes["/products"])
+
+    def test_tenant_isolation_and_escaping(self):
+        a, b = shop_snapshot(), shop_snapshot()
+        a["content"]["products"][0]["name"] = 'کالای "الف" & خاص'
+        b["content"]["products"][0]["name"] = "کالای ب"
+        b["content"]["categories"] = [{"slug": "cat-b", "name": "دسته ب"}]
+        b["content"]["products"] = [dict(b["content"]["products"][0], slug="pb", name="کالای اختصاصی ب", category_id="cat-b")]
+        b["content"]["order_request"] = {"items": [{"product_id": "pb", "qty": 1}], "customer": {}}
+        ra = "\n".join(tpl.render_site(a).values())
+        rb = "\n".join(tpl.render_site(b).values())
+        self.assertIn("کالای &quot;الف&quot; &amp; خاص", ra)
+        self.assertNotIn("کالای \"الف\"", ra)
+        self.assertNotIn("کالای اختصاصی ب", ra)
+        self.assertIn("کالای اختصاصی ب", rb)
+        self.assertNotIn("کالای ب", rb)
+        self.assertNotIn("cat-b", ra)
+        self.assertNotIn("/products/cat-b", ra)
 
 
 if __name__ == "__main__":

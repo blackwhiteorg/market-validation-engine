@@ -11,17 +11,19 @@ try:
 except ImportError:  # loaded as a standalone module (tests)
     import content_schema as cs
 
-ARCHETYPES = ("corporate", "catalog")
+ARCHETYPES = ("corporate", "catalog", "shop")
 TOKEN_DEFAULTS = {
     "bg": "#f4f6f9", "surface": "#ffffff", "border": "#dbe3ec",
     "ink": "#17202b", "muted": "#5b6b7f", "primary": None,
 }
-PRIMARY = {"corporate": "#0b2545", "catalog": "#2b2117"}
+PRIMARY = {"corporate": "#0b2545", "catalog": "#2b2117", "shop": "#8f2d56"}
 MAX_WIDTH = "1120px"
 DEMO_MARK = "غیرواقعی"
 EMPTY_SERVICES = "هنوز خدمتی ثبت نشده است."
 EMPTY_PRODUCTS = "هنوز محصولی اضافه نشده است."
 EMPTY_CATEGORY = "در این دسته محصولی وجود ندارد."
+EMPTY_CART = "سبد خرید خالی است؛ سفارش واقعی ثبت نمی‌شود."
+CART_PAYMENT_NOTE = "پرداخت آنلاین در این نسخه فعال نیست؛ سفارش فقط به‌صورت درخواست ثبت می‌شود."
 STOCK_LABEL = {"in_stock": "موجود", "out_of_stock": "ناموجود", "unknown": "وضعیت موجودی نامشخص"}
 
 CSS = """
@@ -62,6 +64,11 @@ border:1px solid var(--mve-border);border-radius:8px;background:var(--mve-surfac
 .mve-price{font-weight:bold;color:var(--mve-primary)}
 .mve-attrs{margin:8px 0;padding:0;list-style:none}
 .mve-attrs li{border-bottom:1px solid var(--mve-border);padding:4px 0}
+.mve-basket{width:100%;border-collapse:collapse;margin:12px 0}
+.mve-basket th,.mve-basket td{border-bottom:1px solid var(--mve-border);padding:8px;text-align:right}
+.mve-qty{min-height:44px;width:72px;border:1px solid var(--mve-border);border-radius:8px;padding:4px}
+.mve-form{display:grid;gap:8px;margin-top:12px}
+.mve-form input,.mve-form textarea{min-height:44px;border:1px solid var(--mve-border);border-radius:8px;padding:8px;font:inherit}
 .mve-empty{background:var(--mve-surface);border:1px dashed var(--mve-border);border-radius:12px;
 padding:16px;color:var(--mve-muted)}
 .mve-foot{background:var(--mve-surface);border-top:1px solid var(--mve-border);padding:16px 0;margin-top:24px}
@@ -148,10 +155,13 @@ def _section_menu(ctx, sec):
     nav = "".join(
         '<a href="%s"%s>%s</a>' % (esc(href), ' aria-current="page"' if href == current else "", esc(label))
         for href, label in links)
+    cart = ""
+    if ctx["site_type"] == "shop" and sec.get("options", {}).get("show_cart", False):
+        cart = '<a class="mve-basket-link" href="/cart"%s>سبد خرید</a>' % (' aria-current="page"' if current == "/cart" else "")
     return ('<header class="mve-head"><div class="mve-wrap">'
             '<span class="mve-brand">%s</span>'
-            '<nav class="mve-nav" aria-label="ناوبری اصلی">%s</nav>'
-            '</div></header>') % (esc(ctx["business"].get("name", "")), nav)
+            '<nav class="mve-nav" aria-label="ناوبری اصلی">%s</nav>%s'
+            '</div></header>') % (esc(ctx["business"].get("name", "")), nav, cart)
 
 
 def _section_hero(ctx, sec):
@@ -167,7 +177,7 @@ def _section_hero(ctx, sec):
     if sec.get("options", {}).get("show_media", True):
         media = _media_block(ctx["hero_media"], ctx["business"].get("name", "") or "تصویر")
     cta = '<div class="mve-actions"><a class="mve-btn primary" href="/contact">تماس با ما</a></div>'
-    if ctx["site_type"] == "catalog":
+    if ctx["site_type"] in ("catalog", "shop"):
         cta = '<div class="mve-actions"><a class="mve-btn primary" href="/products">مشاهده محصولات</a></div>'
     return ('<section class="mve-section mve-hero%s">%s%s%s%s</section>'
             % (variant, "<h1>%s</h1>" % esc(title) if title else "",
@@ -208,7 +218,7 @@ def _section_gallery(ctx, sec):
 
 def _section_cta(ctx, sec):
     variant = sec.get("variant", "primary")
-    if ctx["site_type"] == "catalog":
+    if ctx["site_type"] in ("catalog", "shop"):
         href, label = "/products", "مشاهده محصولات"
     else:
         href, label = "/contact", "تماس با ما"
@@ -274,7 +284,7 @@ def _section_product_detail(ctx, sec):
     product = ctx.get("product")
     if not product:
         return '<section class="mve-section"><p class="mve-empty">%s</p></section>' % esc(EMPTY_PRODUCTS)
-    if ctx["site_type"] != "catalog":
+    if ctx["site_type"] not in ("catalog", "shop"):
         return ""
     show_price = sec.get("options", {}).get("show_price", True)
     parts = ['<h1>%s</h1>' % esc(product.get("name", ""))]
@@ -299,8 +309,55 @@ def _section_product_detail(ctx, sec):
         if text:
             parts.append('<p class="mve-price">%s</p>' % esc(text))
     parts.append('<p>%s</p>' % esc(STOCK_LABEL[product.get("stock_status", "unknown")]))
-    parts.append('<div class="mve-actions"><a class="mve-btn primary" href="/contact">درخواست اطلاعات</a></div>')
+    if ctx["site_type"] == "shop" and sec.get("options", {}).get("show_cart_action", True):
+        parts.append('<div class="mve-actions"><a class="mve-btn primary" href="/cart?add=%s">افزودن به سبد</a></div>' % esc(product.get("slug", "")))
+    else:
+        parts.append('<div class="mve-actions"><a class="mve-btn primary" href="/contact">درخواست اطلاعات</a></div>')
     return '<section class="mve-section"><div class="mve-card">%s</div></section>' % "".join(parts)
+
+
+def _cart_rows(content, cart_items, demo):
+    products = content.get("products", [])
+    by_slug = {p.get("slug"): p for p in products}
+    by_id = {p.get("id", p.get("slug")): p for p in products}
+    rows, total, priced = [], 0, True
+    for item in cart_items or []:
+        pid = item.get("product_id")
+        qty = item.get("qty")
+        product = by_slug.get(pid) or by_id.get(pid)
+        if not product or not isinstance(qty, int) or not (1 <= qty <= 999):
+            continue
+        price = product.get("price")
+        if price is None:
+            priced = False
+            amount = "نامشخص"
+        else:
+            total += price * qty
+            text = format_price({"price": price * qty}, demo)
+            amount = text or "-"
+        rows.append((product, qty, amount))
+    return rows, (total if priced and rows else None)
+
+
+def _section_cart(ctx, sec):
+    rows, total = _cart_rows(ctx["content"], ctx.get("cart_items"), ctx["demo"])
+    if not rows:
+        body = '<p class="mve-empty">%s</p>' % esc(EMPTY_CART)
+    else:
+        trs = []
+        for product, qty, amount in rows:
+            trs.append('<tr><td><a href="/products/%s">%s</a></td><td><input class="mve-qty" type="number" name="qty_%s" min="1" max="999" value="%d" aria-label="تعداد"></td><td>%s</td></tr>' % (
+                esc(product.get("slug", "")), esc(product.get("name", "")), esc(product.get("slug", "")), qty, esc(amount)))
+        total_text = "نامشخص" if total is None else esc(format_price({"price": total}, ctx["demo"]) or "-")
+        body = ('<table class="mve-basket"><thead><tr><th>کالا</th><th>تعداد</th><th>جمع</th></tr></thead>'
+                '<tbody>%s</tbody></table><p class="mve-price">جمع سبد: %s</p>') % ("".join(trs), total_text)
+    form = ('<form class="mve-form" method="post" action="/order/confirmation">'
+            '<label>نام<input name="customer_name" maxlength="120" required></label>'
+            '<label>راه تماس<input name="customer_contact" maxlength="200" required></label>'
+            '<label>یادداشت<textarea name="customer_note" maxlength="1000"></textarea></label>'
+            '<button class="mve-btn primary" type="submit">ثبت درخواست سفارش</button></form>')
+    return ('<section class="mve-section"><h1>سبد خرید</h1><div class="mve-card">%s'
+            '<p class="mve-muted">%s</p>%s</div></section>') % (body, esc(CART_PAYMENT_NOTE), form)
 
 
 RENDERERS = {
@@ -308,6 +365,7 @@ RENDERERS = {
     "text": _section_text, "image": _section_gallery, "gallery": _section_gallery,
     "cta": _section_cta, "contact": _section_contact, "footer": _section_footer,
     "products_grid": _section_products_grid, "product_detail": _section_product_detail,
+    "cart": _section_cart,
 }
 
 CORPORATE_PAGES = {
@@ -340,6 +398,7 @@ def _page_html(snap, page_id, path, component_names, extra=None, links=None, pro
         "links": links or [], "hero_media": ((extra or {}).get("hero_media") or []),
         "media": (extra or {}).get("media", []), "product_media": (extra or {}).get("product_media", []),
         "product": product, "category_slug": (extra or {}).get("category_slug"),
+        "cart_items": (extra or {}).get("cart_items", []),
         "demo": is_demo(content),
     }
     chunks = []
@@ -362,7 +421,7 @@ def _page_html(snap, page_id, path, component_names, extra=None, links=None, pro
     description = seo.get("description", "")
     demo = is_demo(content)
     banner = '<div class="mve-demo" role="note">این محتوا نمونه طراحی و غیرواقعی است</div>' if demo else ""
-    robots = '<meta name="robots" content="noindex,nofollow">' if demo else ""
+    robots = '<meta name="robots" content="noindex,nofollow">' if (demo or (extra or {}).get("noindex")) else ""
     style = tokens_css(pres.get("tokens", {}), snap["site_type"]) + CSS
     return ("<!DOCTYPE html>\n<html lang=\"fa\" dir=\"rtl\">\n<head>\n"
             "<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
@@ -422,11 +481,47 @@ def render_catalog(snap):
     return routes
 
 
+def render_shop(snap):
+    content = snap["content"]
+    links = [("/", "خانه"), ("/products", "محصولات"), ("/cart", "سبد خرید")]
+    order = content.get("order_request") or {}
+    cart_items = order.get("items", []) if isinstance(order, dict) else []
+    routes = {}
+    routes["/"] = _page_html(snap, "home", "/", ["menu", "hero", "products_grid", "cta", "footer"],
+                             extra={"hero_media": []}, links=links)
+    routes["/products"] = _page_html(snap, "products", "/products",
+                                     ["menu", "products_grid", "footer"], links=links)
+    for c in content.get("categories", []):
+        slug = c.get("slug")
+        if not slug or not products_for(content, slug):
+            continue
+        path = "/products/" + slug
+        routes[path] = _page_html(snap, "products", path, ["menu", "products_grid", "footer"],
+                                  extra={"category_slug": slug}, links=links)
+    for p in content.get("products", []):
+        slug = p.get("slug")
+        if not slug:
+            continue
+        routes["/products/" + slug] = _page_html(snap, "products", "/products/" + slug,
+                                                 ["menu", "product_detail", "gallery", "footer"],
+                                                 extra={"product_media": p.get("media_ids", [])},
+                                                 links=links, product=p)
+    routes["/cart"] = _page_html(snap, "cart", "/cart", ["menu", "cart", "footer"],
+                                 extra={"cart_items": cart_items, "noindex": True}, links=links)
+    routes["/order/confirmation"] = _page_html(snap, "confirmation", "/order/confirmation",
+                                               ["menu", "text", "cta", "footer"],
+                                               extra={"noindex": True}, links=links)
+    routes["/404"] = _page_html(snap, "404", "/404", ["text", "cta", "footer"], links=links)
+    return routes
+
+
 def render_site(snapshot):
     """Validate the snapshot and return a dict of path -> HTML for the whole site."""
     snap = _normalize(snapshot)
     if snap["site_type"] == "corporate":
         return render_corporate(snap)
+    if snap["site_type"] == "shop":
+        return render_shop(snap)
     return render_catalog(snap)
 
 
