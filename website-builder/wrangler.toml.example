@@ -1,0 +1,23 @@
+# Example only. This file does not deploy anything, create routes or bind real resources.
+# Copy to wrangler.toml locally only after #339/#379 approvals and explicit deploy permission.
+# Do not add account_id, routes, custom domains, secrets or real resource IDs here.
+name = "website-builder"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-16"
+workers_dev = false
+
+# Default allowed host for public/preview routing (comma-separated override is possible).
+# ALLOWED_HOSTS is a non-secret Worker variable; no DNS or custom domain is configured here.
+[vars]
+ALLOWED_HOSTS = "sites.chabooksaz.ir"
+
+# Placeholder D1 binding. Replace database_id only at deploy time, never commit a real value.
+[[d1_databases]]
+binding = "DB"
+database_name = "website-builder-placeholder"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# Optional R2 binding for preview asset fallback. Worker runs without it when absent.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "website-builder-media-placeholder"

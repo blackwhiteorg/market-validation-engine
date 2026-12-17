@@ -180,3 +180,10 @@ GitHub Issues مرجع یگانه وضعیت و اجرای کار است. Supaba
 - برای جلوگیری از Done کاذب، #250، #349 و #416 به `status:ready` بازگردانده شدند و روی هر Issue علت دقیق شکست و الزام تولید Patch تازه از آخرین main ثبت شد. PR گزارش قدیمی #525 بسته شد و به‌عنوان کد ادغام‌شده محسوب نمی‌شود.
 - دو Issue دیگر (#531 و #546) که هم‌زمان `status:ready` و `status:in-progress` داشتند، به‌صورت انحصاری `status:in-progress` شدند تا Claim تکراری ممکن نباشد.
 - نتیجه عملیاتی: ایجنت‌ها کار را دریافت کرده و تلاش کرده‌اند؛ گلوگاه فعلی کیفیت Patch و استحکام مسیر publish/apply است. تغییر اسکریپت‌های محافظت‌شده publisher/apply خارج از allowlist خودکار است و باید از مسیر نگهداری مستقل انجام شود.
+
+## Worker entrypoint — 2026-12-16 (offline only)
+
+- `src/worker.mjs` نقطه ورود Worker (`fetch`) و کارخانه `createWorker` را اضافه می‌کند و `/health`، `/api/v1/*`، `/s/<slug>/...` و `/p/<token>/...` را با ترکیب `createApp`، `createHostResolver`، `createPreviewAccessService` و `handleRender` dispatch می‌کند.
+- اتصال D1 از `env.DB` با `createD1Store` و R2 اختیاری `env.MEDIA` فقط در صورت وجود binding است؛ نبود binding/آداپتور یا خطای داخلی پاسخ امن 503/500 بدون stack، env یا توکن می‌دهد.
+- `wrangler.toml.example` فقط نمونه غیراسرارآمیز با placeholder است؛ هیچ deploy، route، DNS، Custom Domain، Secret یا منبع Cloudflare ساخته/فعال نشده است.
+- تست آفلاین `tests/worker-entrypoint.test.mjs` موفق است؛ اتصال واقعی D1 برای release/routing/preview تا تکمیل آداپتورهای مربوط (#574 و تسک‌های وابسته) هنوز در runtime واقعی اثبات نشده و Worker برای این بخش‌ها fail-closed است.
