@@ -25,6 +25,7 @@
     "experiments/**",
     "sites/**",
     "supabase/functions/lead-capture/**",
+    "supabase/functions/website-builder-api/**",
     "templates/**",
     "tests/**",
     "website-builder/**"
