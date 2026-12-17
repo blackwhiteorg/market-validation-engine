@@ -33,7 +33,7 @@ export function createWorkspaceApi({ baseUrl = '/api/v1', fetchImpl = globalThis
     async getSite(id) {
       const s = (await req('GET', sp(id)))?.site;
       if (!s || s.id !== cleanId(id) || typeof s.name !== 'string' || typeof s.site_type !== 'string' || typeof s.status !== 'string') throw bad('پاسخ سایت ناقص بود.');
-      return { id: s.id, name: s.name, site_type: s.site_type, status: s.status, updated_at: typeof s.updated_at === 'string' ? s.updated_at : null };
+      return { id: s.id, name: s.name, site_type: s.site_type, status: s.status, public_slug: typeof s.public_slug === 'string' ? s.public_slug : null, updated_at: typeof s.updated_at === 'string' ? s.updated_at : null };
     },
     async getSettings(id) {
       const s = (await req('GET', `${sp(id)}/settings`))?.settings;
@@ -44,6 +44,11 @@ export function createWorkspaceApi({ baseUrl = '/api/v1', fetchImpl = globalThis
       const d = (await req('GET', `${sp(id)}/pages`))?.data;
       if (!Array.isArray(d)) throw bad('پاسخ صفحه‌ها ناقص بود.');
       return d.filter((p) => p && typeof p.id === 'string' && typeof p.title === 'string').map((p) => ({ id: p.id, slug: typeof p.slug === 'string' ? p.slug : '', title: p.title, status: typeof p.status === 'string' ? p.status : 'draft', order: p.order ?? null }));
+    },
+    async getTasks(id) {
+      const d = (await req('GET', `${sp(id)}/tasks`))?.data;
+      if (!Array.isArray(d)) throw bad('پاسخ درخواست‌ها ناقص بود.');
+      return d.filter((t) => t && typeof t.id === 'string').map((t) => ({ id: t.id, status: typeof t.status === 'string' ? t.status : '', created_at: typeof t.created_at === 'string' ? t.created_at : null }));
     },
     async getPreview(id, rid) {
       const p = (await req('GET', rp(id, rid), 1))?.preview;
@@ -61,7 +66,7 @@ export function createWorkspaceApi({ baseUrl = '/api/v1', fetchImpl = globalThis
 export function createWorkspaceController({ api, releaseId = '', onChange = () => {} } = {}) {
   const GONE = new Set([403, 404, 405, 501]);
   let st;
-  const init = (x = {}) => { st = { phase: 'idle', siteId: '', site: null, workspace: null, sections: {}, releaseId: '', previewMeta: { phase: 'idle' }, preview: null, previewError: null, previewBusy: false, error: null, ...x }; };
+  const init = (x = {}) => { st = { phase: 'idle', siteId: '', site: null, tasks: [], workspace: null, sections: {}, releaseId: '', previewMeta: { phase: 'idle' }, preview: null, previewError: null, previewBusy: false, error: null, ...x }; };
   init();
   const snap = () => JSON.parse(JSON.stringify(st)), emit = () => onChange(snap());
   const opt = async (fn) => { try { return { state: 'ready', value: await fn() }; } catch (e) { return { state: GONE.has(e.status) ? 'unavailable' : 'error', message: e.message }; } };
@@ -74,9 +79,9 @@ export function createWorkspaceController({ api, releaseId = '', onChange = () =
     let site;
     try { site = await api.getSite(siteId); }
     catch (e) { init({ ...st, phase: 'error', error: { code: e.code || 'error', message: e.message || 'مشکلی پیش آمد.', retryable: e.retryable === true } }); emit(); return snap(); }
-    const [s, p] = await Promise.all([opt(() => api.getSettings(siteId)), opt(() => api.getPages(siteId))]);
+    const [s, p, t] = await Promise.all([opt(() => api.getSettings(siteId)), opt(() => api.getPages(siteId)), opt(() => api.getTasks(siteId))]);
     const store = createMemoryWorkspaceStore({ sites: [site], memberships: { [`${site.id}|panel`]: 'viewer' }, settings: s.state === 'ready' ? { [site.id]: s.value.values } : {}, pages: p.state === 'ready' ? { [site.id]: p.value } : {} });
-    st = { ...st, phase: 'ready', site, workspace: await createWorkspaceService({ store }).getWorkspace({ userId: 'panel', siteId }), sections: { settings: s.state === 'ready' ? { state: 'ready', version: s.value.version } : s, pages: p } }; emit();
+    st = { ...st, phase: 'ready', site, tasks: t.state === 'ready' ? t.value : [], workspace: await createWorkspaceService({ store }).getWorkspace({ userId: 'panel', siteId }), sections: { settings: s.state === 'ready' ? { state: 'ready', version: s.value.version } : s, pages: p, tasks: t } }; emit();
     if (rid && typeof api.getPreview === 'function') {
       st = { ...st, previewMeta: { phase: 'loading' } }; emit();
       try { st = { ...st, previewMeta: { phase: 'ready', data: await api.getPreview(siteId, rid) } }; }
