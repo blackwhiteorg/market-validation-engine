@@ -19,13 +19,13 @@ jobs:
           ref: fix/no-task-self-heal
           fetch-depth: 0
           persist-credentials: true
-      - name: Apply patch and remove chunk files
+      - name: Apply patch and commit all changes
         run: |
           set -euo pipefail
-          cat .tmp-patch/part-*.txt | base64 -d | gunzip > /tmp/rem.patch
+          for n in 1 2 3 4 5; do git show 99f06f6ea41464be0f87567c1976132c829feb0a:.tmp-patch/part-$n.txt; done | base64 -d | gunzip > /tmp/rem.patch
           git apply --check /tmp/rem.patch
           git apply /tmp/rem.patch
-          git rm -r -q .tmp-patch
+          git add -A
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Apply remaining no_task self-heal files"
