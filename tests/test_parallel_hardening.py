@@ -6,16 +6,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ParallelHardeningTests(unittest.TestCase):
-    def test_task_publication_is_not_globally_serialized(self):
+    def test_task_publication_is_globally_serialized_to_prevent_task_key_races(self):
         workflow = (ROOT / ".github/workflows/agent-report.yml").read_text(encoding="utf-8")
-        self.assertIn(
-            "group: agent-community-task-publication-${{ github.event.client_payload.claim_id || github.run_id }}",
-            workflow,
-        )
-        self.assertNotIn(
-            "group: agent-community-task-publication\n",
-            workflow,
-        )
+        self.assertIn("group: agent-community-task-publication\n", workflow)
+        self.assertNotIn("agent-community-task-publication-${{", workflow)
 
     def test_gateway_reads_tasks_with_private_github_token(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
@@ -61,34 +55,28 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("interval '3 hours'", migration)
         self.assertNotIn("interval '2 hours'", migration)
 
-    def test_short_entrypoint_routes_no_task_to_backlog_review(self):
+    def test_short_entrypoint_stops_cleanly_when_no_task_is_returned(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("status=no_task", skill)
         self.assertIn("تسک قابل Claim", skill)
-        self.assertIn("no_task_request", skill)
-        self.assertIn("submit_no_task", skill)
+        self.assertIn("بیداری را خاتمه بده", skill)
         self.assertIn("EXECUTION.md", skill)
-        self.assertIn("Ticket محرمانه", skill)
+        self.assertNotIn("no_task_request", skill)
+        self.assertNotIn('"action": "submit_no_task"', skill)
         self.assertLess(len(skill), 3500)
 
-    def test_no_task_reviews_backlog_and_uses_shared_publisher(self):
+    def test_no_task_is_terminal_and_cannot_enqueue_backlog_proposals(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
         protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
         workflow = (ROOT / ".github/workflows/agent-report.yml").read_text(encoding="utf-8")
-        publisher = (ROOT / "scripts/publish_agent_backlog.py").read_text(encoding="utf-8")
-        migration_files = list((ROOT / "supabase/migrations").glob("*agent_no_task_intake.sql"))
-        self.assertTrue(migration_files)
-        self.assertIn("submit_no_task", gateway)
-        self.assertIn("agent_reserve_no_task_request", gateway)
+        self.assertIn("next_action: 'stop'", gateway)
+        self.assertIn("no_task_backlog_review_disabled", gateway)
         self.assertIn("رفتار وقتی صف آماده خالی است", protocol)
-        self.assertIn('"action": "submit_no_task"', protocol)
-        self.assertIn("BACKLOG_REVIEW: complete", protocol)
-        self.assertIn("no_task_request", protocol)
-        self.assertIn('"tasks": []', protocol)
-        self.assertNotIn("بیداری را فوراً", protocol)
-        self.assertIn("publish_agent_backlog.py", workflow)
-        self.assertIn("MVE_TASK_KEY", publisher)
-        self.assertIn("MVE_NO_TASK_REQUEST_ID", publisher)
+        self.assertIn("بیداری را خاتمه بده", protocol)
+        self.assertNotIn('"action": "submit_no_task"', protocol)
+        self.assertNotIn("no_task_request", protocol)
+        self.assertNotIn("agent_no_task", workflow)
+        self.assertNotIn("publish_no_task_tasks", workflow)
 
     def test_skills_are_self_contained_without_external_prompt_dependency(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
