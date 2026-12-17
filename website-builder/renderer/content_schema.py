@@ -196,6 +196,38 @@ def _presentation(p, st):
     return {"template_id": tid, "template_version": tv, "tokens": dict(tok), "pages": pages}
 
 
+def _public_config(doc):
+    raw = None
+    for key in ("public_config", "publicConfig", "public_form_config", "publicForms", "public_forms"):
+        if isinstance(doc.get(key), dict):
+            raw = doc[key]
+            break
+    b = doc.get("build")
+    if raw is None and isinstance(b, dict):
+        for key in ("public_config", "publicConfig", "public_form_config", "public_forms", "publicForms"):
+            if isinstance(b.get(key), dict):
+                raw = b[key]
+                break
+        if raw is None and any(k in b for k in ("api_base", "apiBase", "publishable_key", "publishableKey", "anon_key", "anonKey")):
+            raw = b
+    if raw is None:
+        return None
+    out = {}
+    aliases = {
+        "api_base": ("api_base", "apiBase"),
+        "publishable_key": ("publishable_key", "publishableKey", "anon_key", "anonKey",
+                            "supabase_anon_key", "supabaseAnonKey"),
+        "site_slug": ("site_slug", "siteSlug", "slug"),
+    }
+    for name, keys in aliases.items():
+        for key in keys:
+            val = raw.get(key)
+            if isinstance(val, str) and len(val) <= 2048:
+                out[name] = val.strip()
+                break
+    return out
+
+
 def validate_snapshot(doc):
     doc = _d(doc, "invalid_snapshot")
     ver = doc.get("schema_version", 0)
@@ -211,9 +243,13 @@ def validate_snapshot(doc):
                                     for c in DEFAULT[st0]]}]}}
     st = doc.get("site_type")
     _req(st in SITE_TYPES, "invalid_site_type")
-    return {"schema_version": SCHEMA_VERSION, "site_type": st,
+    snap = {"schema_version": SCHEMA_VERSION, "site_type": st,
             "content": _content(copy.deepcopy(doc.get("content"))),
             "presentation": _presentation(copy.deepcopy(doc.get("presentation")), st)}
+    cfg = _public_config(doc)
+    if cfg:
+        snap["public_config"] = cfg
+    return snap
 
 
 def apply_template(snapshot, new_tid):

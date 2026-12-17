@@ -31,7 +31,11 @@ SECRET_RE = re.compile(
 )
 PRIVATE_KEY_WORDS = ("secret", "token", "password", "passwd", "api_key", "apikey",
                      "private_key", "credential", "authorization", "cookie")
-LINK_RE = re.compile(r'\b(href|action)="(/[^"]*)"')
+LINK_RE = re.compile(r'\b(href|action|src)="(/[^"]*)"')
+CLIENT_ASSET = "assets/public-form-client.js"
+CLIENT_SRC = os.path.join(os.path.dirname(__file__), "public-form-client.js")
+with open(CLIENT_SRC, "r", encoding="utf-8") as _client_handle:
+    CLIENT_JS = _client_handle.read()
 PAGES_ORIGIN = "https://blackwhiteorg.github.io"
 PAGES_BASE = "/market-validation-engine/"
 
@@ -75,7 +79,10 @@ def _relative_link(href, page_file):
     parts = urlsplit(href)
     if not parts.path.startswith("/") or parts.path.startswith("//"):
         return href
-    target = route_to_file(parts.path)
+    if parts.path == "/" + CLIENT_ASSET:
+        target = CLIENT_ASSET
+    else:
+        target = route_to_file(parts.path)
     if target is None:
         raise SiteStoreError("unsafe_link")
     base = posixpath.dirname(page_file) or "."
@@ -122,6 +129,8 @@ def assert_public_snapshot(snapshot):
 def assert_public_files(files):
     """Defense in depth: scan generated files for leaked private data."""
     for rel, text in files.items():
+        if rel == CLIENT_ASSET and text == CLIENT_JS:
+            continue
         if EMAIL_RE.search(text):
             raise SiteStoreError("leaked_email:" + rel)
         if PHONE_RE.search(text):
@@ -135,7 +144,7 @@ def render_site_files(snapshot, site_ref=None):
     if site_ref is not None:
         validate_site_ref(site_ref)
     assert_public_snapshot(snapshot)
-    routes = templates.render_site(snapshot)
+    routes = templates.render_site(snapshot, site_ref=site_ref)
     files = {}
     for route in sorted(routes):
         rel = route_to_file(route)
@@ -144,6 +153,8 @@ def render_site_files(snapshot, site_ref=None):
         if rel in files:
             raise SiteStoreError("route_collision")
         files[rel] = _rewrite_links(routes[route], rel)
+    if any('src="/' + CLIENT_ASSET + '"' in html for html in routes.values()):
+        files[CLIENT_ASSET] = CLIENT_JS
     if "index.html" not in files:
         raise SiteStoreError("missing_index")
     assert_public_files(files)
