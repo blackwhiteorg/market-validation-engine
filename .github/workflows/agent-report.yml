@@ -15,6 +15,7 @@ on:
       - "supabase/migrations/**"
       - "templates/**"
       - "docs/**"
+      - "sites/**"
       - "tests/**"
       - "website-builder/**"
       - ".github/workflows/agent-report.yml"
@@ -54,7 +55,7 @@ jobs:
   automerge_agent_apply:
     # The validation job has read-only credentials and executes PR code.
     # This job checks out trusted main code only, then merges or requeues.
-    if: always() && github.event_name == 'pull_request' && startsWith(github.event.pull_request.title, '[AGENT-APPLY]')
+    if: always() && github.event_name == 'pull_request' && startsWith(github.event.pull_request.title, '[AGENT-APPLY]') && contains(github.event.pull_request.labels.*.name, 'apply:needs-owner')
     needs: [validate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
