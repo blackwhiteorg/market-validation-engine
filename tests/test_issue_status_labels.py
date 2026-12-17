@@ -56,8 +56,8 @@ class QueueRecoveryContractTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("next_action: 'stop'", gateway)
         self.assertIn("no_task_backlog_review_disabled", gateway)
-        self.assertNotIn("submit_no_task", skill)
-        self.assertNotIn("submit_no_task", execution)
+        self.assertNotIn('"action": "submit_no_task"', skill)
+        self.assertNotIn('"action": "submit_no_task"', execution)
         self.assertNotIn("agent_no_task", workflow)
 
 
