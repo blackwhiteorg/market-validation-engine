@@ -2,6 +2,19 @@
 
 تاریخ بررسی: 2026-12-17 (UTC). این سند فقط نتیجه بررسی واقعی و بدون mock و فهرست مانع‌هاست؛ هیچ داده خصوصی مشتری، Secret، Issue/PR ساختگی یا تغییر Gateway/Workflow/Migration ثبت نشده است.
 
+## بازآزمایی تازه (2026-12-17T21:45:44Z)
+
+مانع‌های قبلی بدون تغییر باقی هستند و شواهد read-only تازه در همین زمان ثبت شد:
+
+- `GET https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/website-builder-api/health` → HTTP **404** با بدنه `{"code":"NOT_FOUND","message":"Requested function was not found"}`.
+- `GET https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/website-builder-api/sites` → HTTP **404** با همان بدنه `NOT_FOUND`؛ یعنی Edge Function همچنان مستقر نشده و پاسخ مورد انتظار 401 برای درخواست بدون نشست هنوز دیده نمی‌شود.
+- `GET https://api.github.com/repos/blackwhiteorg/market-validation-engine/contents/sites?ref=gh-pages` → HTTP **404**؛ پوشه `sites/` در `gh-pages` وجود ندارد.
+- `git ls-remote origin refs/heads/gh-pages` → SHA همچنان `a41a7462def23e0eaf29a1c2821d94e8cb13b879` است و درخت آن فقط `.nojekyll`، `index.html` و `previews/**` دارد.
+- `GET https://blackwhiteorg.github.io/market-validation-engine/` → HTTP **200** (پیش‌نمایش قدیمی) اما `GET .../sites/demo-corporate/` → HTTP **404**.
+- `GET https://api.github.com/repos/blackwhiteorg/market-validation-engine/actions/workflows/publish-sites.yml/runs?per_page=3` → HTTP **200** با `total_count: 0` و `workflow_runs: []`؛ Workflow انتشار هنوز هیچ‌بار اجرا نشده است.
+
+نتیجه: اجرای واقعی E2E همچنان **blocked** است و هیچ داده واقعی، mock یا Issue/PR ساختگی به‌جای نتیجه ثبت نشد. هیچ تغییر کد، Gateway، Workflow، Migration یا Secret در این بازآزمایی انجام نشد.
+
 ## نتیجه
 **وضعیت: blocked (غیرقابل اجرای واقعی در محیط فعلی ایجنت).** هیچ بخشی از مسیر واقعی «ورود مشتری → ساخت سایت → ثبت درخواست → ساخت Issue → Claim ایجنت → PR → ادغام → انتشار GitHub Pages» با داده واقعی اجرا نشد؛ زیرا زیرساخت‌ها و دسترسی‌های لازم در دسترس نیستند. برای جلوگیری از ارائه شاهد ساختگی یا mock به‌عنوان نتیجه واقعی، فقط بررسی‌های read-only عمومی ثبت شده است.
 
