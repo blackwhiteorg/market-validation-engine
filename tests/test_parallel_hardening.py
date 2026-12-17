@@ -36,6 +36,15 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("agent_try_claim_any", migration)
         self.assertIn("on conflict (issue_number) do update", migration.lower())
 
+
+    def test_gateway_syncs_claimed_issue_status_without_failing_the_claim(self):
+        gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
+        self.assertIn("async function syncClaimedIssueLabel", gateway)
+        self.assertIn("labels.push('status:claimed')", gateway)
+        self.assertIn("method: 'PATCH'", gateway)
+        self.assertIn("const statusLabelSynced = await syncClaimedIssueLabel(issue)", gateway)
+        self.assertIn("status_label_sync: statusLabelSynced ? 'synced' : 'pending'", gateway)
+
     def test_long_tasks_support_renewal_and_checkpoints(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
         protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
