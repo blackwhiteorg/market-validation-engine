@@ -1,6 +1,6 @@
 // Template persistence and dashboard sync for the site-creation flow (#408).
 // Uses the live website-builder-api Settings contract (GET/PUT /sites/{site_id}/settings) and GET /sites.
-// Auth uses a Supabase Auth Bearer token; no session cookie or CSRF header is used.
+// Auth uses a Supabase Auth Bearer token only.
 import { TEMPLATES } from './site-creation-wizard.js';
 import { MVEAuth } from './supabase-auth.js';
 const authHeaders = (auth, legacyToken = '') => {

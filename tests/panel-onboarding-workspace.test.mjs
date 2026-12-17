@@ -15,6 +15,10 @@ test('pages: RTL, accessible, no fake data', () => {
   assert.match(on, /site-creation-wizard\.js/); assert.match(on, /aria-pressed/); assert.match(on, /site-workspace\.html\?id=/);
   assert.match(ws, /site-workspace\.js/); assert.match(ws, /aria-live/); assert.match(ws, /request-center\.html/);
   assert.match(read('site-workspace.js'), /createWorkspaceService/);
+  const rc = read('request-center.html');
+  assert.doesNotMatch(on, /csrf|cookie|getCsrfToken/i);
+  assert.doesNotMatch(rc, /csrf|cookie|getCsrfToken/i);
+  assert.match(rc, /createRequestCenterApi\(\{\}\)/);
 });
 
 test('onboarding uses real sites API', async () => {

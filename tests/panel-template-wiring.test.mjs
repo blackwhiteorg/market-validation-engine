@@ -122,6 +122,11 @@ test('wizard page wires the flow and sends the event only through the flow', () 
   assert.match(HTML, /import \{createSiteCreationFlow\} from '\.\/site-creation-wiring\.js'/);
   assert.match(HTML, /createSitesApi\(\{baseUrl:apiBase\}\)/); assert.match(HTML, /createTemplateSettingsApi\(\{baseUrl:apiBase\}\)/);
   assert.doesNotMatch(HTML, /getCsrfToken|X-CSRF-Token|csrf-token/);
+  for (const page of ['onboarding.html', 'request-center.html']) {
+    const h = fs.readFileSync(path.join(ROOT, 'website-builder/panel', page), 'utf8');
+    assert.doesNotMatch(h, /csrf|cookie|getCsrfToken|X-CSRF-Token/i, page);
+    assert.match(h, /MVEAuth|site-creation-wizard\.js|request-center\.js/);
+  }
   assert.match(HTML, /createSiteCreationFlow\(\{wizard:w,settingsApi:/);
   assert.match(HTML, /if\(b\.id==='go'\)flow\.submit\(\)/);
   assert.match(HTML, /if\(b\.id==='retry-save'\)flow\.retrySave\(\)/);
