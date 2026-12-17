@@ -47,8 +47,14 @@ class Acceptance(unittest.TestCase):
         shop = cs.apply_template(SITES[0], "shop-v1")
         self.assertEqual(shop["site_type"], "shop")
         self.assertEqual(shop["content"], cs.validate_snapshot(SITES[0])["content"])
-        with self.assertRaises(ValueError):
-            tpl.render_site(shop)  # shop HTML renderer is blocked on #349
+        routes = tpl.render_site(shop)
+        self.assertTrue({"/", "/products", "/cart", "/order/confirmation", "/404"} <= set(routes))
+        self.assertIn("noindex,nofollow", routes["/cart"])
+        self.assertIn("noindex,nofollow", routes["/order/confirmation"])
+        self.assertIn("سبد خرید خالی است؛ سفارش واقعی ثبت نمی‌شود.", routes["/cart"])
+        self.assertIn("پرداخت آنلاین در این نسخه فعال نیست", routes["/cart"])
+        self.assertNotIn("https://", routes["/cart"])
+        self.assertNotIn("<script", routes["/cart"].lower())
         doc = copy.deepcopy(SITES[2])
         doc["site_type"] = "shop"
         doc["presentation"]["template_id"] = "shop-v1"
