@@ -41,7 +41,16 @@ class QueueRecoveryContractTests(unittest.TestCase):
         self.assertIn("lease_expires_at <= pg_catalog.clock_timestamp()", migration)
         self.assertIn("status IN ('expired', 'submitted')", migration)
 
-    def test_no_task_stops_instead_of_dispatching_a_backlog_proposal(self) -> None:
+    def test_stale_delivering_claim_migration_expires_both_active_states(self) -> None:
+        migration = (
+            ROOT / "supabase" / "migrations"
+            / "20261217120000_stale_delivering_claim_self_heal.sql"
+        ).read_text(encoding="utf-8")
+        self.assertIn("status IN ('claimed', 'delivering')", migration)
+        self.assertIn("lease_expires_at <= pg_catalog.clock_timestamp()", migration)
+        self.assertIn("status IN ('claimed', 'delivering', 'expired', 'submitted')", migration)
+
+    def test_no_task_dispatches_backlog_review_with_recoverable_gateway(self) -> None:
         gateway = (
             ROOT / "supabase" / "functions" / "agent-gateway" / "index.ts"
         ).read_text(encoding="utf-8")
@@ -54,11 +63,14 @@ class QueueRecoveryContractTests(unittest.TestCase):
         workflow = (
             ROOT / ".github" / "workflows" / "agent-report.yml"
         ).read_text(encoding="utf-8")
-        self.assertIn("next_action: 'stop'", gateway)
-        self.assertIn("no_task_backlog_review_disabled", gateway)
-        self.assertNotIn('"action": "submit_no_task"', skill)
-        self.assertNotIn('"action": "submit_no_task"', execution)
-        self.assertNotIn("agent_no_task", workflow)
+        self.assertNotIn("next_action: 'stop'", gateway)
+        self.assertNotIn("no_task_backlog_review_disabled", gateway)
+        self.assertIn("no_task_request", gateway)
+        self.assertIn("async function submitNoTask", gateway)
+        self.assertIn('"action": "submit_no_task"', execution)
+        self.assertIn("no_task_request", skill)
+        self.assertIn("agent_no_task", workflow)
+        self.assertIn("publish_no_task_tasks", workflow)
 
 
 if __name__ == "__main__":

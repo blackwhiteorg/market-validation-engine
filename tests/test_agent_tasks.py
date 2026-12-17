@@ -1,6 +1,7 @@
 import json
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from pathlib import Path
 
@@ -8,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import publish_agent_tasks as publisher
 from publish_agent_tasks import (
     ValidationError, dependencies_satisfied, issue_dependencies, issue_is_done, task_issues_by_key,
-    make_issue_body, parse_agent_tasks, should_publish_followups, status_of, validate_report_handoff,
+    classify_dependencies, heal_stale_status_labels, make_issue_body, parse_agent_tasks,
+    resolve_dependencies, should_publish_followups, status_of, validate_report_handoff,
 )
 
 
@@ -206,6 +208,88 @@ class AgentTaskTests(unittest.TestCase):
             self.assertEqual(publisher.refresh_waiting_tasks(), [158])
         all_issues_mock.assert_called_once_with()
         activate_mock.assert_called_once_with([])
+
+    def test_missing_and_closed_unfinished_dependencies_are_dropped_not_fatal(self):
+        tasks = [{
+            "task_key": "new-task",
+            "depends_on": ["missing-key", "old-unverified", "open-task"],
+        }]
+        by_key = {
+            "old-unverified": {"state": "closed", "labels": [{"name": "status:unverified"}]},
+            "open-task": {"state": "open", "labels": [{"name": "status:ready"}]},
+        }
+        resolved, ignored = resolve_dependencies(tasks, by_key)
+        self.assertEqual(resolved[0]["depends_on"], ["open-task"])
+        self.assertEqual(ignored, {"new-task": ["missing-key", "old-unverified"]})
+
+    def test_classify_dependencies_ignores_unusable_and_keeps_pending(self):
+        by_key = {
+            "done-task": {"state": "closed", "labels": [{"name": "status:done"}]},
+            "unverified-task": {"state": "closed", "labels": [{"name": "status:unverified"}]},
+            "open-task": {"state": "open", "labels": [{"name": "status:ready"}]},
+        }
+        satisfied, pending, ignored = classify_dependencies(
+            ["done-task", "unverified-task", "open-task", "missing-task"], by_key
+        )
+        self.assertEqual(satisfied, ["done-task"])
+        self.assertEqual(pending, ["open-task"])
+        self.assertEqual(ignored, ["unverified-task", "missing-task"])
+
+    def test_waiting_issue_with_missing_or_closed_unfinished_dependency_is_released(self):
+        waiting = {
+            "number": 341,
+            "state": "open",
+            "body": "<!-- MVE_DEPENDS_ON: missing-task,unverified-task -->",
+            "labels": [{"name": "status:waiting"}],
+        }
+        unverified = {
+            "number": 339,
+            "state": "closed",
+            "body": "<!-- MVE_TASK_KEY: unverified-task -->",
+            "labels": [{"name": "status:unverified"}],
+        }
+        with patch.object(publisher, "ensure_ready_label") as ensure_ready, \
+             patch.object(publisher, "github_api") as api:
+            activated = publisher.activate_ready_waiting_tasks([waiting, unverified])
+        self.assertEqual(activated, [341])
+        ensure_ready.assert_called_once_with()
+        api.assert_called_once_with(
+            "PATCH",
+            "/repos/" + publisher.REPO + "/issues/341",
+            {"labels": ["status:ready"]},
+        )
+
+    def test_stale_status_labels_are_requeued_but_fresh_ones_are_kept(self):
+        now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+        stale_in_progress = {
+            "number": 501,
+            "state": "open",
+            "title": "[AGENT-TASK] Stuck apply",
+            "updated_at": (now - timedelta(minutes=45)).isoformat().replace("+00:00", "Z"),
+            "labels": [{"name": "status:in-progress"}],
+        }
+        stale_claimed = {
+            "number": 502,
+            "state": "open",
+            "title": "[AGENT-TASK] Stuck claim",
+            "updated_at": (now - timedelta(hours=4)).isoformat().replace("+00:00", "Z"),
+            "labels": [{"name": "status:claimed"}],
+        }
+        fresh_in_progress = {
+            "number": 503,
+            "state": "open",
+            "title": "[AGENT-TASK] Active apply",
+            "updated_at": (now - timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
+            "labels": [{"name": "status:in-progress"}],
+        }
+        with patch.object(publisher, "ensure_ready_label") as ensure_ready, \
+             patch.object(publisher, "github_api") as api:
+            healed = heal_stale_status_labels(
+                [stale_in_progress, stale_claimed, fresh_in_progress], now=now
+            )
+        self.assertEqual(healed, [501, 502])
+        self.assertEqual(ensure_ready.call_count, 2)
+        self.assertEqual(api.call_count, 2)
 
     def test_completed_prerequisite_releases_waiting_issue_with_ready_label(self):
         waiting = {

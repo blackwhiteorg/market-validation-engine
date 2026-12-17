@@ -18,6 +18,7 @@ from publish_agent_tasks import (
     github_api,
     issue_is_done,
     parse_agent_tasks,
+    resolve_dependencies,
     task_issues_by_key,
 )
 
@@ -116,16 +117,7 @@ def publish(payload: dict) -> dict:
     tasks = backlog_tasks(report)
     issues = all_issues()
     by_key = task_issues_by_key(issues)
-    known_keys = set(by_key)
-
-    # Validate the full dependency graph before writing any Issue.
-    for task in tasks:
-        missing = [key for key in task["depends_on"] if key not in known_keys]
-        if missing:
-            raise ValidationError(
-                "depends_on must reference existing or earlier task keys: " + ", ".join(missing)
-            )
-        known_keys.add(task["task_key"])
+    tasks, ignored_dependencies = resolve_dependencies(tasks, by_key)
 
     created, duplicates, waiting = [], [], []
     duplicate_issues = []
@@ -193,6 +185,7 @@ def publish(payload: dict) -> dict:
         "duplicates_skipped": duplicates,
         "waiting": waiting,
         "waiting_activated": activated,
+        "ignored_dependencies": ignored_dependencies,
         "reason": (
             "no_additional_task_needed"
             if not tasks else "processed_backlog_proposals"

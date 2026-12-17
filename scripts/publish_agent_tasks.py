@@ -9,6 +9,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from issue_status_labels import without_status_labels
@@ -24,6 +25,8 @@ OUTCOME_STAGES = {
     "qualification", "pilot", "paid", "repeatability", "infrastructure",
 }
 TASK_PRIORITIES = {"P0", "P1", "P2", "P3"}
+STALE_IN_PROGRESS_AGE = timedelta(minutes=30)
+STALE_CLAIMED_AGE = timedelta(minutes=200)
 
 
 class ValidationError(ValueError):
@@ -240,6 +243,101 @@ def dependencies_satisfied(keys: list[str], by_key: dict[str, dict[str, Any]]) -
     return all(key in by_key and issue_is_done(by_key[key]) for key in keys)
 
 
+def classify_dependencies(
+    keys: list[str], by_key: dict[str, dict[str, Any]]
+) -> tuple[list[str], list[str], list[str]]:
+    """Split dependencies into satisfied, still-pending, and permanently unusable."""
+    satisfied: list[str] = []
+    pending: list[str] = []
+    ignored: list[str] = []
+    for key in keys:
+        dependency = by_key.get(key)
+        if dependency is None:
+            ignored.append(key)
+        elif issue_is_done(dependency):
+            satisfied.append(key)
+        elif str(dependency.get("state", "")).lower() == "closed":
+            ignored.append(key)
+        else:
+            pending.append(key)
+    return satisfied, pending, ignored
+
+
+def resolve_dependencies(
+    tasks: list[dict[str, Any]], by_key: dict[str, dict[str, Any]]
+) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """Drop missing/closed-unfinished prerequisites so one bad key cannot stall publication."""
+    known_keys = set(by_key)
+    resolved: list[dict[str, Any]] = []
+    ignored: dict[str, list[str]] = {}
+    for task in tasks:
+        kept: list[str] = []
+        dropped: list[str] = []
+        for key in task["depends_on"]:
+            if key not in known_keys:
+                dropped.append(key)
+                continue
+            dependency = by_key[key]
+            if (not issue_is_done(dependency)
+                    and str(dependency.get("state", "")).lower() == "closed"):
+                dropped.append(key)
+                continue
+            kept.append(key)
+        if dropped:
+            ignored[task["task_key"]] = dropped
+        resolved.append({**task, "depends_on": kept})
+        known_keys.add(task["task_key"])
+    return resolved, ignored
+
+
+def parse_timestamp(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def heal_stale_status_labels(
+    items: list[dict[str, Any]], now: datetime | None = None
+) -> list[int]:
+    """Requeue task labels left behind by failed publish/apply or expired claims."""
+    current = now or datetime.now(timezone.utc)
+    healed: list[int] = []
+    for item in items:
+        if str(item.get("state", "")).lower() != "open":
+            continue
+        if not str(item.get("title", "")).startswith("[AGENT-TASK]"):
+            continue
+        labels = issue_labels(item)
+        updated_at = parse_timestamp(item.get("updated_at"))
+        if updated_at is None:
+            continue
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
+        age = current - updated_at
+        stale = (
+            "status:in-progress" in labels and age >= STALE_IN_PROGRESS_AGE
+        ) or (
+            "status:claimed" in labels and age >= STALE_CLAIMED_AGE
+        )
+        if not stale:
+            continue
+        ensure_ready_label()
+        remaining_labels = sorted(
+            set(without_status_labels(item.get("labels") or [])) | {"status:ready"}
+        )
+        github_api(
+            "PATCH",
+            f"/repos/{REPO}/issues/{item['number']}",
+            {"labels": remaining_labels},
+        )
+        item["labels"] = [{"name": label} for label in remaining_labels]
+        healed.append(int(item["number"]))
+    return healed
+
+
 def ensure_waiting_label() -> None:
     labels = github_api("GET", f"/repos/{REPO}/labels?per_page=100")
     if any(str(item.get("name", "")).lower() == "status:waiting" for item in labels):
@@ -272,7 +370,8 @@ def activate_ready_waiting_tasks(items: list[dict[str, Any]]) -> list[int]:
         dependencies = issue_dependencies(item)
         if not dependencies:
             continue
-        if not dependencies_satisfied(dependencies, by_key):
+        _satisfied, pending, _ignored = classify_dependencies(dependencies, by_key)
+        if pending:
             continue
 
         ensure_ready_label()
@@ -361,8 +460,10 @@ def make_issue_body(task: dict[str, Any], parent: int, agent_uid: str) -> str:
 
 
 def refresh_waiting_tasks() -> list[int]:
-    """Release ready dependent tasks even when the current report has no handoff."""
-    return activate_ready_waiting_tasks(all_issues())
+    """Release ready dependent tasks and self-heal stale status labels."""
+    items = all_issues()
+    heal_stale_status_labels(items)
+    return activate_ready_waiting_tasks(items)
 
 
 def main() -> int:
@@ -420,16 +521,9 @@ def main() -> int:
     by_key = task_issues_by_key(all_items)
     existing_keys = set(by_key)
 
-    # Validate the complete dependency graph before creating any Issues.
-    # A task may depend only on an existing key or an earlier task in this report.
-    known_keys = set(by_key)
-    for task in tasks:
-        missing = [key for key in task["depends_on"] if key not in known_keys]
-        if missing:
-            raise ValidationError(
-                "depends_on must reference existing or earlier task keys: " + ", ".join(missing)
-            )
-        known_keys.add(task["task_key"])
+    # A missing or closed-unfinished prerequisite is dropped so one invalid
+    # key cannot fail the whole report or lock the new task in waiting forever.
+    tasks, ignored_dependencies = resolve_dependencies(tasks, by_key)
 
     created, duplicates, waiting = [], [], []
     for task in tasks:
@@ -488,6 +582,9 @@ def main() -> int:
     if waiting:
         lines.append("تسک‌های وابسته تا تکمیل پیش‌نیازها در وضعیت waiting می‌مانند:")
         lines += [f"- #{item['number']} منتظر: " + ", ".join(item["waiting_for"]) for item in waiting]
+    if ignored_dependencies:
+        lines.append("پیش‌نیازهای ناموجود یا بسته‌شدهٔ ناتمام نادیده گرفته شدند:")
+        lines += [f"- {key}: " + ", ".join(deps) for key, deps in ignored_dependencies.items()]
     if activated:
         lines.append("تسک‌های آزادشده پس از تکمیل پیش‌نیاز: " + ", ".join("#" + str(n) for n in activated))
     if not created and not duplicates:
@@ -504,6 +601,7 @@ def main() -> int:
         "duplicates_skipped": duplicates,
         "waiting": waiting,
         "waiting_activated": activated,
+        "ignored_dependencies": ignored_dependencies,
     }, ensure_ascii=False))
     return 0
 

@@ -7,6 +7,11 @@ const REPOSITORY = 'blackwhiteorg/market-validation-engine';
 const GITHUB_API = 'https://api.github.com';
 const MAX_REPORT_BYTES = 45 * 1024;
 const CLAIM_TTL_MS = 20 * 60 * 1000;
+const NO_TASK_TICKET_TTL_MS = 30 * 60 * 1000;
+// An open status:in-progress task is normally being finalized by publish/apply.
+// After this grace period it is stale and must be offered to the self-healing
+// claim RPC so a failed workflow can never lock the queue forever.
+const STALE_IN_PROGRESS_MS = 30 * 60 * 1000;
 const MAX_CHECKPOINT_BYTES = 16 * 1024;
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -319,10 +324,22 @@ async function getOpenAgentTasks(page: number): Promise<{
     if (typeof issue.title !== 'string' || !issue.title.startsWith('[AGENT-TASK]')) return false;
     const labels = labelsFor(issue);
     const excluded = [
-      'status:claimed', 'status:in-progress', 'status:done',
-      'status:blocked', 'status:cancelled', 'status:review', 'status:waiting',
+      'status:done', 'status:blocked', 'status:cancelled',
+      'status:review', 'status:waiting',
     ];
     if (labels.some((label) => excluded.includes(label))) return false;
+    // status:claimed must reach the database RPC: the RPC rejects active
+    // leases and reclaims expired ones, so stale labels self-heal instead of
+    // hiding work forever. A fresh status:in-progress still protects the
+    // report publish/apply window; a stale one is also offered to the RPC.
+    if (labels.includes('status:in-progress')) {
+      const updatedAt = Date.parse(
+        typeof issue.updated_at === 'string' ? issue.updated_at : '',
+      );
+      const stale = !Number.isFinite(updatedAt)
+        || Date.now() - updatedAt >= STALE_IN_PROGRESS_MS;
+      if (!stale) return false;
+    }
     return typeof issue.body === 'string' && readRole(issue.body) !== null;
   });
 
@@ -440,11 +457,25 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
     });
   }
 
+  const requestId = crypto.randomUUID();
+  const requestTicket = makeTicket();
+  const requestExpiresAt = new Date(Date.now() + NO_TASK_TICKET_TTL_MS).toISOString();
+  const issued = await databaseRpc('agent_issue_no_task_request', {
+    p_request_id: requestId,
+    p_agent_uid: agentUid,
+    p_capability_hash: await sha256(requestTicket),
+    p_expires_at: requestExpiresAt,
+  });
+  if (issued !== true) throw new Error('no_task_request_ticket_not_issued');
   return reply(200, {
     ok: true,
     status: 'no_task',
     agent_uid: agentUid,
-    next_action: 'stop',
+    no_task_request: {
+      request_id: requestId,
+      ticket: requestTicket,
+      expires_at: requestExpiresAt,
+    },
   });
 }
 
@@ -588,10 +619,98 @@ async function submit(
 }
 
 
-async function submitNoTask(_req: Request, _agentUid: string, _input: Record<string, unknown>): Promise<Response> {
-  // The shared GitHub Issues backlog is pre-built and maintained centrally.
-  // Empty-queue agents must stop instead of racing to create duplicate work.
-  return reply(410, { ok: false, error: 'no_task_backlog_review_disabled' });
+async function submitNoTask(
+  req: Request,
+  agentUid: string,
+  input: Record<string, unknown>,
+): Promise<Response> {
+  if (!await checkRateLimit(req, 'no_task_submit', 5)) {
+    return reply(429, { ok: false, error: 'rate_limited' });
+  }
+
+  const request = input.no_task_request;
+  const requestId = request && typeof request === 'object'
+    ? (request as Record<string, unknown>).request_id : null;
+  const ticket = request && typeof request === 'object'
+    ? (request as Record<string, unknown>).ticket : null;
+  const report = input.report;
+
+  if (!isUuid(requestId)
+      || typeof ticket !== 'string' || !/^[0-9a-f]{64}$/i.test(ticket)) {
+    return reply(400, { ok: false, error: 'invalid_no_task_request' });
+  }
+  if (typeof report !== 'string' || report.trim().length === 0) {
+    return reply(400, { ok: false, error: 'empty_report' });
+  }
+  const reportBytes = new TextEncoder().encode(report);
+  if (reportBytes.byteLength > MAX_REPORT_BYTES) {
+    return reply(413, { ok: false, error: 'report_too_large', max_bytes: MAX_REPORT_BYTES });
+  }
+  const proposalError = validateNoTaskProposal(report);
+  if (proposalError) return reply(422, { ok: false, error: proposalError });
+
+  const githubToken = Deno.env.get('GITHUB_DISPATCH_TOKEN');
+  if (!githubToken) return reply(503, { ok: false, error: 'gateway_not_fully_configured' });
+
+  const reportHash = await sha256(report);
+  const reservation = await databaseRpc('agent_reserve_no_task_request', {
+    p_request_id: requestId,
+    p_agent_uid: agentUid,
+    p_capability_hash: await sha256(ticket),
+    p_report_hash: reportHash,
+  });
+
+  if (reservation === 'submitted') {
+    return reply(200, { ok: true, status: 'queued', request_id: requestId });
+  }
+  if (reservation !== 'reserved' && reservation !== 'delivering') {
+    const code = reservation === 'expired' ? 410 : reservation === 'busy' ? 409 : 403;
+    return reply(code, { ok: false, error: String(reservation ?? 'invalid_no_task_request') });
+  }
+
+  const dispatchResponse = await fetch(
+    GITHUB_API + '/repos/' + REPOSITORY + '/dispatches',
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: 'Bearer ' + githubToken,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+        'User-Agent': 'market-validation-engine-agent-gateway',
+      },
+      body: JSON.stringify({
+        event_type: 'agent_no_task',
+        client_payload: {
+          request_id: requestId,
+          agent_uid: agentUid,
+          report_sha256: reportHash,
+          report,
+        },
+      }),
+    },
+  );
+
+  if (!dispatchResponse.ok) {
+    await databaseRpc('agent_finish_no_task_request', {
+      p_request_id: requestId,
+      p_report_hash: reportHash,
+      p_success: false,
+    });
+    return reply(502, {
+      ok: false,
+      error: 'github_dispatch_failed',
+      github_status: dispatchResponse.status,
+    });
+  }
+
+  await databaseRpc('agent_finish_no_task_request', {
+    p_request_id: requestId,
+    p_report_hash: reportHash,
+    p_success: true,
+  });
+
+  return reply(200, { ok: true, status: 'queued', request_id: requestId });
 }
 
 Deno.serve(async (req: Request) => {
