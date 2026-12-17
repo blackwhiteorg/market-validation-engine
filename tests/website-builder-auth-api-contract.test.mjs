@@ -37,3 +37,17 @@ test('Edge Function enforces Supabase Auth and site_id isolation', () => {
   assert.doesNotMatch(API, /sb_secret_[A-Za-z0-9]/);
   assert.doesNotMatch(API, /user_id.*body\.user_id|body\.user_id/);
 });
+
+test('Edge Function exposes contract public routes before auth and keeps store aliases', () => {
+  assert.match(API, /method === "POST" && parts\[0\] === "public" && parts\.length === 4 && parts\[1\] === "sites" && parts\[3\] === "leads"/);
+  assert.match(API, /method === "POST" && parts\[0\] === "public" && parts\.length === 4 && parts\[1\] === "sites" && parts\[3\] === "orders"/);
+  assert.match(API, /method === "POST" && parts\[0\] === "store" && parts\.length === 3 && parts\[2\] === "orders"/);
+  assert.match(API, /method === "POST" && parts\[0\] === "store" && parts\.length === 3 && parts\[2\] === "leads"/);
+  assert.match(API, /rpc\("wb_create_public_lead"/);
+  assert.match(API, /rpc\("wb_create_public_order"/);
+  assert.match(API, /if \(!token\) return err\(req, 401, "unauthenticated"/);
+  const publicLeadAt = API.indexOf('parts[0] === "public"');
+  const authAt = API.indexOf('if (!token) return err(req, 401');
+  assert.ok(publicLeadAt > 0 && authAt > publicLeadAt, 'public routes must run before bearer token check');
+  assert.match(API, /SUPABASE_ANON_KEY/);
+});
