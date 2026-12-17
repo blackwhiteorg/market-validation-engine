@@ -14,6 +14,26 @@ function httpError(s, pv) {
 }
 const bad = (m) => fail('invalid_response', m, 1);
 const webUrl = (raw) => { try { const u = new URL(raw); return /^https?:$/.test(u.protocol) ? u.href : null; } catch { return null; } };
+const str = (v) => typeof v === 'string' ? v : '';
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+function cleanOrder(o, sid) {
+  if (!o || typeof o !== 'object' || typeof o.id !== 'string' || o.site_id !== sid) return null;
+  return {
+    id: o.id, site_id: sid, public_ref: str(o.public_ref),
+    status: str(o.status), total_amount: num(o.total_amount), currency: str(o.currency) || 'IRR',
+    customer_name: str(o.customer_name), customer_contact: str(o.customer_contact),
+    note: str(o.note), created_at: str(o.created_at), updated_at: str(o.updated_at), items: []
+  };
+}
+function cleanItem(it, sid, orderIds) {
+  if (!it || typeof it !== 'object' || typeof it.id !== 'string' || it.site_id !== sid) return null;
+  if (typeof it.order_id !== 'string' || !orderIds.has(it.order_id)) return null;
+  return {
+    id: it.id, site_id: sid, order_id: it.order_id, product_id: str(it.product_id),
+    title: str(it.title_snapshot), quantity: num(it.quantity), unit_price: num(it.unit_price),
+    created_at: str(it.created_at)
+  };
+}
 
 export function createWorkspaceApi({ baseUrl = '/api/v1', fetchImpl = globalThis.fetch, getCsrfToken = () => '' } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl is required');
@@ -50,6 +70,24 @@ export function createWorkspaceApi({ baseUrl = '/api/v1', fetchImpl = globalThis
       if (!Array.isArray(d)) throw bad('پاسخ درخواست‌ها ناقص بود.');
       return d.filter((t) => t && typeof t.id === 'string').map((t) => ({ id: t.id, status: typeof t.status === 'string' ? t.status : '', created_at: typeof t.created_at === 'string' ? t.created_at : null }));
     },
+    async getOrders(id) {
+      const sid = cleanId(id);
+      const d = await req('GET', `${sp(sid)}/orders`);
+      if (!Array.isArray(d?.data)) throw bad('پاسخ سفارش‌ها ناقص بود.');
+      const orders = d.data.map((o) => cleanOrder(o, sid)).filter(Boolean);
+      const ids = new Set(orders.map((o) => o.id));
+      let items = [], itemsAvailable = true;
+      try {
+        const ir = await req('GET', `${sp(sid)}/order_items`);
+        if (Array.isArray(ir?.data)) items = ir.data.map((it) => cleanItem(it, sid, ids)).filter(Boolean);
+        else itemsAvailable = false;
+      } catch (e) {
+        if (e && (e.status === 403 || e.status === 404 || e.status === 405 || e.status === 501)) itemsAvailable = false;
+        else throw e;
+      }
+      for (const o of orders) o.items = items.filter((it) => it.order_id === o.id);
+      return { orders, itemsAvailable };
+    },
     async getPreview(id, rid) {
       const p = (await req('GET', rp(id, rid), 1))?.preview;
       if (!p || p.release_id !== rid || typeof p.status !== 'string') throw bad('پاسخ پیش‌نمایش ناقص بود.');
@@ -66,7 +104,7 @@ export function createWorkspaceApi({ baseUrl = '/api/v1', fetchImpl = globalThis
 export function createWorkspaceController({ api, releaseId = '', onChange = () => {} } = {}) {
   const GONE = new Set([403, 404, 405, 501]);
   let st;
-  const init = (x = {}) => { st = { phase: 'idle', siteId: '', site: null, tasks: [], workspace: null, sections: {}, releaseId: '', previewMeta: { phase: 'idle' }, preview: null, previewError: null, previewBusy: false, error: null, ...x }; };
+  const init = (x = {}) => { st = { phase: 'idle', siteId: '', site: null, tasks: [], orders: [], workspace: null, sections: {}, releaseId: '', previewMeta: { phase: 'idle' }, preview: null, previewError: null, previewBusy: false, error: null, ...x }; };
   init();
   const snap = () => JSON.parse(JSON.stringify(st)), emit = () => onChange(snap());
   const opt = async (fn) => { try { return { state: 'ready', value: await fn() }; } catch (e) { return { state: GONE.has(e.status) ? 'unavailable' : 'error', message: e.message }; } };
@@ -79,9 +117,11 @@ export function createWorkspaceController({ api, releaseId = '', onChange = () =
     let site;
     try { site = await api.getSite(siteId); }
     catch (e) { init({ ...st, phase: 'error', error: { code: e.code || 'error', message: e.message || 'مشکلی پیش آمد.', retryable: e.retryable === true } }); emit(); return snap(); }
-    const [s, p, t] = await Promise.all([opt(() => api.getSettings(siteId)), opt(() => api.getPages(siteId)), opt(() => api.getTasks(siteId))]);
+    const loadOrders = site.site_type === 'shop' && typeof api.getOrders === 'function';
+    const [s, p, t, o] = await Promise.all([opt(() => api.getSettings(siteId)), opt(() => api.getPages(siteId)), opt(() => api.getTasks(siteId)), loadOrders ? opt(() => api.getOrders(siteId)) : Promise.resolve({ state: 'not_applicable' })]);
     const store = createMemoryWorkspaceStore({ sites: [site], memberships: { [`${site.id}|panel`]: 'viewer' }, settings: s.state === 'ready' ? { [site.id]: s.value.values } : {}, pages: p.state === 'ready' ? { [site.id]: p.value } : {} });
-    st = { ...st, phase: 'ready', site, tasks: t.state === 'ready' ? t.value : [], workspace: await createWorkspaceService({ store }).getWorkspace({ userId: 'panel', siteId }), sections: { settings: s.state === 'ready' ? { state: 'ready', version: s.value.version } : s, pages: p, tasks: t } }; emit();
+    const orderList = o.state === 'ready' && Array.isArray(o.value?.orders) ? o.value.orders : [];
+    st = { ...st, phase: 'ready', site, tasks: t.state === 'ready' ? t.value : [], orders: orderList, workspace: await createWorkspaceService({ store }).getWorkspace({ userId: 'panel', siteId }), sections: { settings: s.state === 'ready' ? { state: 'ready', version: s.value.version } : s, pages: p, tasks: t, orders: o } }; emit();
     if (rid && typeof api.getPreview === 'function') {
       st = { ...st, previewMeta: { phase: 'loading' } }; emit();
       try { st = { ...st, previewMeta: { phase: 'ready', data: await api.getPreview(siteId, rid) } }; }
