@@ -547,7 +547,7 @@ async function submit(
 }
 
 
-async function submitNoTask(): Promise<Response> {
+async function submitNoTask(_req: Request, _agentUid: string, _input: Record<string, unknown>): Promise<Response> {
   // The shared GitHub Issues backlog is pre-built and maintained centrally.
   // Empty-queue agents must stop instead of racing to create duplicate work.
   return reply(410, { ok: false, error: 'no_task_backlog_review_disabled' });
