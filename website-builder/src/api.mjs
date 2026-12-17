@@ -4,6 +4,9 @@
 // All store calls are awaited so both the in-memory store and the durable D1 store work.
 import { createStore } from './store.mjs';
 import { createTaskRequestService, createTaskHistoryHandler } from '../api/task-request-history.js';
+import { createReleaseService } from './release-service.mjs';
+import { createPublishService } from './publish-service.mjs';
+import { createRollbackService } from './rollback-service.mjs';
 const enc = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
@@ -31,6 +34,7 @@ export function createApp({ store = createStore(), now = () => new Date(), taskS
   now: () => now().toISOString(),
  });
  const handleTasks = createTaskHistoryHandler(tasks);
+ let releaseServices=null;const releaseSvcs=()=>releaseServices||(releaseServices={rls:createReleaseService({store,now}),pub:createPublishService({store,now}),rbk:createRollbackService({store,now})});
  const fail = (status, code, message, extra) => { throw new HttpError(status, code, message, extra); };
  const bad = (fields) => { if (Object.keys(fields).length) fail(422, 'validation_failed', 'invalid fields', { fields }); };
  const str = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -132,6 +136,13 @@ export function createApp({ store = createStore(), now = () => new Date(), taskS
     return J(201, body, { location: '/api/v1/sites/' + site.id });
    }
    const siteId = r[1];
+   const svc=()=>releaseSvcs();
+   if(r[2]==='releases'&&r.length===3&&m==='POST'){needCsrf(req,u);await needSite(ctx,siteId,['owner','editor']);const b=await readJson(req),release=await svc().rls.buildRelease({site_id:siteId,task_id:b.task_id,content:b.content});return J(201,{release},{location:'/api/v1/sites/'+siteId+'/releases/'+release.id});}
+   if(r[2]==='releases'&&r.length===4&&m==='GET'){await needSite(ctx,siteId);return J(200,{release:await svc().rls.getRelease(siteId,r[3])});}
+   if(r[2]==='releases'&&r.length===5&&r[4]==='approvals'&&m==='POST'){needCsrf(req,u);await needSite(ctx,siteId,['owner']);const b=await readJson(req),approval=await svc().pub.createApproval({userId:u.user.id,siteId,releaseId:r[3],ttlSeconds:b.ttl_seconds});return J(201,{approval},{location:'/api/v1/sites/'+siteId+'/approvals/'+approval.approval_id});}
+   if(r[2]==='approvals'&&r.length===5&&r[4]==='publish'&&m==='POST'){needCsrf(req,u);await needSite(ctx,siteId,['owner']);return J(200,await svc().pub.publish({userId:u.user.id,siteId,approvalId:r[3]}));}
+   if(r[2]==='live'&&r.length===3&&m==='GET'){await needSite(ctx,siteId);return J(200,{live:await svc().pub.getLive(siteId)});}
+   if(r[2]==='rollback'&&r.length===3&&m==='POST'){needCsrf(req,u);await needSite(ctx,siteId,['owner']);const b=await readJson(req);return J(200,await svc().rbk.rollback({userId:u.user.id,siteId,releaseId:b.release_id,reason:b.reason,expectedLiveId:b.expected_live_id}));}
    if (r.length === 2 && m === 'GET') return J(200, { site: siteView(await needSite(u, siteId)) });
    if (r.length === 2 && m === 'PATCH') {
     needCsrf(req, u);
@@ -158,6 +169,8 @@ export function createApp({ store = createStore(), now = () => new Date(), taskS
    const requestId = crypto.randomUUID();
    try { return await handle(req, requestId); } catch (e) {
     if (e instanceof HttpError) return J(e.status, { error: { code: e.code, message: e.message, ...(e.extra || {}), request_id: requestId } });
+    const st=e&&typeof e.status==='number'&&e.status>=400&&e.status<600&&typeof e.code==='string'?e.status:0;
+    if(st)return J(st,{error:{code:st===500?'internal_error':e.code,message:st===500?'internal error':e.message,request_id:requestId}});
     return J(500, { error: { code: 'internal_error', message: 'internal error', request_id: requestId } });
    }
   },
