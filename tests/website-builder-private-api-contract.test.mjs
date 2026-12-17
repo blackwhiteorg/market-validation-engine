@@ -42,3 +42,23 @@ test('Edge Function uses only publishable/anon key and exposes all endpoints', (
   }
   assert.doesNotMatch(API, /SUPABASE_SECRET_KEYS|SERVICE_ROLE|SERVICE_KEY|sb_secret_|body\.user_id/);
 });
+
+test('POST /sites/:id/requests creates a queued task and initial task event for owner/editor only', () => {
+  const start = API.indexOf('sub === "requests"');
+  assert.ok(start > 0, 'requests endpoint present');
+  const seg = API.slice(start, API.indexOf('method === "GET" && sub === "tasks"', start));
+  assert.match(seg, /if \(method !== "POST"\)/);
+  assert.match(seg, /if \(!canWrite\) return err\(req, 403, "forbidden", "forbidden"\)/);
+  assert.match(API, /const canWrite = role === "owner" \|\| role === "editor"/);
+  assert.match(API, /if \(!role\) return err\(req, 404, "not_found", "not found"\)/);
+  assert.match(seg, /request_text/);
+  assert.match(seg, /if \(!text \|\| text\.length < 5\) fields\.request_text = "5\.\.8000"/);
+  assert.match(seg, /\["site_change", "content", "publish_request"\]\.includes\(taskType\)/);
+  assert.match(seg, /method: "POST",\s*body: JSON\.stringify\(\{ site_id: siteId, request_text: text, task_type: taskType, created_by: user\.id, status: "queued" \}\)/);
+  assert.match(seg, /"task_events",\s*\{[\s\S]*?event_type: "task\.created", actor_type: "user"/);
+  assert.match(seg, /payload_redacted: \{ created_by: user\.id, task_type: taskType \}/);
+  assert.match(seg, /method: "DELETE"/);
+  assert.match(seg, /json\(req, 201, \{ ok: true, task:/);
+  assert.doesNotMatch(seg, /SERVICE|secret|body\.user_id|body\.created_by/);
+  assert.doesNotMatch(seg, /request_text: text,\s*created_by: body/);
+});

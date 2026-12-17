@@ -265,6 +265,39 @@ Deno.serve(async (req) => {
     return json(req, 200, { ok: true, settings: mapSettings(saved) });
   }
 
+  if (sub === "requests" && parts.length === 3) {
+    if (method !== "POST") return err(req, 404, "not_found", "not found");
+    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
+    const body = await readJson(req);
+    if (!body) return err(req, 400, "invalid_request", "invalid body");
+    const rawText = typeof body.request_text === "string" ? body.request_text.trim() : "";
+    const text = clean(body.request_text, 8000, true);
+    const taskType = body.task_type === undefined || body.task_type === null
+      ? "site_change" : (typeof body.task_type === "string" ? body.task_type.trim() : "");
+    const taskTypeOk = ["site_change", "content", "publish_request"].includes(taskType);
+    const fields: Record<string, string> = {};
+    if (!text || text.length < 5) fields.request_text = "5..8000";
+    else if (rawText.length > 8000) fields.request_text = "max_8000";
+    if (!taskTypeOk) fields.task_type = "invalid";
+    if (Object.keys(fields).length) return err(req, 422, "validation_failed", "invalid request", fields);
+    const tr = await rest("agent_tasks", {
+      method: "POST",
+      body: JSON.stringify({ site_id: siteId, request_text: text, task_type: taskType, created_by: user.id, status: "queued" }),
+    }, token, "return=representation");
+    const task = Array.isArray(tr.data) ? tr.data[0] ?? null : null;
+    if (!task || typeof task.id !== "string") return err(req, 403, "forbidden", "forbidden");
+    const er = await rest("task_events", {
+      method: "POST",
+      body: JSON.stringify({ site_id: siteId, task_id: task.id, event_type: "task.created", actor_type: "user", payload_redacted: { created_by: user.id, task_type: taskType } }),
+    }, token, "return=representation");
+    const event = Array.isArray(er.data) ? er.data[0] ?? null : null;
+    if (!event) {
+      await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
+      return err(req, 500, "internal_error", "create failed");
+    }
+    return json(req, 201, { ok: true, task: { id: task.id, site_id: task.site_id, request_text: task.request_text, task_type: task.task_type, status: task.status, created_by: task.created_by ?? null, created_at: task.created_at, updated_at: task.updated_at }, event: { id: event.id, event_type: event.event_type, actor_type: event.actor_type, created_at: event.created_at } });
+  }
+
   if (method === "GET" && sub === "tasks" && (parts.length === 3 || parts.length === 4 || parts.length === 5)) {
     const taskSel = "id,site_id,task_type,status,created_at,updated_at";
     if (parts.length === 3) {
