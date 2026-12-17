@@ -114,7 +114,7 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("'status:waiting'", gateway)
 
     def test_same_run_can_claim_next_task_after_submitted_report(self):
-        schema = (ROOT / "supabase/migrations/20261209230000_agent_gateway.sql").read_text(encoding="utf-8")
+        schema = (ROOT / "supabase/migrations/20261209194443_agent_gateway_initial_schema.sql").read_text(encoding="utf-8")
         protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
         self.assertIn("where status in ('claimed', 'delivering')", schema)
         self.assertIn("فقط یک Claim فعال", protocol)

@@ -44,7 +44,7 @@ class QueueRecoveryContractTests(unittest.TestCase):
     def test_stale_delivering_claim_migration_expires_both_active_states(self) -> None:
         migration = (
             ROOT / "supabase" / "migrations"
-            / "20261217120000_stale_delivering_claim_self_heal.sql"
+            / "20261217135037_stale_delivering_claim_self_heal.sql"
         ).read_text(encoding="utf-8")
         self.assertIn("status IN ('claimed', 'delivering')", migration)
         self.assertIn("lease_expires_at <= pg_catalog.clock_timestamp()", migration)
