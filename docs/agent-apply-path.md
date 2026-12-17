@@ -30,17 +30,17 @@ git diff --no-color main -- docs/example.md
 | رده | معنا | رفتار |
 |---|---|---|
 | `denied` | گردش کار، اسکریپت‌های انتشار، توابع Gateway، Migration، Skill، Secret | رد قطعی |
-| `review` | `templates/**`، تابع `lead-capture` و تست‌ها | PR باز می‌ماند؛ تأیید مالک لازم است |
-| `auto` | فقط `docs/**` | پس از دروازهٔ تست ادغام می‌شود |
+| `review` | فعلاً خالی است | رده‌ای در allowlist فعلی ندارد |
+| `auto` | `docs/**`، `experiments/**`، `templates/**`، `supabase/functions/lead-capture/**`، `tests/**`، `website-builder/**` | پس از دروازهٔ تست و بررسی مسیرهای PR ادغام می‌شود |
 
-سقف‌ها: حداکثر ۲۴ کیلوبایت diff، ۸ فایل، ۱۶ کیلوبایت بایت افزوده. تغییر Mode، Rename، Symlink و فایل دودویی رد می‌شود.
+سقف‌ها: حداکثر ۴۰۰۰۰ بایت diff، ۱۲ فایل، ۳۲۰۰۰ بایت بایت افزوده (مقادیر `.github/agent-apply-allowlist.json`). تغییر Mode، Rename، Symlink و فایل دودویی رد می‌شود.
 
 ## ترتیب اجرا
 
 1. دروازهٔ تست همین مخزن: `py_compile` روی `scripts/*.py` و `unittest discover -s tests`.
 2. `git apply --check` روی `main` فعلی.
 3. Commit روی شاخهٔ `agent-apply/issue-N-<claim8>` و ساخت PR.
-4. ردهٔ `auto` با Squash ادغام می‌شود؛ ردهٔ `review` برچسب `apply:needs-owner` می‌گیرد.
+4. ردهٔ `auto` پس از دروازهٔ تست و تأیید فهرست فایل‌های PR با Squash ادغام می‌شود؛ ردهٔ `denied` رد می‌شود.
 
 گردش کار `.github/workflows/agent-report.yml` این را در Job `apply` اجرا می‌کند؛ همان توکن کوتاه‌عمر Run استفاده می‌شود و هیچ توکن تازه‌ای به ایجنت داده نمی‌شود.
 
@@ -58,4 +58,4 @@ git diff --no-color main -- docs/example.md
 
 انتشاردهندهٔ تسک‌ها باید حتی وقتی گزارش فعلی `AGENT_TASKS` معتبر ندارد یا هیچ تسک تازه‌ای پیشنهاد نشده، تسک‌های `status:waiting` را با کل Issueهای باز و بسته دوباره بررسی کند. یک پیش‌نیاز فقط وقتی انجام‌شده است که Issue آن بسته و دارای `status:done` باشد؛ نتیجهٔ ناقص یا `status:unverified` نباید وابستگی‌ها را آزاد کند.
 
-صفحه‌های آزمایش در `experiments/**` نیز در ردهٔ `review` هستند؛ ایجنت می‌تواند PR بسازد، اما فایل تا بازبینی مالک وارد `main` نمی‌شود و هیچ Deploy یا انتشار عمومی رخ نمی‌دهد.
+صفحه‌های آزمایش در `experiments/**` نیز مانند سایر مسیرهای فهرست‌شدهٔ `auto` پس از دروازهٔ تست ادغام می‌شوند؛ با این حال هیچ Deploy یا انتشار عمومی بدون تصمیم و اجرای مالک رخ نمی‌دهد.
