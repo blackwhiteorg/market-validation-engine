@@ -6,6 +6,7 @@ on:
       - "scripts/publish_agent_report.py"
       - "scripts/publish_agent_tasks.py"
       - "scripts/publish_agent_backlog.py"
+      - "scripts/issue_status_labels.py"
       - "scripts/apply_agent_change.py"
       - "scripts/automerge_agent_pr.py"
       - ".github/agent-apply-allowlist.json"
@@ -139,9 +140,9 @@ jobs:
       contents: read
       issues: write
     concurrency:
-      # Serialize only replays of the same claim. Independent agents must never
-      # replace one another in a single global pending slot.
-      group: agent-community-task-publication-${{ github.event.client_payload.claim_id || github.run_id }}
+      # The publisher checks task_key before creating an Issue. Serialize the
+      # check-and-create sequence across reports to prevent duplicate task keys.
+      group: agent-community-task-publication
       cancel-in-progress: false
     steps:
       - name: Check out default branch
