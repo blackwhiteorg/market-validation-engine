@@ -203,3 +203,144 @@ create policy leads_select on public.leads for select to authenticated using (pu
 create policy leads_insert on public.leads for insert to authenticated with check (public.wb_has_role(site_id, array['owner','editor']));
 create policy leads_update on public.leads for update to authenticated using (public.wb_has_role(site_id, array['owner','editor'])) with check (public.wb_has_role(site_id, array['owner','editor']));
 create policy leads_delete on public.leads for delete to authenticated using (public.wb_has_role(site_id, array['owner']));
+
+-- Owner membership + default settings row are created atomically with the site (#684).
+create or replace function public.wb_sites_bootstrap() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.site_members (site_id, user_id, role, status)
+  values (new.id, new.owner_id, 'owner', 'active')
+  on conflict (site_id, user_id) do update set role = 'owner', status = 'active';
+  insert into public.site_settings (site_id, settings, version)
+  values (new.id, '{}'::jsonb, 1)
+  on conflict (site_id) do nothing;
+  return new;
+end; $$;
+revoke all on function public.wb_sites_bootstrap() from public, anon, authenticated;
+drop trigger if exists sites_bootstrap on public.sites;
+create trigger sites_bootstrap after insert on public.sites
+for each row execute function public.wb_sites_bootstrap();
+
+-- Guest order creation: anon executes only this security-definer function (active sites, insert-only).
+create or replace function public.wb_create_public_order(
+  p_public_slug text,
+  p_items jsonb,
+  p_customer_name text default null,
+  p_customer_contact text default null,
+  p_note text default null,
+  p_idempotency_key text default null
+) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_site_id uuid;
+  v_order public.orders%rowtype;
+  v_item jsonb;
+  v_title text;
+  v_qty numeric;
+  v_price numeric(12,2);
+  v_total numeric(12,2) := 0;
+  v_name text := nullif(btrim(coalesce(p_customer_name, '')), '');
+  v_contact text := nullif(btrim(coalesce(p_customer_contact, '')), '');
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  v_idem text := nullif(btrim(coalesce(p_idempotency_key, '')), '');
+begin
+  if p_public_slug is null or p_public_slug !~ '^[a-z0-9][a-z0-9-]{1,62}$' then
+    raise exception 'validation_failed: slug' using errcode = '22023';
+  end if;
+  select s.id into v_site_id from public.sites s
+  where s.public_slug = p_public_slug and s.status = 'active' and s.deleted_at is null limit 1;
+  if v_site_id is null then
+    raise exception 'site_not_found' using errcode = 'P0002';
+  end if;
+  if v_name is not null and char_length(v_name) > 120 then raise exception 'validation_failed: customer_name' using errcode = '22023'; end if;
+  if v_contact is not null and char_length(v_contact) > 200 then raise exception 'validation_failed: customer_contact' using errcode = '22023'; end if;
+  if v_note is not null and char_length(v_note) > 1000 then raise exception 'validation_failed: note' using errcode = '22023'; end if;
+  if v_idem is not null and (char_length(v_idem) < 8 or char_length(v_idem) > 128) then
+    raise exception 'validation_failed: idempotency_key' using errcode = '22023';
+  end if;
+  if v_idem is not null then
+    select * into v_order from public.orders o
+    where o.site_id = v_site_id and o.idempotency_key = v_idem limit 1;
+    if found then
+      return jsonb_build_object('id', v_order.id, 'public_ref', v_order.public_ref, 'status', v_order.status, 'total_amount', v_order.total_amount, 'currency', v_order.currency, 'idempotent_replay', true);
+    end if;
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array'
+     or jsonb_array_length(p_items) < 1 or jsonb_array_length(p_items) > 50 then
+    raise exception 'validation_failed: items' using errcode = '22023';
+  end if;
+  for v_item in select value from jsonb_array_elements(p_items) loop
+    if jsonb_typeof(v_item) <> 'object' or jsonb_typeof(v_item->'title') <> 'string' then
+      raise exception 'validation_failed: item' using errcode = '22023';
+    end if;
+    v_title := btrim(v_item->>'title');
+    if char_length(v_title) < 1 or char_length(v_title) > 200 then raise exception 'validation_failed: item.title' using errcode = '22023'; end if;
+    if jsonb_typeof(v_item->'quantity') <> 'number' or jsonb_typeof(v_item->'unit_price') <> 'number' then
+      raise exception 'validation_failed: item' using errcode = '22023';
+    end if;
+    v_qty := (v_item->>'quantity')::numeric;
+    if v_qty <> trunc(v_qty) or v_qty < 1 or v_qty > 1000 then raise exception 'validation_failed: item.quantity' using errcode = '22023'; end if;
+    v_price := round((v_item->>'unit_price')::numeric, 2);
+    if v_price < 0 or v_price > 1000000000 then raise exception 'validation_failed: item.unit_price' using errcode = '22023'; end if;
+    if v_item ? 'product_id' and jsonb_typeof(v_item->'product_id') <> 'null' then
+      if jsonb_typeof(v_item->'product_id') <> 'string' or (v_item->>'product_id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+        raise exception 'validation_failed: item.product_id' using errcode = '22023';
+      end if;
+    end if;
+    v_total := v_total + (v_qty * v_price);
+  end loop;
+  v_total := round(v_total, 2);
+  if v_total > 9999999999.99 then raise exception 'validation_failed: total' using errcode = '22023'; end if;
+  insert into public.orders (site_id, public_ref, status, total_amount, currency, customer_name, customer_contact, note, idempotency_key)
+  values (v_site_id, 'ord-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12), 'pending', v_total, 'IRR', v_name, v_contact, v_note, v_idem)
+  returning * into v_order;
+  insert into public.order_items (site_id, order_id, product_id, title_snapshot, quantity, unit_price)
+  select v_site_id, v_order.id,
+    case when jsonb_typeof(e->'product_id') = 'string' then (e->>'product_id')::uuid else null end,
+    btrim(e->>'title'), (e->>'quantity')::integer, round((e->>'unit_price')::numeric, 2)
+  from jsonb_array_elements(p_items) as e;
+  return jsonb_build_object('id', v_order.id, 'public_ref', v_order.public_ref, 'status', v_order.status, 'total_amount', v_order.total_amount, 'currency', v_order.currency);
+exception when unique_violation then
+  if v_idem is not null then
+    select * into v_order from public.orders o where o.site_id = v_site_id and o.idempotency_key = v_idem limit 1;
+    if found then
+      return jsonb_build_object('id', v_order.id, 'public_ref', v_order.public_ref, 'status', v_order.status, 'total_amount', v_order.total_amount, 'currency', v_order.currency, 'idempotent_replay', true);
+    end if;
+  end if;
+  raise;
+end; $$;
+
+-- Guest lead creation (anon-only, active sites).
+create or replace function public.wb_create_public_lead(
+  p_public_slug text,
+  p_contact text,
+  p_name text default null,
+  p_message text default null
+) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_site_id uuid;
+  v_lead public.leads%rowtype;
+  v_name text := nullif(btrim(coalesce(p_name, '')), '');
+  v_contact text := nullif(btrim(coalesce(p_contact, '')), '');
+  v_message text := nullif(btrim(coalesce(p_message, '')), '');
+begin
+  if p_public_slug is null or p_public_slug !~ '^[a-z0-9][a-z0-9-]{1,62}$' then
+    raise exception 'validation_failed: slug' using errcode = '22023';
+  end if;
+  select s.id into v_site_id from public.sites s
+  where s.public_slug = p_public_slug and s.status = 'active' and s.deleted_at is null limit 1;
+  if v_site_id is null then
+    raise exception 'site_not_found' using errcode = 'P0002';
+  end if;
+  if v_contact is null or char_length(v_contact) > 200 then raise exception 'validation_failed: contact' using errcode = '22023'; end if;
+  if v_name is not null and char_length(v_name) > 120 then raise exception 'validation_failed: name' using errcode = '22023'; end if;
+  if v_message is null or char_length(v_message) > 4000 then raise exception 'validation_failed: message' using errcode = '22023'; end if;
+  insert into public.leads (site_id, name, contact, message, status)
+  values (v_site_id, v_name, v_contact, v_message, 'new')
+  returning * into v_lead;
+  return jsonb_build_object('id', v_lead.id, 'status', v_lead.status, 'created_at', v_lead.created_at);
+end; $$;
+
+revoke all on function public.wb_create_public_order(text, jsonb, text, text, text, text) from public;
+revoke all on function public.wb_create_public_lead(text, text, text, text) from public;
+grant execute on function public.wb_create_public_order(text, jsonb, text, text, text, text) to anon, authenticated;
+grant execute on function public.wb_create_public_lead(text, text, text, text) to anon, authenticated;
+notify pgrst, 'reload schema';
