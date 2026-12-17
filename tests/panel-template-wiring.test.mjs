@@ -120,7 +120,8 @@ test('non-retryable save error is reported and retrySave without a created site 
 test('wizard page wires the flow and sends the event only through the flow', () => {
   assert.match(HTML, /import \{createTemplateSettingsApi\} from '\.\/template-persistence\.js'/);
   assert.match(HTML, /import \{createSiteCreationFlow\} from '\.\/site-creation-wiring\.js'/);
-  assert.match(HTML, /createTemplateSettingsApi\(\{getCsrfToken:csrf\}\)/);
+  assert.match(HTML, /createSitesApi\(\{baseUrl:apiBase\}\)/); assert.match(HTML, /createTemplateSettingsApi\(\{baseUrl:apiBase\}\)/);
+  assert.doesNotMatch(HTML, /getCsrfToken|X-CSRF-Token|csrf-token/);
   assert.match(HTML, /createSiteCreationFlow\(\{wizard:w,settingsApi:/);
   assert.match(HTML, /if\(b\.id==='go'\)flow\.submit\(\)/);
   assert.match(HTML, /if\(b\.id==='retry-save'\)flow\.retrySave\(\)/);

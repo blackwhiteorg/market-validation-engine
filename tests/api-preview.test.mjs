@@ -145,11 +145,14 @@ test('site-workspace panel controller loads preview metadata and issues a token 
   const owner = await signup(app, 'pv-panel');
   const site = await newSite(app, owner, 'Panel Site', 'pv-site-0005');
   const release = await releases.buildRelease({ site_id: site.id, task_id: 'tp', content: { pages: [{ slug: 'home', title: 'P' }] } });
+  const LIVE = '/functions/v1/website-builder-api';
   const fetchImpl = async (url, init = {}) => {
+    const legacyPath = url.startsWith(LIVE) ? '/api/v1' + url.slice(LIVE.length) : url;
     const headers = { ...(init.headers || {}), cookie: 'mve_session=' + owner.cookie };
-    return app.fetch(new Request('http://local.test' + url, { method: init.method || 'GET', headers, body: init.body }));
+    if ((init.method || 'GET') !== 'GET') headers['x-csrf-token'] = owner.csrf;
+    return app.fetch(new Request('http://local.test' + legacyPath, { method: init.method || 'GET', headers, body: init.body }));
   };
-  const api = createWorkspaceApi({ fetchImpl, getCsrfToken: () => owner.csrf });
+  const api = createWorkspaceApi({ baseUrl: LIVE, fetchImpl, getAccessToken: () => 'panel-preview-jwt' });
   const controller = createWorkspaceController({ api, releaseId: release.id });
   const state = await controller.load(site.id);
   assert.equal(state.phase, 'ready');

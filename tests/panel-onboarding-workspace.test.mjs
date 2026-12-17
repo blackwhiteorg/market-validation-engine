@@ -17,11 +17,13 @@ test('pages: RTL, accessible, no fake data', () => {
 });
 
 test('onboarding uses real sites API', async () => {
-  const calls = [], api = createSitesApi({ fetchImpl: async (u, i) => { calls.push(i); return J({ site }); }, getCsrfToken: () => 'c1' });
+  const calls = [], api = createSitesApi({ fetchImpl: async (u, i) => { calls.push({ u, i }); return J({ site }); }, getAccessToken: () => 'jwt-onboarding' });
   const w = createSiteCreationWizard({ api, makeKey: () => 'idem-key-12345678' });
   w.setName(' دفتر نمونه ', false); w.selectType('corporate'); w.next();
   assert.equal((await w.submit()).template_id, 'corporate-v1'); assert.equal(w.getState().step, 3);
-  assert.equal(calls[0].headers['X-CSRF-Token'], 'c1'); assert.equal(calls[0].headers['Idempotency-Key'], 'idem-key-12345678');
+  assert.match(calls[0].u, /\/functions\/v1\/website-builder-api\/sites$/); assert.equal(calls[0].i.credentials, 'omit');
+  assert.equal(calls[0].i.headers.Authorization, 'Bearer jwt-onboarding'); assert.equal(calls[0].i.headers['X-CSRF-Token'], undefined);
+  assert.equal(calls[0].i.headers['Idempotency-Key'], 'idem-key-12345678');
 });
 
 test('controller: missing routes + full preview flow', async () => {
@@ -39,7 +41,7 @@ test('controller: missing routes + full preview flow', async () => {
     if (u.endsWith('/previews/r1')) return J({ preview: { release_id: 'r1', version_no: 2, status: 'preview_ready' } });
     if (i.method === 'POST' && u.endsWith('/token')) return J({ preview: { ...pv, version_no: 2 } }, 201);
     return J({}, 404);
-  }, getCsrfToken: () => 'x' });
+  }, getAccessToken: () => 'jwt-workspace' });
   const c = createWorkspaceController({ api, releaseId: 'r1', onChange: (s) => states.push(s) });
   const s = await c.load('site-1');
   assert.equal(s.previewMeta.phase, 'ready'); assert.equal(s.workspace.settings.values.auth_token, undefined);

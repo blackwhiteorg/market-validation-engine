@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="csrf-token" content="">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="website-builder-api-base" content="">
 <title>ساخت سایت تازه — چابک‌ساز</title>
 <link rel="stylesheet" href="../../docs/website-builder-ui/design-system.css">
 <style>
@@ -15,9 +15,9 @@ import {TEMPLATES,createSitesApi,createSiteCreationWizard} from './site-creation
 import {createTemplateSettingsApi} from './template-persistence.js';
 import {createSiteCreationFlow} from './site-creation-wiring.js';
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),T=TEMPLATES,tpl=id=>T.find(x=>x.template_id===id);
-const csrf=()=>$('meta[name="csrf-token"]')?.content||'';
-const w=createSiteCreationWizard({api:createSitesApi({getCsrfToken:csrf}),onChange:()=>render()});
-const flow=createSiteCreationFlow({wizard:w,settingsApi:createTemplateSettingsApi({getCsrfToken:csrf}),eventTarget:window,onChange:()=>render()});
+const apiBase=$('meta[name="website-builder-api-base"]')?.content?.trim()||'/functions/v1/website-builder-api';
+const w=createSiteCreationWizard({api:createSitesApi({baseUrl:apiBase}),onChange:()=>render()});
+const flow=createSiteCreationFlow({wizard:w,settingsApi:createTemplateSettingsApi({baseUrl:apiBase}),eventTarget:window,onChange:()=>render()});
 const err=(m,id)=>m?`<p id="${id}" class="err" role="alert">${esc(m)}</p>`:'';
 function render(){
  const s=w.getState(),save=flow.getSaveState();

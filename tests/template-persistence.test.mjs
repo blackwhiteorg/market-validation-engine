@@ -1,29 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTemplateSettingsApi, persistCreatedSiteTemplate, createDashboardApi, createDashboardSync } from '../website-builder/panel/template-persistence.js';
+import { createSitesApi, createSiteCreationWizard } from '../website-builder/panel/site-creation-wizard.js';
+import { createSiteCreationFlow } from '../website-builder/panel/site-creation-wiring.js';
 
 const res = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const settings = (json, version = 2) => ({ settings: { settings_json: json, version, updated_at: '2026-12-16T10:00:00Z' } });
 
-test('saveTemplate merges template_id into existing settings via GET then PUT with version and CSRF', async () => {
+test('saveTemplate merges template_id via GET, PUT and reload with Bearer token and no cookie/CSRF', async () => {
+  const base = 'https://demo.supabase.co/functions/v1/website-builder-api';
   const calls = [];
+  let stored = { brand_color: '#123456', seo: { title: 'نمونه' } };
+  let version = 4;
   const api = createTemplateSettingsApi({
-    getCsrfToken: () => 'csrf-demo',
+    baseUrl: base,
+    getAccessToken: () => 'jwt-demo',
     fetchImpl: async (url, init) => {
       calls.push({ url, init, body: init.body ? JSON.parse(init.body) : null });
-      if (init.method === 'GET') return res(200, settings({ brand_color: '#123456', seo: { title: 'نمونه' } }, 4));
-      return res(200, settings({ brand_color: '#123456', seo: { title: 'نمونه' }, template_id: 'shop-v1' }, 5));
+      if (init.method === 'GET') return res(200, { ok: true, settings: { settings_json: { ...stored }, version, updated_at: '2026-12-16T10:00:00Z' } });
+      const body = JSON.parse(init.body);
+      assert.equal(body.expected_version, version);
+      stored = body.settings_json; version++;
+      return res(200, { ok: true, settings: { settings_json: { ...stored }, version, updated_at: '2026-12-16T10:00:00Z' } });
     },
   });
   const out = await api.saveTemplate('site-1', 'shop-v1');
   assert.equal(out.template_id, 'shop-v1');
   assert.equal(out.version, 5);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].url, '/api/v1/sites/site-1/settings');
-  assert.equal(calls[0].init.method, 'GET');
-  assert.equal(calls[1].init.method, 'PUT');
-  assert.equal(calls[1].init.credentials, 'include');
-  assert.equal(calls[1].init.headers['X-CSRF-Token'], 'csrf-demo');
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls.map((c) => c.init.method), ['GET', 'PUT', 'GET']);
+  for (const c of calls) {
+    assert.equal(c.url, base + '/sites/site-1/settings');
+    assert.equal(c.init.credentials, 'omit');
+    assert.equal(c.init.headers.Authorization, 'Bearer jwt-demo');
+    assert.equal(c.init.headers['X-CSRF-Token'], undefined);
+  }
   assert.deepEqual(calls[1].body, {
     settings_json: { brand_color: '#123456', seo: { title: 'نمونه' }, template_id: 'shop-v1' },
     expected_version: 4,
@@ -72,7 +83,7 @@ test('persistCreatedSiteTemplate saves the chosen template and never calls site 
   assert.equal(saved.length, 1);
 });
 
-test('dashboard sync listens to mve:site-created, fetches GET /sites and shows the new site from server response', async () => {
+test('dashboard sync listens to mve:site-created, fetches live GET /sites and shows the new site from server response', async () => {
   const calls = [];
   const serverSites = [
     { id: 'site-new', name: 'سایت تازه', site_type: 'shop', status: 'draft' },
@@ -96,7 +107,7 @@ test('dashboard sync listens to mve:site-created, fetches GET /sites and shows t
   listeners.get('mve:site-created')({ detail: { id: 'site-new', template_id: 'shop-v1' } });
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, '/api/v1/sites?page=1&per_page=12');
+  assert.equal(calls[0].url, '/functions/v1/website-builder-api/sites?page=1&per_page=12');
   assert.equal(calls[0].method, 'GET');
   assert.deepEqual(updates.at(-1).sites.map((s) => s.id), ['site-new', 'site-old']);
   assert.equal(updates.at(-1).pages, 1);
@@ -125,4 +136,74 @@ test('dashboard adapter dedupes rows, reports missing created id, and maps list 
   await assert.rejects(() => unauth.listSites({ page: 1, perPage: 12 }), (e) => e.code === 'unauthenticated' && e.status === 401);
   await assert.rejects(() => api.listSites({ page: 0, perPage: 12 }), (e) => e.code === 'invalid_request');
   await assert.rejects(() => api.listSites({ page: 1, perPage: 100 }), (e) => e.code === 'invalid_request');
+});
+
+test('wizard creates site, saves selected template and reloads it from the live API with Bearer auth', async () => {
+  const base = 'https://demo.supabase.co/functions/v1/website-builder-api';
+  const token = 'flow-jwt-demo';
+  const siteId = '11111111-1111-4111-8111-111111111111';
+  const calls = [];
+  let row = { settings_json: {}, version: 1 };
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, init, body: init.body ? JSON.parse(init.body) : null });
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.headers.Authorization, 'Bearer ' + token);
+    assert.equal(init.headers['X-CSRF-Token'], undefined);
+    assert.equal(url.startsWith(base + '/'), true, 'live API base is used');
+    if (url === base + '/sites' && init.method === 'POST') {
+      return res(201, { ok: true, site: { id: siteId, name: 'فروشگاه نمونه', site_type: 'shop', status: 'draft' } });
+    }
+    if (url === base + '/sites/' + siteId + '/settings') {
+      if (init.method === 'GET') return res(200, { ok: true, settings: { site_id: siteId, ...row } });
+      if (init.method === 'PUT') {
+        const body = JSON.parse(init.body);
+        if (body.expected_version !== row.version) return res(409, { ok: false, error: { code: 'conflict', message: 'version conflict' } });
+        row = { settings_json: body.settings_json, version: row.version + 1 };
+        return res(200, { ok: true, settings: { site_id: siteId, ...row } });
+      }
+    }
+    return res(404, { ok: false, error: { code: 'not_found', message: 'not found' } });
+  };
+  const options = { baseUrl: base, getAccessToken: () => token, fetchImpl };
+  const wizard = createSiteCreationWizard({ api: createSitesApi(options), makeKey: () => 'flow-idem-key-0001' });
+  const events = [];
+  const target = { dispatchEvent: (e) => events.push(e) };
+  const flow = createSiteCreationFlow({ wizard, settingsApi: createTemplateSettingsApi(options), eventTarget: target });
+  wizard.setName('فروشگاه نمونه');
+  wizard.selectType('shop');
+  wizard.next();
+  wizard.selectTemplate('shop-v1');
+  const saved = await flow.submit();
+  assert.equal(saved.id, siteId);
+  assert.equal(saved.template_id, 'shop-v1');
+  assert.equal(saved.settings_version, 2);
+  assert.equal(flow.getSaveState().status, 'saved');
+  assert.equal(events.length, 1);
+  assert.equal(events[0].detail.template_id, 'shop-v1');
+  assert.deepEqual(calls.map((c) => c.init.method), ['POST', 'GET', 'PUT', 'GET']);
+  assert.equal(calls.some((c) => c.url.includes('/api/v1')), false);
+  const reloaded = await createTemplateSettingsApi(options).getSettings(siteId);
+  assert.equal(reloaded.settings_json.template_id, 'shop-v1');
+  assert.equal(reloaded.version, 2);
+});
+
+test('live panel settings flow maps 401, 404 and 409 to Persian retryable states without CSRF', async () => {
+  const base = 'https://demo.supabase.co/functions/v1/website-builder-api';
+  for (const [status, code, retryable, message] of [
+    [401, 'unauthenticated', false, /نشست شما معتبر نیست/],
+    [404, 'forbidden', false, /پیدا نشد/],
+    [409, 'settings_conflict', true, /هم‌زمان تغییر کرده/],
+  ]) {
+    const seen = [];
+    const api = createTemplateSettingsApi({
+      baseUrl: base,
+      getAccessToken: () => 'jwt-errors',
+      fetchImpl: async (_u, init) => {
+        seen.push(init);
+        return init.method === 'GET' ? res(200, settings({}, 2)) : res(status, { ok: false, error: { code } });
+      },
+    });
+    await assert.rejects(() => api.saveTemplate('site-1', 'corporate-v1'), (e) => e.code === code && e.retryable === retryable && e.status === status && message.test(e.message));
+    assert.equal(seen.every((i) => i.credentials === 'omit' && i.headers.Authorization === 'Bearer jwt-errors' && i.headers['X-CSRF-Token'] === undefined), true);
+  }
 });
