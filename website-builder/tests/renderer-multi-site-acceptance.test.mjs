@@ -10,7 +10,7 @@ const IDS = [U('1'), U('2'), U('3')];
 const SL = ['alphaalpha12', 'betabetabeta', 'gammagamma12'];
 const NM = ['آلفا', 'بتا', 'گاما'];
 const AID = ['a', 'b', 'c'].map((c) => c.repeat(8) + '-aaaa-4aaa-8aaa-' + c.repeat(12));
-const TPL = ['corporate-v1', 'catalog-v1', 'corporate-v1'];
+const TPL = ['corporate-v1', 'catalog-v1', 'shop-v1'];
 const asset = (i, o = {}) => ({
   id: AID[i], site_id: IDS[i], status: 'active', visibility: 'public', mime_type: 'image/webp',
   version: 2, ext: 'webp', alt: 'تصویر', variants: ['w480'],
@@ -147,4 +147,40 @@ test('sitemap and robots stay per site and exclude drafts, noindex and foreign p
     assert.ok(renderRobots({ site, host: H, mode: 'preview' }).includes('Disallow: /'));
     assert.ok(!renderRobots({ site, host: H, mode: 'preview' }).includes('Sitemap'));
   }
+});
+
+test('shop archetype stays tenant-scoped with preview no-store, noindex, 404 and no payment gateway', async () => {
+  const r = setup(), cache = createMemoryCache(), i = 2;
+  const shopBody = '<main><h1>محصول فروشگاهی گاما</h1><p>دسته فروشگاهی گاما</p><p class="mve-price">456,000 تومان</p></main>';
+  const page = pageOf(i, { title: 'فروشگاه گاما', asset_ids: [AID[i], AID[0], AID[1]] });
+  const pub = handleRender({ site: siteOf(i), page, host: H, mode: 'public', path: `/s/${SL[i]}`, cache,
+    assets: IDS.map((_, k) => asset(k)), mediaBase: M, body: shopBody });
+  assert.equal(pub.status, 200);
+  assert.equal(pub.headers['cache-control'], 'public, max-age=300, stale-while-revalidate=60');
+  assert.equal(pub.headers['x-render-site'], IDS[i]);
+  assert.ok(pub.body.includes('فروشگاه گاما') && pub.body.includes('محصول فروشگاهی گاما') && pub.body.includes('456,000 تومان'));
+  assert.ok(pub.body.includes(`${M}/sites/${IDS[i]}/public/${AID[i]}/2/`));
+  assert.ok(!pub.body.includes(AID[0]) && !pub.body.includes(AID[1]));
+  assert.ok(!pub.body.includes(IDS[0]) && !pub.body.includes(IDS[1]));
+  for (const foreign of [NM[0], NM[1]]) assert.ok(!pub.body.includes(foreign), foreign);
+  for (const bad of ['زرین‌پال', 'zarinpal', 'stripe', 'payment_url', 'درگاه پرداخت']) {
+    assert.ok(!pub.body.toLowerCase().includes(bad), bad);
+  }
+  const pre = handleRender({ site: siteOf(i), page, host: H, mode: 'preview', path: `/s/${SL[i]}`, cache,
+    assets: IDS.map((_, k) => asset(k)), mediaBase: M, body: shopBody });
+  assert.equal(pre.status, 200);
+  assert.equal(pre.headers['cache-control'], 'private, no-store');
+  assert.equal(pre.headers['x-cache'], undefined);
+  assert.ok(pre.body.includes('content="noindex,nofollow"') && !pre.body.includes('index,follow'));
+  assert.ok(pre.key.startsWith('preview|') && !cache.get(pre.key));
+  const cross = handleRender({ site: siteOf(i), page: pageOf(0), host: H, path: `/s/${SL[i]}`, cache: createMemoryCache() });
+  assert.equal(cross.status, 404);
+  assert.equal(cross.headers['cache-control'], 'no-store');
+  assert.ok(cross.body.includes('noindex') && !cross.body.includes(NM[0]) && !cross.body.includes('456,000'));
+  const badPath = handleRender({ site: siteOf(i), page, host: H, path: `/s/${SL[i]}/../${SL[0]}`, cache: createMemoryCache() });
+  assert.equal(badPath.status, 404);
+  assert.equal(badPath.headers['cache-control'], 'no-store');
+  assert.ok(badPath.body.includes('noindex') && !badPath.body.includes(NM[i]));
+  assert.deepEqual(await r.resolve({ host: H, path: `/s/${SL[i]}/missing` }), { type: 'not_found', cacheable: false });
+  assert.deepEqual(await r.resolve({ host: H, path: `/s/${SL[i]}`, method: 'POST' }), { type: 'method_not_allowed', cacheable: false });
 });
