@@ -2,7 +2,7 @@
 // Composes existing API, host resolver, preview access and renderer modules. Missing
 // bindings or adapters fail closed without leaking stack, env values or tokens.
 import { createApp } from './api.mjs';
-import { createD1Store } from './d1-store.mjs';
+import { createD1HybridStore } from './d1-hybrid-store.mjs';
 import { createHostResolver } from './host-resolver.mjs';
 import { createPreviewAccessService, PREVIEW_HEADERS } from './preview-access.mjs';
 import { createMemoryCache, errorResponse, handleRender } from './renderer-assets-seo-cache.mjs';
@@ -94,9 +94,9 @@ export function createWorker(options = {}) {
     if (cachedEnv === env && cachedRes) return cachedRes;
     const allowedHosts = parseHosts(options.allowedHosts ?? env.ALLOWED_HOSTS);
     const now = options.now || (() => new Date());
-    const store = options.store || (env.DB ? createD1Store({ db: env.DB, now: () => now().toISOString() }) : null);
+    const store = options.store || (env.DB ? createD1HybridStore({ db: env.DB, now: () => now().toISOString() }) : null);
     let app = options.app || null;
-    if (!app && store) app = createApp({ store });
+    if (!app && store) app = createApp({ store, now });
     const routingStore = options.routingStore || (hasRoutingStore(store) ? store : null);
     const previewStore = options.previewStore || (hasPreviewStore(store) ? store : null);
     const resolver = options.resolver || (routingStore ? createHostResolver({ store: routingStore, allowedHosts, now }) : null);
