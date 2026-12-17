@@ -1,5 +1,7 @@
+// MVEAuth comes from ./supabase-auth.js loaded by dashboard.html.
 (function () {
   "use strict";
+  var MVEAuth = (typeof window !== "undefined" && window.MVEAuth) || globalThis.MVEAuth || null;
   var API = (window.MVE_API_BASE || "/api/v1").replace(/\/$/, "");
   var PER_PAGE = 12;
   var state = { page: 1, pages: 1, loading: false, sites: [] };
@@ -17,14 +19,11 @@
 
   function request(method, path, body, extra) {
     var headers = {};
-    var opts = { method: method, credentials: "same-origin", headers: headers };
+    if (MVEAuth) Object.assign(headers, MVEAuth.apiHeaders() || MVEAuth.authHeaders());
+    var opts = { method: method, credentials: "omit", headers: headers };
     if (body !== undefined) {
       headers["Content-Type"] = "application/json; charset=utf-8";
       opts.body = JSON.stringify(body);
-    }
-    if (method !== "GET") {
-      var m = document.cookie.match(/(?:^|;\s*)mve_csrf=([^;]+)/);
-      if (m) headers["X-CSRF-Token"] = decodeURIComponent(m[1]);
     }
     if (extra) Object.keys(extra).forEach(function (k) { headers[k] = extra[k]; });
     return fetch(API + path, opts).then(function (res) {
@@ -239,9 +238,8 @@
   $("logout").addEventListener("click", function () {
     if (state.loading) return;
     state.loading = true;
-    request("POST", "/auth/logout", {}).then(function (r) {
-      if (r.ok) { window.location.href = "./index.html"; return; }
-      errorView(errText(r));
+    (MVEAuth ? MVEAuth.signOut() : Promise.resolve()).then(function () {
+      window.location.href = "./index.html";
     }).catch(function () { errorView(MSG.net); }).then(function () { state.loading = false; });
   });
   load(1);

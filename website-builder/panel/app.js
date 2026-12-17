@@ -1,8 +1,7 @@
-(function () {
-"use strict";
-var API = (window.MVE_API_BASE || "/api/v1").replace(/\/$/, "");
+import { MVEAuth } from './supabase-auth.js';
+const API = (window.MVE_API_BASE || "/api/v1").replace(/\/$/, "");
 var $ = function (id) { return document.getElementById(id); };
-var VIEWS = ["v-boot", "v-landing", "v-auth", "v-onboard", "v-sites"];
+var VIEWS = ["v-boot", "v-landing", "v-auth", "v-onboard", "v-sites", "v-recover", "v-reset"];
 var TYPE = { corporate: "سایت شرکتی", catalog: "کاتالوگ محصولات", shop: "فروشگاه ساده" };
 var STATUS = { draft: "پیش‌نویس", active: "فعال", archived: "بایگانی" };
 var MSG = {
@@ -21,20 +20,12 @@ if (el) el.classList.toggle("hide", id !== name);
 });
 }
 function setMsg(id, text) { $(id).textContent = text || ""; }
-function csrf() {
-var m = (document.cookie || "").match(/(?:^|;\s*)mve_csrf=([^;]+)/);
-return m ? decodeURIComponent(m[1]) : "";
-}
 function request(method, path, body, extra) {
-var headers = {};
-var opts = { method: method, credentials: "same-origin", headers: headers };
+var headers = Object.assign({}, MVEAuth.apiHeaders() || MVEAuth.authHeaders());
+var opts = { method: method, credentials: "omit", headers: headers };
 if (body !== undefined) {
 headers["Content-Type"] = "application/json; charset=utf-8";
 opts.body = JSON.stringify(body);
-}
-if (method !== "GET") {
-var t = csrf();
-if (t) headers["X-CSRF-Token"] = t;
 }
 if (extra) Object.keys(extra).forEach(function (k) { headers[k] = extra[k]; });
 return fetch(API + path, opts).then(function (res) {
@@ -66,6 +57,8 @@ $("name-wrap").classList.toggle("hide", !signup);
 $("a-submit").textContent = signup ? "ساخت حساب" : "ورود";
 $("tab-signup").classList.toggle("on", signup);
 $("tab-login").classList.toggle("on", !signup);
+var fg = $("a-forgot"); if (fg) fg.classList.toggle("hide", signup);
+var rs = $("a-resend"); if (rs) rs.classList.add("hide");
 }
 function openAuth(mode) {
 setMode(mode);
@@ -145,6 +138,32 @@ if (fields && typeof fields === "object") {
 Object.keys(fields).forEach(function (k) { setFieldError(form, k, String(fields[k])); });
 }
 }
+function openRecover() {
+setMsg("r-msg", ""); show("v-recover");
+}
+function openReset() {
+setMsg("p-msg", ""); show("v-reset");
+}
+function submitRecover(ev) {
+if (ev && ev.preventDefault) ev.preventDefault();
+var email = $("r-email").value.trim(), btn = $("r-submit");
+if (!email) { setMsg("r-msg", "ایمیل را وارد کنید."); return; }
+btn.disabled = true; setMsg("r-msg", "");
+MVEAuth.requestPasswordReset(email).then(function () {
+setMsg("r-msg", "پیوند بازیابی گذرواژه به ایمیل شما فرستاده شد.");
+}).catch(function (e) { setMsg("r-msg", e.message || MSG.generic); }).then(function () { btn.disabled = false; });
+}
+function submitReset(ev) {
+if (ev && ev.preventDefault) ev.preventDefault();
+var pass = $("p-pass").value, btn = $("p-submit");
+if (pass.length < 8) { setMsg("p-msg", "گذرواژه باید حداقل ۸ نویسه باشد."); return; }
+btn.disabled = true; setMsg("p-msg", "");
+MVEAuth.updatePassword(pass).then(function () {
+$("p-pass").value = "";
+state.authenticated = true; setMsg("p-msg", "گذرواژه تغییر کرد. وارد شدید.");
+loadSites();
+}).catch(function (e) { setMsg("p-msg", e.message || MSG.generic); }).then(function () { btn.disabled = false; });
+}
 function submitAuth(ev) {
 if (ev && ev.preventDefault) ev.preventDefault();
 var form = $("f-auth");
@@ -154,30 +173,27 @@ var signup = state.mode === "signup";
 var email = $("a-email").value.trim();
 var password = $("a-pass").value;
 var name = $("a-name").value.trim();
-var body = signup ? { email: email, password: password, display_name: name } : { email: email, password: password };
+if (!email || password.length < 8) { setMsg("auth-msg", "ایمیل و گذرواژهٔ حداقل ۸ نویسه لازم است."); return; }
 var btn = $("a-submit");
 btn.disabled = true;
-request("POST", signup ? "/auth/signup" : "/auth/login", body).then(function (r) {
+var action = signup ? MVEAuth.signUp({ email: email, password: password, display_name: name }) : MVEAuth.signIn({ email: email, password: password });
+action.then(function (result) {
 $("a-pass").value = "";
-if (r.ok && signup) {
+if (signup && result && result.needsVerification) {
 setMode("login");
-setMsg("auth-msg", "حساب ساخته شد. اکنون وارد شوید.");
+setMsg("auth-msg", "حساب ساخته شد. پیوند تأیید ایمیل را بررسی کنید.");
+var rs = $("a-resend"); if (rs) rs.classList.remove("hide");
 return;
 }
-if (r.ok) {
 state.authenticated = true;
 $("logout").classList.remove("hide");
 show("v-sites");
 loadSites();
-return;
-}
-if (r.status === 422) { handleFieldErrors(form, r); setMsg("auth-msg", MSG.generic); return; }
-if (r.status === 429) { setMsg("auth-msg", MSG.rate); return; }
-if (r.status === 401) { setMsg("auth-msg", "ایمیل یا گذرواژه درست نیست."); return; }
-setMsg("auth-msg", r.status === 400 ? MSG.validation : MSG.generic);
-}).catch(function () {
+}).catch(function (e) {
 $("a-pass").value = "";
-setMsg("auth-msg", MSG.net);
+if (e.status === 429) { setMsg("auth-msg", MSG.rate); return; }
+if (e.status === 401) { setMsg("auth-msg", "ایمیل یا گذرواژه درست نیست."); return; }
+setMsg("auth-msg", e.message || MSG.generic);
 }).then(function () { btn.disabled = false; });
 }
 function submitOnboard(ev) {
@@ -223,12 +239,7 @@ if (state.busy) return;
 state.busy = true;
 var btn = $("logout");
 btn.disabled = true;
-request("POST", "/auth/logout", {}).then(function (r) {
-if (!r.ok) {
-setMsg("s-msg", r.status === 429 ? MSG.rate : MSG.generic);
-$("s-retry").classList.remove("hide");
-return;
-}
+MVEAuth.signOut().then(function () {
 state.authenticated = false;
 state.sites = [];
 $("logout").classList.add("hide");
@@ -244,18 +255,29 @@ function on(id, evt, fn) {
 var el = $(id);
 if (el && el.addEventListener) el.addEventListener(evt, fn);
 }
+function startWithSession() {
+state.authenticated = true;
+$("logout").classList.remove("hide");
+loadSites();
+}
 function boot() {
 $("logout").classList.add("hide");
 $("s-retry").classList.add("hide");
 $("b-retry").classList.add("hide");
 setMode("signup");
 show("v-boot");
-request("GET", "/auth/session").then(function (r) {
-if (r.ok && r.data && r.data.authenticated) {
-state.authenticated = true;
-loadSites();
+if (!MVEAuth.isConfigured()) {
+state.authenticated = false;
+show("v-landing");
 return;
 }
+var redirect = MVEAuth.consumeRedirect();
+if (redirect && redirect.error) {
+state.authenticated = false; setMsg("auth-msg", redirect.error); show("v-auth"); return;
+}
+if (redirect && redirect.recovery) { show("v-reset"); return; }
+MVEAuth.restore().then(function (session) {
+if (session) { startWithSession(); return; }
 state.authenticated = false;
 show("v-landing");
 }).catch(function () {
@@ -269,11 +291,20 @@ on("tab-signup", "click", function () { openAuth("signup"); });
 on("tab-login", "click", function () { openAuth("login"); });
 on("a-back", "click", function () { setMsg("auth-msg", ""); show("v-landing"); });
 on("f-auth", "submit", submitAuth);
+on("a-forgot", "click", openRecover);
+on("f-recover", "submit", submitRecover);
+on("r-back", "click", function () { show("v-landing"); });
+on("f-reset", "submit", submitReset);
+on("p-back", "click", function () { show("v-landing"); });
+on("a-resend", "click", function () {
+var email = $("a-email").value.trim();
+if (!email) { setMsg("auth-msg", "ایمیل را وارد کنید."); return; }
+MVEAuth.resendVerification(email).then(function () { setMsg("auth-msg", "ایمیل تأیید دوباره فرستاده شد."); }).catch(function (e) { setMsg("auth-msg", e.message || MSG.generic); });
+});
 on("go-onboard", "click", openOnboard);
 on("o-cancel", "click", function () { show(state.authenticated ? "v-sites" : "v-landing"); });
 on("f-onboard", "submit", submitOnboard);
 on("s-retry", "click", function () { if (state.authenticated) loadSites(); });
 on("b-retry", "click", function () { if (state.authenticated) loadSites(); });
 on("logout", "click", logout);
-boot();
-})();
+if (typeof document !== "undefined" && $("f-auth")) boot();

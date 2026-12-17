@@ -17,9 +17,12 @@ class DashboardPanelTest(unittest.TestCase):
         self.assertIn("min-height:44px", HTML)
 
     def test_real_api_session_and_no_fake_data(self):
-        self.assertIn('credentials: "same-origin"', JS)
+        self.assertIn('credentials: "omit"', JS)
         self.assertIn('"/sites?page="', JS)
-        self.assertIn("X-CSRF-Token", JS)
+        self.assertIn("MVEAuth.apiHeaders", JS)
+        self.assertIn("supabase-auth.js", JS)
+        self.assertNotIn("X-CSRF-Token", JS)
+        self.assertNotIn("document.cookie", JS)
         self.assertNotIn("localStorage", JS)
         self.assertNotIn("sessionStorage", JS)
         for word in ("GitHub", "Supabase", "Issue", "Agent", "MOCK", "mockSites", "sampleSites"):
