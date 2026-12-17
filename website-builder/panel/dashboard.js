@@ -184,6 +184,11 @@
     open.href = "./site-workspace.html?id=" + encodeURIComponent(s.id);
     open.textContent = "مدیریت سایت";
     actions.appendChild(open);
+    var leads = document.createElement("a");
+    leads.className = "btn ghost";
+    leads.href = "./leads.html?id=" + encodeURIComponent(s.id);
+    leads.textContent = "سرنخ‌ها";
+    actions.appendChild(leads);
     card.appendChild(actions);
     return card;
   }
