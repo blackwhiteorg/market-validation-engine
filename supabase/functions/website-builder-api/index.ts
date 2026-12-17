@@ -11,6 +11,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const TYPES = new Set(["corporate", "catalog", "shop"]);
 const LEAD_STATUSES = new Set(["new", "contacted", "qualified", "closed"]);
+const SITE_STATUSES = new Set(["draft", "active", "archived"]);
+const IMMUTABLE_SITE_FIELDS = ["id", "owner_id", "public_slug"];
 const MAX_BODY = 65536;
 
 function keyHeaders(token?: string): Record<string, string> {
@@ -154,6 +156,38 @@ async function handleLead(req: Request, slug: string): Promise<Response> {
   return json(req, 201, { ok: true, lead: { id: r.data.id, status: r.data.status, created_at: r.data.created_at } });
 }
 
+async function handleSitePatch(req: Request, siteId: string, token: string): Promise<Response> {
+  const body = await readJson(req);
+  if (!body) return err(req, 422, "validation_failed", "invalid body");
+  const forbidden: Record<string, string> = {};
+  for (const k of IMMUTABLE_SITE_FIELDS) if (Object.prototype.hasOwnProperty.call(body, k)) forbidden[k] = "immutable";
+  if (Object.keys(forbidden).length) return err(req, 422, "validation_failed", "immutable fields", forbidden);
+  const hasName = Object.prototype.hasOwnProperty.call(body, "name");
+  const hasStatus = Object.prototype.hasOwnProperty.call(body, "status");
+  if (!hasName && !hasStatus) return err(req, 422, "validation_failed", "nothing to update");
+  const patch: Record<string, string> = {};
+  const fields: Record<string, string> = {};
+  if (hasName) {
+    const rawName = typeof body.name === "string" ? body.name.trim() : "";
+    if (!rawName) fields.name = "required";
+    else if (rawName.length > 80) fields.name = "too_long";
+    else patch.name = clean(body.name, 80, true) ?? "";
+  }
+  if (hasStatus) {
+    const status = typeof body.status === "string" ? body.status : "";
+    if (!SITE_STATUSES.has(status)) fields.status = "invalid";
+    else patch.status = status;
+  }
+  if (Object.keys(fields).length) return err(req, 422, "validation_failed", "invalid site", fields);
+  const r = await rest(`sites?id=eq.${encodeURIComponent(siteId)}&deleted_at=is.null`, {
+    method: "PATCH", body: JSON.stringify(patch),
+  }, token, "return=representation");
+  if (r.status >= 300) return err(req, 500, "internal_error", "update failed");
+  const row = Array.isArray(r.data) ? r.data[0] : null;
+  if (!row) return err(req, 404, "not_found", "not found");
+  return json(req, 200, { ok: true, site: pickSite(row) });
+}
+
 async function memberRole(siteId: string, userId: string, token: string): Promise<string | null> {
   const r = await rest(`site_members?site_id=eq.${encodeURIComponent(siteId)}&user_id=eq.${encodeURIComponent(userId)}&status=eq.active&select=role&limit=1`, {}, token);
   if (r.status !== 200 || !Array.isArray(r.data) || r.data.length !== 1) return null;
@@ -230,6 +264,10 @@ Deno.serve(async (req) => {
   if (!site) return err(req, 404, "not_found", "not found");
   if (parts.length === 2) {
     if (method === "GET") return json(req, 200, { ok: true, site });
+    if (method === "PATCH") {
+      if (role !== "owner" && role !== "editor") return err(req, 403, "forbidden", "forbidden");
+      return handleSitePatch(req, siteId, token);
+    }
     return err(req, 404, "not_found", "not found");
   }
   const sub = parts[2];
