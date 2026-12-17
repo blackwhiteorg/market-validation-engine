@@ -1,0 +1,59 @@
+# پذیرش پنل site-workspace و مسیرهای پیش‌نمایش خصوصی
+
+**نوع سند:** مستند پذیرش (BUILDER) — Issue #701، تسک `workspace-preview-api-routes`  
+**تاریخ:** 2026-12-17  
+**دامنه:** `website-builder/src/api.mjs`، تست‌های `tests/api-preview*.test.mjs`، و همین سند.  
+**وضعیت:** مسیرهای API پیش‌نمایش پیاده‌سازی و با تست آفلاین تأیید شدند؛ میزبان واقعی پیش‌نمایش (`sites.chabooksaz.ir/p/...`) در این تغییر فعال یا Deploy نشده است.
+
+## ۱. مسیرهای API
+
+| متد و مسیر | نقش مجاز | پاسخ موفق | رفتار خطا |
+|---|---|---|---|
+| `GET /api/v1/sites/{site_id}/previews/{release_id}` | هر عضو فعال سایت (`owner`، `editor`، `viewer`) | `200 {preview: {release_id, version_no, status, noindex: true}}` | بدون نشست `401`؛ غیرعضو یا سایت/نسخه ناموجود `404`؛ `release_id` نامعتبر `400` |
+| `POST /api/v1/sites/{site_id}/previews/{release_id}/token` | `owner`، `editor` | `201 {preview: {release_id, version_no, status, preview_url, expires_at, noindex: true}}` | بدون CSRF `403`؛ `viewer` `403`؛ غیرعضو یا سایت/نسخه ناموجود `404`؛ نسخه نامعتبر برای پیش‌نمایش `409 preview_not_ready`؛ `ttl_seconds` نامعتبر `400 invalid_ttl` |
+
+- بدنه اختیاری `POST .../token`: `{ "ttl_seconds": عدد صحیح ۱ تا ۶۰۴۸۰۰ }`. مقدار پیش‌فرض ۴۸ ساعت است.
+- `preview_url` فقط در پاسخ صدور توکن برمی‌گردد و از پایه `https://sites.chabooksaz.ir/p/` به‌همراه توکن ۶۴ نویسه‌ای هگز ساخته می‌شود.
+- هدرهای موفقیت طبق `preview-access.mjs` عبارت‌اند از `Cache-Control: private, no-store, max-age=0`، `X-Robots-Tag: noindex, nofollow, noarchive` و `Referrer-Policy: no-referrer`؛ پاسخ متادیتا `noindex: true` دارد.
+
+## ۲. تصمیم دسترسی
+
+- مطابق بخش «نقش‌ها» در `docs/website-builder-api-contract.md`، `viewer` فقط فراداده پیش‌نمایش را می‌خواند و نمی‌تواند توکن صادر کند.
+- غیرعضو همان پاسخ یکسان `404` را می‌گیرد و در بدنه خطا هیچ شناسه سایت یا نسخه سایت دیگر برنمی‌گردد.
+- عضویت و نقش فقط از نشست و `store.membership(site_id, user_id)` گرفته می‌شود؛ `user_id` و `site_id` بدنه/Query مجوز نیستند.
+- `POST` هدر `X-CSRF-Token` معتبر می‌خواهد.
+
+## ۳. ذخیره‌سازی امن توکن
+
+- سرویس `createPreviewAccessService` از `website-builder/src/preview-access.mjs` استفاده می‌شود؛ توکن خام هرگز ذخیره نمی‌شود و فقط `SHA-256` آن نگه داشته می‌شود.
+- آداپتور `api.mjs` به ترتیب این منابع را برای توکن‌ها می‌آزماید:
+  1. متدهای بومی `store` (`saveToken`، `tokenByHash`، `revokeToken`، `revokeRelease`) اگر موجود باشند؛
+  2. جدول موجود `release_preview_tokens` روی D1 وقتی `store.db.prepare` موجود است (بدون Migration جدید)؛
+  3. نقشه حافظه درون‌نمونه‌ای برای تست/توسعه با `createStore`.
+- ادغام نسخه‌های انتشار از `listReleases(site_id)` یا `getRelease(site_id, release_id)` همان `store` خوانده می‌شود و ردیف‌ها برای قرارداد `preview-access` به `release_id` نرمال می‌شوند.
+- بررسی انقضا، ابطال، عدم تطابق سایت و وضعیت‌های مجاز (`preview_ready`، `needs_review`، `approved`) در `preview-access.mjs` انجام می‌شود؛ توکن منقضی یا نامعتبر با `404` رد می‌شود.
+
+## ۴. اتصال پنل site-workspace
+
+`website-builder/panel/site-workspace.js` از قبل همین قرارداد را انتظار دارد:
+
+- `getPreview` پاسخ `{preview: {release_id, version_no?, status, expires_at?}}` را می‌خواند؛ اکنون `GET .../previews/{rid}` این پاسخ را می‌دهد.
+- `issuePreviewToken` پاسخ `{preview: {release_id, version_no?, preview_url, expires_at, noindex: true}}` را می‌خواند؛ اکنون `POST .../previews/{rid}/token` این پاسخ را می‌دهد.
+- در نتیجه وقتی `release` در نشانی صفحه `site-workspace.html?id=...&release=...` باشد، `previewMeta.phase` از `unavailable`/`error` به `ready` می‌رسد و دکمه «ساخت لینک پیش‌نمایش» لینک واقعی می‌سازد.
+- صفحه site-workspace بازطراحی نشده و فقط قرارداد موجود به API واقعی وصل شده است.
+
+## ۵. آزمون‌های اجراشده
+
+| آزمون | نتیجه | پوشش |
+|---|---|---|
+| `node --test website-builder/tests/api.test.mjs website-builder/tests/api-security.test.mjs tests/panel-onboarding-workspace.test.mjs tests/api-preview.test.mjs` | ۱۵ از ۱۵ قبول | رگرسیون API امنیتی و پنل؛ قرارداد متادیتا/توکن؛ نقش‌ها و CSRF؛ جداسازی مستأجر و IDOR؛ نسخه آماده‌نبودن `409`؛ انقضا و توکن نامعتبر؛ اتصال واقعی کنترلر پنل به API |
+| `node --test tests/api-preview-d1.test.mjs tests/api-preview.test.mjs tests/panel-onboarding-workspace.test.mjs` | ۸ از ۸ قبول | مسیر D1 با `node:sqlite` و Migrationهای ۰۰۰۱/۰۰۰۲؛ ذخیره فقط Hash؛ ادامه اعتبار توکن پس از نمونه تازه اپ؛ انقضا؛ `404` مستأجر دیگر |
+
+تست D1 فقط وقتی `node:sqlite` موجود باشد اجرا می‌شود و در غیر این صورت با پیام `node:sqlite missing` skip می‌شود.
+
+## ۶. محدودیت‌ها و شکاف‌های شناخته‌شده
+
+- **میزبان پیش‌نمایش زنده نیست:** طبق یادداشت `preview-access.mjs`، دامنه `sites.chabooksaz.ir` و TLS آن فعال نیست؛ این تسک DNS/TLS یا Deploy انجام نداده و لینک ساخته‌شده تا فعال‌شدن آن میزبان باز نمی‌شود.
+- **مسیر `/p/{token}` در Worker:** این تسک فقط مسیرهای API فضای کاری را وصل کرد. `worker.mjs` برای سرو صفحه پیش‌نمایش به Store با متدهای `saveToken/tokenByHash/revokeToken/revokeRelease/assets` نیاز دارد؛ در حالت D1 این متدها در `d1-release-store.mjs` اضافه نشده‌اند و Worker همچنان fail-closed است. آداپتور داخل `api.mjs` توکن‌ها را در جدول `release_preview_tokens` ذخیره می‌کند.
+- **دارایی‌های پیش‌نمایش:** آداپتور API برای `assets` فقط متد بومی `store.assets` را می‌بیند؛ در نبود آن فهرست خالی برمی‌گرداند. رندر صفحه پیش‌نمایش در دامنه این تسک نبود.
+- **تست مرورگر واقعی:** پنل با `createWorkspaceApi` و `fetchImpl` متصل به `app.fetch` تست شد؛ تست End-to-End مرورگر یا Worker مستقر اجرا نشد.
