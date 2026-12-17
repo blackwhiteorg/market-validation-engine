@@ -6,7 +6,7 @@ const HTML=path.join(ROOT,'website-builder/panel/dashboard.html');
 const JS=path.join(ROOT,'website-builder/panel/dashboard.js');
 let chromium=null,sp=null,loadErr='';
 try{({chromium}=require('playwright-core'));}catch(e){try{({chromium}=require('playwright'));}catch(e2){loadErr=e2.message;}}
-try{sp=require('@sparticuz/chromium');}catch(e){}
+try{const m=require('@sparticuz/chromium');sp=m.default||m;if(typeof sp.executablePath!=='function')sp=null;}catch(e){}
 const skip=!fs.existsSync(HTML)||!fs.existsSync(JS)?'dashboard.html/js تا ادغام PR #427 در main نیست':(!chromium?'playwright-core نصب نیست: '+loadErr.slice(0,80):false);
 
 function data(){
