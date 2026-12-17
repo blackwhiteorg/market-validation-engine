@@ -63,6 +63,7 @@ import { buildDelivery } from "./site-delivery.js";
 window.MVEDelivery = { buildDelivery: buildDelivery };
 window.dispatchEvent(new Event("mve:delivery-ready"));
 </script>
-<script src="./dashboard.js" defer></script>
+<script type="module" src="./supabase-auth.js"></script>
+<script type="module" src="./dashboard.js"></script>
 </body>
 </html>

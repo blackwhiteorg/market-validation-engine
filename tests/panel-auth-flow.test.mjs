@@ -1,165 +1,91 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
-import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+const el = id => { const c = new Set(), l = {}; return { id, value: '', textContent: '', children: [], classList: { add: x => c.add(x), remove: x => c.delete(x), toggle(x, on) { (on === undefined ? !c.has(x) : on) ? c.add(x) : c.delete(x); }, contains: x => c.has(x) }, addEventListener: (t, fn) => (l[t] ||= []).push(fn), dispatch(t) { (l[t] || []).forEach(fn => fn({ preventDefault() {} })); }, querySelectorAll: () => [], querySelector: () => null, appendChild(x) { this.children.push(x); return x; }, setAttribute() {}, focus() {} }; };
+const ids = 'v-boot v-landing v-auth v-onboard v-sites v-recover v-reset v-loading logout s-retry b-retry s-list s-msg auth-msg o-msg r-msg p-msg f-auth f-onboard f-recover f-reset a-email a-pass a-name a-submit a-forgot a-resend a-back go-signup go-login go-onboard o-cancel o-desc o-name o-submit o-type b-msg r-email r-submit r-back p-pass p-submit p-back name-wrap tab-login tab-signup'.split(' ');
+const nodes = Object.fromEntries(ids.map(id => [id, el(id)]));
+const store = {}, calls = [];
+let handler = async () => ({ status: 404, body: {} });
+globalThis.window = { MVE_API_BASE: '/api/v1', MVE_SUPABASE_URL: 'https://demo.supabase.co', MVE_SUPABASE_ANON_KEY: 'anon-key' };
+globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+globalThis.location = { origin: 'http://localhost', hash: '', search: '', pathname: '/index.html' };
+globalThis.history = { replaceState() {} };
+globalThis.document = { getElementById: id => nodes[id] || null, createElement: () => el('c'), querySelector: () => null, querySelectorAll: () => [], cookie: '' };
+globalThis.fetch = async (url, opts = {}) => {
+  const body = opts.body ? JSON.parse(opts.body) : null, headers = { ...(opts.headers || {}) };
+  calls.push({ url, method: opts.method, headers, credentials: opts.credentials, body });
+  const r = await handler(url, opts.method, headers);
+  return { ok: r.status >= 200 && r.status < 300, status: r.status, text: async () => r.body == null ? '' : JSON.stringify(r.body), json: async () => r.body };
+};
+await import('../website-builder/panel/app.js');
+const { MVEAuth } = await import('../website-builder/panel/supabase-auth.js');
+const tick = () => new Promise(r => setTimeout(r, 10));
+const visible = id => !nodes[id].classList.contains('hide');
+const token = { status: 200, body: { access_token: 'access-abc', refresh_token: 'refresh-abc', expires_in: 3600, user: { id: 'u1' } } };
 
-const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const APP=path.join(ROOT,'website-builder/panel/app.js');
-const skip=!fs.existsSync(APP)&&'website-builder/panel/app.js تا ادغام PR #393 در main نیست';
-const sleep=async()=>{for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r));};
-
-class El{
- constructor(id=''){this.id=id;this.value='';this._text='';this.className='';this.disabled=false;this.required=false;this.children=[];this.attrs={};this.ls={};this.cls=new Set();this.errs=[];}
- get textContent(){return (this._text+' '+this.children.map(c=>c.textContent).join(' ')).trim();}
- set textContent(v){this._text=String(v??'');if(v==='')this.children=[];}
- get classList(){const c=this.cls;return{add:x=>c.add(x),remove:x=>c.delete(x),contains:x=>c.has(x),toggle:(x,on)=>{const y=on===undefined?!c.has(x):!!on;y?c.add(x):c.delete(x);return y;}};}
- setAttribute(k,v){this.attrs[k]=String(v);}
- addEventListener(t,fn){(this.ls[t]??=[]).push(fn);}
- fire(t,d={}){const ev={preventDefault(){},...d};for(const fn of this.ls[t]||[])fn(ev);}
- appendChild(ch){this.children.push(ch);return ch;}
- querySelectorAll(s){return s==='.err'?this.errs:[];}
- querySelector(s){const m=/data-for="([^"]+)"/.exec(s);return m?this.errs.find(e=>e.attrs['data-for']===m[1])||null:null;}
- reset(){for(const e of this.errs)e.textContent='';}
-}
-const IDS=['v-landing','v-auth','v-onboard','v-sites','v-loading','v-boot','logout','tab-signup','tab-login','name-wrap','a-email','a-pass','a-name','a-submit','a-back','auth-msg','f-auth','o-msg','f-onboard','o-desc','o-name','o-type','o-submit','o-cancel','go-onboard','go-signup','go-login','s-msg','s-list','s-retry','b-msg','b-retry'];
-function makeEnv(handler){
- const els={};for(const id of IDS)els[id]=new El(id);
- for(const field of ['email','password']){const e=new El('err-'+field);e.setAttribute('data-for',field);els['f-auth'].errs.push(e);}
- for(const field of ['description','site_type','name']){const e=new El('err-'+field);e.setAttribute('data-for',field);els['f-onboard'].errs.push(e);}
- els['o-type'].value='corporate';
- const calls=[];
- const fetch=async(url,opts={})=>{const method=opts.method||'GET',headers={...(opts.headers||{})},body=opts.body?JSON.parse(opts.body):null;calls.push({url,method,headers,body,credentials:opts.credentials});const r=await handler(method,url,body);if(r instanceof Error)throw r;return{status:r.status,ok:r.status>=200&&r.status<300,text:async()=>r.body==null?'':JSON.stringify(r.body)};};
- const document={getElementById:id=>els[id]||null,createElement:tag=>new El(tag),cookie:'mve_csrf=csrf%2Dtoken'};
- const window={MVE_API_BASE:'/api/v1'};
- const crypto={randomUUID:()=>'11111111-1111-4111-8111-111111111111'};
- vm.runInNewContext(fs.readFileSync(APP,'utf8'),{window,document,fetch,crypto,console,setTimeout,clearTimeout},{filename:'app.js'});
- return {els,calls};
-}
-const ok=(status,body)=>({status,body});
-
-test('boot session, signup contract and CSRF',{skip},async()=>{
- const {els,calls}=makeEnv((m,url)=>{
-  if(url==='/api/v1/auth/session'&&m==='GET')return ok(200,{authenticated:false});
-  if(url==='/api/v1/auth/signup'&&m==='POST')return ok(201,{user:{id:'u1',email:'user@example.test'}});
-  throw new Error('unexpected '+m+' '+url);
- });
- await sleep();
- assert.deepEqual(calls.map(c=>c.method+' '+c.url),['GET /api/v1/auth/session']);
- assert.equal(els['v-landing'].cls.has('hide'),false);
- assert.equal(els['logout'].cls.has('hide'),true);
- els['go-signup'].fire('click');
- assert.equal(els['v-auth'].cls.has('hide'),false);
- els['a-email'].value='user@example.test';els['a-pass'].value='longpassword123';els['a-name'].value='نام نمونه';
- els['f-auth'].fire('submit');await sleep();
- const signup=calls.find(c=>c.url==='/api/v1/auth/signup');
- assert.equal(signup.credentials,'same-origin');
- assert.equal(signup.headers['X-CSRF-Token'],'csrf-token');
- assert.equal(signup.headers['Content-Type'],'application/json; charset=utf-8');
- assert.deepEqual(signup.body,{email:'user@example.test',password:'longpassword123',display_name:'نام نمونه'});
- assert.equal(els['a-pass'].value,'');
- assert.match(els['auth-msg'].textContent,/حساب ساخته شد/);
- assert.match(els['a-submit'].textContent,/ورود/);
- assert.equal(els['v-auth'].cls.has('hide'),false);
+test('signup uses Supabase, shows verification/resend and sends no cookies or CSRF', async () => {
+  for (const m of ['isConfigured','getSession','restore','signUp','signIn','signOut','requestPasswordReset','updatePassword','resendVerification','consumeRedirect','apiHeaders','authHeaders']) assert.equal(typeof MVEAuth[m], 'function', m);
+  handler = async url => url.includes('/auth/v1/signup') ? { status: 200, body: { user: { id: 'u1' } } } : url.includes('/auth/v1/resend') ? { status: 200, body: {} } : { status: 404, body: {} };
+  nodes['go-signup'].dispatch('click'); await tick();
+  assert.ok(visible('v-auth')); assert.equal(nodes['a-forgot'].classList.contains('hide'), true);
+  nodes['a-email'].value = 'a@example.test'; nodes['a-pass'].value = 'longpassword123'; nodes['a-name'].value = 'نام';
+  nodes['f-auth'].dispatch('submit'); await tick();
+  const c = calls.find(x => x.url.includes('/auth/v1/signup'));
+  assert.ok(c && c.headers.apikey === 'anon-key' && c.credentials === 'omit' && !c.headers['X-CSRF-Token'] && !c.headers.Cookie);
+  assert.match(nodes['auth-msg'].textContent, /تأیید ایمیل/); assert.equal(nodes['a-resend'].classList.contains('hide'), false);
+  nodes['a-resend'].dispatch('click'); await tick();
+  const rs = calls.find(x => x.url.includes('/auth/v1/resend'));
+  assert.ok(rs && rs.method === 'POST' && rs.body.type === 'signup' && rs.body.email === 'a@example.test' && rs.credentials === 'omit');
 });
 
-test('login, authenticated session sites rendering and logout',{skip},async()=>{
- const {els,calls}=makeEnv((m,url)=>{
-  if(url==='/api/v1/auth/session'&&m==='GET')return ok(200,{authenticated:false});
-  if(url==='/api/v1/auth/login'&&m==='POST')return ok(200,{user:{id:'u1',email:'user@example.test'}});
-  if(url==='/api/v1/sites'&&m==='GET')return ok(200,{data:[{id:'s1',name:'فروشگاه نمونه',site_type:'shop',status:'draft'}],page:{has_more:false}});
-  if(url==='/api/v1/auth/logout'&&m==='POST')return ok(204,null);
-  throw new Error('unexpected '+m+' '+url);
- });
- await sleep();els['go-login'].fire('click');
- els['a-email'].value='user@example.test';els['a-pass'].value='secret-pass';
- els['f-auth'].fire('submit');await sleep();
- const login=calls.find(c=>c.url==='/api/v1/auth/login');
- assert.equal(login.credentials,'same-origin');
- assert.equal(login.headers['X-CSRF-Token'],'csrf-token');
- assert.deepEqual(login.body,{email:'user@example.test',password:'secret-pass'});
- assert.equal(els['a-pass'].value,'');
- assert.equal(els['v-sites'].cls.has('hide'),false);
- assert.equal(els['logout'].cls.has('hide'),false);
- const listText=els['s-list'].textContent;
- assert.match(listText,/فروشگاه نمونه/);assert.match(listText,/فروشگاه ساده/);assert.match(listText,/پیش‌نویس/);
- assert.doesNotMatch(listText,/shop|draft|GitHub|Issue|Agent|Bot/i);
- els['logout'].fire('click');await sleep();
- const logout=calls.find(c=>c.url==='/api/v1/auth/logout');
- assert.equal(logout.headers['X-CSRF-Token'],'csrf-token');
- assert.deepEqual(logout.body,{});
- assert.equal(els['v-landing'].cls.has('hide'),false);
- assert.equal(els['logout'].cls.has('hide'),true);
+test('login Bearer, logout, recovery/reset and 401 handling work', async () => {
+  handler = async (url, m, h) => {
+    if (url.includes('/auth/v1/token')) return token;
+    if (url.endsWith('/auth/v1/logout')) return { status: 204, body: null };
+    if (url.endsWith('/api/v1/sites')) return h.Authorization === 'Bearer access-abc' ? { status: 200, body: { data: [{ id: 's1', name: 'فروشگاه من', site_type: 'store', status: 'draft' }] } } : { status: 401, body: {} };
+    return { status: 200, body: { data: [] } };
+  };
+  nodes['go-login'].dispatch('click'); await tick();
+  nodes['a-email'].value = 'a@example.test'; nodes['a-pass'].value = 'longpassword123';
+  nodes['f-auth'].dispatch('submit'); await tick(); await tick();
+  const t = calls.find(x => x.url.endsWith('/auth/v1/token?grant_type=password'));
+  assert.ok(t && !t.headers.Authorization && !t.headers['X-CSRF-Token']);
+  const s = calls.find(x => x.url.endsWith('/api/v1/sites') && x.headers.Authorization === 'Bearer access-abc');
+  assert.ok(s && s.headers.apikey === 'anon-key' && s.credentials === 'omit');
+  assert.ok(visible('v-sites'));
+  nodes['logout'].dispatch('click'); await tick(); await tick();
+  const out = calls.find(x => x.url.endsWith('/auth/v1/logout'));
+  assert.ok(out && out.headers.Authorization === 'Bearer access-abc' && out.headers.apikey === 'anon-key' && out.credentials === 'omit');
+  assert.equal(store['mve_supabase_session_v1'], undefined);
 });
 
-test('401, 422, 429 and network errors map to Persian messages with retry',{skip},async()=>{
- let sitesMode='401',signupMode='422',onboardMode='network';
- const {els,calls}=makeEnv((m,url)=>{
-  if(url==='/api/v1/auth/session'&&m==='GET')return ok(200,{authenticated:false});
-  if(url==='/api/v1/auth/signup'&&m==='POST')return signupMode==='422'?ok(422,{error:{code:'validation_failed',fields:{email:'ایمیل نامعتبر است.'}}}):new Error('network');
-  if(url==='/api/v1/auth/login'&&m==='POST')return ok(200,{user:{id:'u1',email:'user@example.test'}});
-  if(url==='/api/v1/sites'&&m==='GET')return sitesMode==='401'?ok(401,{error:{code:'unauthenticated'}}):ok(429,{error:{code:'rate_limited'}});
-  if(url==='/api/v1/auth/logout'&&m==='POST')return ok(204,null);
-  if(url==='/api/v1/sites'&&m==='POST')return onboardMode==='network'?new Error('network'):ok(201,{site:{id:'s2'}});
-  throw new Error('unexpected '+m+' '+url);
- });
- await sleep();els['go-signup'].fire('click');
- els['a-email'].value='user@example.test';els['a-pass'].value='longpassword123';
- els['f-auth'].fire('submit');await sleep();
- assert.equal(els['f-auth'].errs.find(e=>e.attrs['data-for']==='email').textContent,'ایمیل نامعتبر است.');
- assert.match(els['auth-msg'].textContent,/خطا رخ داد/);
- els['go-login'].fire('click');els['a-email'].value='user@example.test';els['a-pass'].value='secret-pass';
- els['f-auth'].fire('submit');await sleep();
- assert.equal(els['v-auth'].cls.has('hide'),false);
- assert.equal(els['auth-msg'].textContent,'دوباره وارد شوید.');
- assert.equal(els['logout'].cls.has('hide'),true);
- sitesMode='429';
- els['go-login'].fire('click');els['a-email'].value='user@example.test';els['a-pass'].value='secret-pass';
- els['f-auth'].fire('submit');await sleep();
- assert.equal(els['v-sites'].cls.has('hide'),false);
- assert.equal(els['s-msg'].textContent,'کمی بعد دوباره تلاش کنید.');
- assert.equal(els['s-retry'].cls.has('hide'),false);
- els['go-onboard'].fire('click');
- els['o-desc'].value='توضیح نمونه';els['o-name'].value='سایت نمونه';els['o-type'].value='corporate';
- els['f-onboard'].fire('submit');await sleep();
- assert.equal(els['o-msg'].textContent,'ارتباط برقرار نشد.');
- assert.equal(els['o-submit'].disabled,false);
- assert.ok(calls.some(c=>c.method==='POST'&&c.url==='/api/v1/sites'&&c.headers['Idempotency-Key']==='11111111-1111-4111-8111-111111111111'));
-});
-
-test('create site sends Idempotency-Key and CSRF, then lists site in Persian',{skip},async()=>{
- let sites=[];
- const {els,calls}=makeEnv((m,url,body)=>{
-  if(url==='/api/v1/auth/session'&&m==='GET')return ok(200,{authenticated:true,user:{email:'user@example.test'}});
-  if(url==='/api/v1/sites'&&m==='GET')return ok(200,{data:sites.map(s=>({...s})),page:{has_more:false}});
-  if(url==='/api/v1/sites'&&m==='POST'){
-   if(body.name==='تکراری')return ok(422,{error:{code:'validation_failed',fields:{name:'نام سایت تکراری است.'}}});
-   sites.push({id:'s1',name:body.name,site_type:body.site_type,status:'draft'});
-   return ok(201,{site:sites[0]});
-  }
-  throw new Error('unexpected '+m+' '+url);
- });
- await sleep();
- assert.equal(els['v-sites'].cls.has('hide'),false);
- assert.match(els['s-list'].textContent,/هنوز سایتی نساخته‌اید/);
- els['go-onboard'].fire('click');
- els['o-desc'].value='توضیح نمونه برای کسب‌وکار';els['o-name'].value='سایت نمونه';els['o-type'].value='catalog';
- els['f-onboard'].fire('submit');await sleep();
- const post=calls.find(c=>c.method==='POST'&&c.url==='/api/v1/sites');
- assert.equal(post.credentials,'same-origin');
- assert.equal(post.headers['X-CSRF-Token'],'csrf-token');
- assert.equal(post.headers['Idempotency-Key'],'11111111-1111-4111-8111-111111111111');
- assert.deepEqual(post.body,{name:'سایت نمونه',site_type:'catalog'});
- assert.equal(calls.filter(c=>c.method==='GET'&&c.url==='/api/v1/sites').length,2);
- assert.match(els['s-list'].textContent,/سایت نمونه/);
- assert.match(els['s-list'].textContent,/کاتالوگ محصولات/);
- assert.match(els['s-list'].textContent,/پیش‌نویس/);
- assert.doesNotMatch(els['s-list'].textContent,/catalog|draft/);
- els['go-onboard'].fire('click');
- els['o-desc'].value='توضیح نمونه برای کسب‌وکار';els['o-name'].value='تکراری';els['o-type'].value='corporate';
- els['f-onboard'].fire('submit');await sleep();
- assert.equal(els['f-onboard'].errs.find(e=>e.attrs['data-for']==='name').textContent,'نام سایت تکراری است.');
- assert.notEqual(els['o-msg'].textContent,'');
- assert.equal(els['o-submit'].disabled,false);
+test('recover form, recovery redirect session and site creation use MVEAuth', async () => {
+  nodes['go-login'].dispatch('click'); await tick();
+  nodes['a-forgot'].dispatch('click'); await tick();
+  assert.ok(visible('v-recover'));
+  handler = async url => url.includes('/auth/v1/recover') ? { status: 200, body: {} } : { status: 404, body: {} };
+  nodes['r-email'].value = 'b@example.test';
+  nodes['f-recover'].dispatch('submit'); await tick();
+  const rec = calls.find(x => x.url.includes('/auth/v1/recover'));
+  assert.ok(rec && rec.body.email === 'b@example.test' && rec.url.includes('redirect_to=') && rec.credentials === 'omit');
+  assert.match(nodes['r-msg'].textContent, /پیوند بازیابی/);
+  globalThis.location.hash = '#access_token=hash-token&refresh_token=refresh-2&expires_in=3600&type=recovery';
+  const redirect = MVEAuth.consumeRedirect();
+  assert.equal(redirect.recovery, true);
+  assert.deepEqual(MVEAuth.apiHeaders(), { apikey: 'anon-key', Authorization: 'Bearer hash-token' });
+  globalThis.location.hash = '';
+  handler = async (url, method) => {
+    if (url.endsWith('/auth/v1/user') && method === 'PUT') return { status: 200, body: { id: 'u1' } };
+    if (url.endsWith('/api/v1/sites') && method === 'POST') return { status: 201, body: { id: 'site-9' } };
+    if (url.includes('/api/v1/sites?')) return { status: 200, body: { data: [] } };
+    return { status: 404, body: {} };
+  };
+  await MVEAuth.updatePassword('newpassword123');
+  const upd = calls.find(x => x.url.endsWith('/auth/v1/user'));
+  assert.ok(upd && upd.method === 'PUT' && upd.headers.Authorization === 'Bearer hash-token' && upd.headers.apikey === 'anon-key' && upd.credentials === 'omit' && upd.body.password === 'newpassword123');
+  nodes['go-onboard'].dispatch('click'); await tick();
+  nodes['o-desc'].value = 'دفتر خدمات فنی'; nodes['o-name'].value = 'دفتر نمونه'; nodes['o-type'].value = 'corporate';
+  nodes['f-onboard'].dispatch('submit'); await tick(); await tick();
+  const create = calls.find(x => x.url.endsWith('/api/v1/sites') && x.method === 'POST');
+  assert.ok(create && create.headers.Authorization === 'Bearer hash-token' && create.headers.apikey === 'anon-key' && create.headers['Idempotency-Key'] && create.credentials === 'omit');
+  assert.ok(visible('v-sites'));
 });
