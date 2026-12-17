@@ -239,6 +239,45 @@ function labelsFor(issue: Record<string, unknown>): string[] {
   });
 }
 
+
+async function syncClaimedIssueLabel(issue: Record<string, unknown>): Promise<boolean> {
+  const number = Number(issue.number);
+  const token = Deno.env.get('GITHUB_DISPATCH_TOKEN');
+  if (!Number.isInteger(number) || number < 1 || !token) return false;
+
+  const existing = Array.isArray(issue.labels) ? issue.labels : [];
+  const labels = existing
+    .map((item) => typeof item === 'string'
+      ? item
+      : item && typeof item === 'object' && 'name' in item
+        ? String((item as { name: unknown }).name)
+        : '')
+    .filter((name) => name.length > 0 && !name.toLowerCase().startsWith('status:'));
+  labels.push('status:claimed');
+
+  try {
+    const response = await fetch(
+      GITHUB_API + '/repos/' + REPOSITORY + '/issues/' + number,
+      {
+        method: 'PATCH',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: 'Bearer ' + token,
+          'X-GitHub-Api-Version': '2022-11-28',
+          'Content-Type': 'application/json',
+          'User-Agent': 'market-validation-engine-agent-gateway',
+        },
+        body: JSON.stringify({ labels: [...new Set(labels)] }),
+      },
+    );
+    return response.ok;
+  } catch {
+    // The database claim remains authoritative; a label-sync failure must not
+    // discard a successful claim or expose the capability ticket.
+    return false;
+  }
+}
+
 const MAX_TASK_PAGES = 10;
 const TASK_PAGE_SIZE = 100;
 
@@ -380,10 +419,12 @@ async function claim(req: Request, agentUid: string): Promise<Response> {
     if (!issue) throw new Error('claimed_issue_missing_from_task_list');
 
     const body = String(issue.body ?? '');
+    const statusLabelSynced = await syncClaimedIssueLabel(issue);
     const progress = await databaseRpc('agent_get_progress', { p_issue_number: Number(issue.number) });
     return reply(200, {
       ok: true,
       status: 'claimed',
+      status_label_sync: statusLabelSynced ? 'synced' : 'pending',
       agent_uid: agentUid,
       claim_id: row.claim_id,
       ticket,
