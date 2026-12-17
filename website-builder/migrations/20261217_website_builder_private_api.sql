@@ -63,11 +63,12 @@ create index if not exists agent_tasks_site_idx on public.agent_tasks (site_id, 
 create table if not exists public.task_events (
   id uuid primary key default gen_random_uuid(),
   site_id uuid not null references public.sites(id) on delete cascade,
-  task_id uuid not null references public.agent_tasks(id) on delete cascade,
+  task_id uuid not null,
   event_type text not null,
   actor_type text not null default 'system',
   payload_redacted jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint task_events_task_site_fk foreign key (task_id, site_id) references public.agent_tasks(id, site_id) on delete cascade
 );
 create index if not exists task_events_task_idx on public.task_events (task_id, created_at);
 
@@ -164,10 +165,10 @@ create policy profiles_select_own on public.profiles for select to authenticated
 create policy profiles_insert_own on public.profiles for insert to authenticated with check (id = auth.uid());
 create policy profiles_update_own on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 
--- sites: members read; only owners create/own; editors edit; owners delete.
+-- sites: members read; only owners create/own/update/delete (docs/website-builder-auth-authorization.md).
 create policy sites_select_member on public.sites for select to authenticated using (public.wb_is_member(id));
 create policy sites_insert_owner on public.sites for insert to authenticated with check (owner_id = auth.uid());
-create policy sites_update_editor on public.sites for update to authenticated using (public.wb_has_role(id, array['owner','editor'])) with check (public.wb_has_role(id, array['owner','editor']));
+create policy sites_update_owner on public.sites for update to authenticated using (public.wb_has_role(id, array['owner'])) with check (public.wb_has_role(id, array['owner']));
 create policy sites_delete_owner on public.sites for delete to authenticated using (public.wb_has_role(id, array['owner']));
 
 create policy site_members_select on public.site_members for select to authenticated using (public.wb_is_member(site_id) or user_id = auth.uid());
@@ -236,7 +237,7 @@ declare
   v_title text;
   v_qty numeric;
   v_price numeric(12,2);
-  v_total numeric(12,2) := 0;
+  v_total numeric := 0;
   v_name text := nullif(btrim(coalesce(p_customer_name, '')), '');
   v_contact text := nullif(btrim(coalesce(p_customer_contact, '')), '');
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
