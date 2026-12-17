@@ -3,6 +3,7 @@
   var API = (window.MVE_API_BASE || "/api/v1").replace(/\/$/, "");
   var PER_PAGE = 12;
   var state = { page: 1, pages: 1, loading: false, sites: [] };
+  var pendingReload = false;
   var $ = function (id) { return document.getElementById(id); };
   var TYPE = { corporate: "سایت شرکتی", catalog: "کاتالوگ محصولات", shop: "فروشگاه ساده" };
   var STATUS = { draft: "پیش‌نویس", active: "فعال", archived: "بایگانی" };
@@ -65,6 +66,7 @@
   function renderCard(s) {
     var card = document.createElement("article");
     card.className = "card site";
+    card.setAttribute("data-site-id", s.id);
     var top = document.createElement("div");
     top.className = "top";
     var h = document.createElement("h2");
@@ -99,7 +101,7 @@
     $("next").disabled = state.loading || state.page >= state.pages;
   }
   function load(page) {
-    if (state.loading) return;
+    if (state.loading) { pendingReload = true; return; }
     state.loading = true;
     $("prev").disabled = true;
     $("next").disabled = true;
@@ -119,8 +121,15 @@
     }).catch(function () { errorView(MSG.net); }).then(function () {
       state.loading = false;
       if (!$("list-wrap").classList.contains("hide")) renderList();
+      if (pendingReload) { pendingReload = false; load(1); }
     });
   }
+  // Reload the list from GET /sites after the wizard saved the template.
+  // The server response is the only source of the shown rows.
+  window.addEventListener("mve:site-created", function () {
+    pendingReload = false;
+    load(1);
+  });
   function shift(delta) {
     var next = state.page + delta;
     if (next >= 1 && next <= state.pages) load(next);
