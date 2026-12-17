@@ -7,7 +7,9 @@ import { createTaskRequestService, createTaskHistoryHandler } from '../api/task-
 import { createReleaseService } from './release-service.mjs';
 import { createPublishService } from './publish-service.mjs';
 import { createRollbackService } from './rollback-service.mjs';
+import { createPreviewAccessService, PreviewError } from './preview-access.mjs';
 const enc = new TextEncoder();
+const PREVIEW_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 const TYPES = ['corporate', 'catalog', 'shop'];
@@ -35,6 +37,62 @@ export function createApp({ store = createStore(), now = () => new Date(), taskS
  });
  const handleTasks = createTaskHistoryHandler(tasks);
  let releaseServices=null;const releaseSvcs=()=>releaseServices||(releaseServices={rls:createReleaseService({store,now}),pub:createPublishService({store,now}),rbk:createRollbackService({store,now})});
+ // Preview storage adapter over the app store: uses native preview methods when present,
+ // otherwise the existing release_preview_tokens table on D1 or a per-app memory map.
+ let previewStoreAdapter=null, previewService=null;
+ const previewStore=()=>previewStoreAdapter||(previewStoreAdapter=(()=>{
+  const db=store.db, d1=!!db&&typeof db.prepare==='function'; const mem=new Map();
+  const normRelease=(r)=>r?{...r,release_id:r.release_id||r.id}:null;
+  const rowView=(row)=>{ let scopes=[]; try{scopes=JSON.parse(row.scopes_json||'[]');}catch{} return {token_hash:row.token_hash,site_id:row.site_id,release_id:row.release_id,created_by:row.created_by,scopes:Array.isArray(scopes)?scopes:[],created_at:row.created_at,expires_at:row.expires_at,revoked_at:row.revoked_at||null}; };
+  return {
+   membership:(siteId,userId)=>store.membership(siteId,userId),
+   async releases(siteId){
+    if(typeof store.listReleases==='function') return (await store.listReleases(siteId)).map(normRelease);
+    if(typeof store.getRelease==='function'&&typeof store.releases==='function') return (await store.releases(siteId)).map(normRelease);
+    return [];
+   },
+   async saveToken(record){
+    if(typeof store.saveToken==='function') return store.saveToken(record);
+    if(d1){
+     try{ await db.prepare('INSERT INTO release_preview_tokens (token_hash, site_id, release_id, created_by, scopes_json, created_at, expires_at, revoked_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(record.token_hash,record.site_id,record.release_id,record.created_by,JSON.stringify(record.scopes||[]),record.created_at,record.expires_at,record.revoked_at||null).run(); }
+     catch{ throw new PreviewError(409,'conflict','Token hash already exists.'); }
+     return;
+    }
+    if(mem.has(record.token_hash)) throw new PreviewError(409,'conflict','Token hash already exists.');
+    mem.set(record.token_hash,JSON.parse(JSON.stringify(record)));
+   },
+   async tokenByHash(hash){
+    if(typeof store.tokenByHash==='function') return store.tokenByHash(hash);
+    if(d1){
+     const row=await db.prepare('SELECT token_hash, site_id, release_id, created_by, scopes_json, created_at, expires_at, revoked_at FROM release_preview_tokens WHERE token_hash = ?1').bind(hash).first();
+     return row?rowView(row):null;
+    }
+    const row=mem.get(hash); return row?JSON.parse(JSON.stringify(row)):null;
+   },
+   async revokeToken(hash,at){
+    if(typeof store.revokeToken==='function') return store.revokeToken(hash,at);
+    if(d1){ const r=await db.prepare('UPDATE release_preview_tokens SET revoked_at = ?1 WHERE token_hash = ?2 AND revoked_at IS NULL').bind(at,hash).run(); return !!(r&&r.meta&&Number(r.meta.changes)>0); }
+    const row=mem.get(hash); if(!row||row.revoked_at) return false; row.revoked_at=at; return true;
+   },
+   async revokeRelease(siteId,releaseId,at){
+    if(typeof store.revokeRelease==='function') return store.revokeRelease(siteId,releaseId,at);
+    if(d1){ const r=await db.prepare('UPDATE release_preview_tokens SET revoked_at = ?1 WHERE site_id = ?2 AND release_id = ?3 AND revoked_at IS NULL').bind(at,siteId,releaseId).run(); return r&&r.meta?Number(r.meta.changes||0):0; }
+    let count=0; for(const row of mem.values()){ if(row.site_id===siteId&&row.release_id===releaseId&&!row.revoked_at){ row.revoked_at=at; count+=1; } } return count;
+   },
+   assets:(siteId,releaseId)=>(typeof store.assets==='function'?store.assets(siteId,releaseId):[]),
+  };
+ })());
+ const previewSvc=()=>previewService||(previewService=createPreviewAccessService({store:previewStore(),now}));
+ async function previewRelease(siteId,rid){
+  if(!PREVIEW_ID_RE.test(rid)) fail(400,'invalid_request','invalid release_id');
+  if(typeof store.getRelease==='function'){
+   const rel=await store.getRelease(siteId,rid);
+   if(rel&&rel.site_id===siteId) return {...rel,release_id:rel.release_id||rel.id};
+   return null;
+  }
+  if(typeof store.listReleases==='function') return (await store.listReleases(siteId)).map((r)=>({...r,release_id:r.release_id||r.id})).find((r)=>r.release_id===rid)||null;
+  return null;
+ }
  const fail = (status, code, message, extra) => { throw new HttpError(status, code, message, extra); };
  const bad = (fields) => { if (Object.keys(fields).length) fail(422, 'validation_failed', 'invalid fields', { fields }); };
  const str = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -142,6 +200,21 @@ export function createApp({ store = createStore(), now = () => new Date(), taskS
    if(r[2]==='releases'&&r.length===5&&r[4]==='approvals'&&m==='POST'){needCsrf(req,u);await needSite(ctx,siteId,['owner']);const b=await readJson(req),approval=await svc().pub.createApproval({userId:u.user.id,siteId,releaseId:r[3],ttlSeconds:b.ttl_seconds});return J(201,{approval},{location:'/api/v1/sites/'+siteId+'/approvals/'+approval.approval_id});}
    if(r[2]==='approvals'&&r.length===5&&r[4]==='publish'&&m==='POST'){needCsrf(req,u);await needSite(ctx,siteId,['owner']);return J(200,await svc().pub.publish({userId:u.user.id,siteId,approvalId:r[3]}));}
    if(r[2]==='live'&&r.length===3&&m==='GET'){await needSite(ctx,siteId);return J(200,{live:await svc().pub.getLive(siteId)});}
+   if(r[2]==='previews'&&r.length===4&&m==='GET'){
+    await needSite(ctx,siteId);
+    const release=await previewRelease(siteId,r[3]);
+    if(!release) fail(404,'not_found','resource not found');
+    return J(200,{preview:{release_id:release.release_id,version_no:release.version_no,status:release.status,noindex:true}});
+   }
+   if(r[2]==='previews'&&r.length===5&&r[4]==='token'&&m==='POST'){
+    needCsrf(req,u);
+    await needSite(ctx,siteId,['owner','editor']);
+    const release=await previewRelease(siteId,r[3]);
+    if(!release) fail(404,'not_found','resource not found');
+    const b=await readJson(req);
+    const link=await previewSvc().issuePreview({userId:u.user.id,siteId,releaseId:release.release_id,ttlSeconds:b.ttl_seconds});
+    return J(201,{preview:{release_id:link.release_id,version_no:link.version_no,status:release.status,preview_url:link.preview_url,expires_at:link.expires_at,noindex:true}},{location:'/api/v1/sites/'+siteId+'/previews/'+link.release_id});
+   }
    if(r[2]==='rollback'&&r.length===3&&m==='POST'){needCsrf(req,u);await needSite(ctx,siteId,['owner']);const b=await readJson(req);return J(200,await svc().rbk.rollback({userId:u.user.id,siteId,releaseId:b.release_id,reason:b.reason,expectedLiveId:b.expected_live_id}));}
    if (r.length === 2 && m === 'GET') return J(200, { site: siteView(await needSite(u, siteId)) });
    if (r.length === 2 && m === 'PATCH') {
@@ -165,6 +238,7 @@ export function createApp({ store = createStore(), now = () => new Date(), taskS
  return {
   store,
   taskService: tasks,
+  get previewService() { return previewSvc(); },
   async fetch(req) {
    const requestId = crypto.randomUUID();
    try { return await handle(req, requestId); } catch (e) {
