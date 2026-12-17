@@ -57,3 +57,37 @@
 - **مسیر `/p/{token}` در Worker:** این تسک فقط مسیرهای API فضای کاری را وصل کرد. `worker.mjs` برای سرو صفحه پیش‌نمایش به Store با متدهای `saveToken/tokenByHash/revokeToken/revokeRelease/assets` نیاز دارد؛ در حالت D1 این متدها در `d1-release-store.mjs` اضافه نشده‌اند و Worker همچنان fail-closed است. آداپتور داخل `api.mjs` توکن‌ها را در جدول `release_preview_tokens` ذخیره می‌کند.
 - **دارایی‌های پیش‌نمایش:** آداپتور API برای `assets` فقط متد بومی `store.assets` را می‌بیند؛ در نبود آن فهرست خالی برمی‌گرداند. رندر صفحه پیش‌نمایش در دامنه این تسک نبود.
 - **تست مرورگر واقعی:** پنل با `createWorkspaceApi` و `fetchImpl` متصل به `app.fetch` تست شد؛ تست End-to-End مرورگر یا Worker مستقر اجرا نشد.
+
+## ۷. آزمون قرارداد متن مشتری و دسترس‌پذیری صفحات موجود پنل (Issue #714)
+
+**تاریخ:** 2026-12-17 — تسک `panel-customer-facing-a11y-contracts-20261217`
+
+آزمون آفلاین `tests/panel-customer-facing-a11y-contracts.test.mjs` با `node --test` و بدون مرورگر، شبکه یا سرویس پولی اضافه شد. صفحات بررسی‌شده: `index.html`، `dashboard.html`، `onboarding.html`، `site-creation-wizard.html`، `site-workspace.html` و `request-center.html`.
+
+پوشش آزمون:
+
+- `lang="fa"`، `dir="rtl"`، متای viewport، وجود `<main>` و `<h1>` و متن فارسی در همهٔ صفحات موجود.
+- برچسب یا aria برای هر `input`/`select`/`textarea` (به‌جز hidden)، نام دسترس‌پذیر فارسی برای هر دکمه، `aria-pressed` برای دکمه‌های انتخابی `data-type`/`data-tpl` و `role="alert"` یا `aria-live` برای هر ظرف خطا با کلاس `err`/`alert`.
+- نبود واژه‌های داخلی (`GitHub`، `Supabase`، `Issue`، `PR`، `Agent`، `Bot`، `Branch`، `Commit`، `Repository`، `Workflow`) و کلید خام وضعیت در متن نمایش‌پذیر HTML و رشته‌های دارای متن فارسی در `website-builder/panel/*.{html,js,mjs}`. نشانی‌های URL از این جست‌وجو کنار گذاشته می‌شوند.
+- نبود UI چت مستقیم دائمی: نبود واژه/برچسب چت، markup ویجت چت، `iframe` و WebSocket/EventSource در صفحات؛ عبارت «این فرم گفت‌وگوی مستقیم نیست.» در `request-center.html` حفظ شده است.
+- نگاشت‌های وضعیت (`STATUS_VIEW`)، نوع درخواست (`TASK_TYPES`)، وضعیت تحویل (`DELIVERY_LABELS`) و قالب‌ها (`TEMPLATES`) برچسب فارسی دارند و مقدار جایگزین وضعیت ناشناخته فارسی است.
+- یک آزمون منفی بررسی می‌کند که همین قراردادها نقض واقعی (زبان/جهت، viewport، main، واژه داخلی، چت، aria-pressed، role=alert، label) را تشخیص می‌دهند.
+
+اصلاح‌های واقعی در `website-builder/panel/`:
+
+- `dashboard.html`: پوشش اصلی از `<div class="wrap">` به `<main class="wrap">` تغییر کرد.
+- `site-creation-wizard.html`: پیام‌های خطای اعتبارسنجی `role="alert"` گرفتند و `input#name` صفت‌های `aria-required`، `aria-invalid` و `aria-describedby` گرفت.
+- `request-center.html`: مقدار جایگزین `typeLabel` برای نوع ناشناخته از کلید خام به «درخواست» تغییر کرد؛ دکمه‌های نوع درخواست در `role="group"` با `aria-labelledby` قرار گرفتند و `aria-pressed` گرفتند؛ خطای `textarea` با `role="alert"` و `aria-invalid`/`aria-describedby` پیوند خورد.
+
+خروجی واقعی آزمون در 2026-12-17:
+
+```
+node --test tests/panel-customer-facing-a11y-contracts.test.mjs tests/panel-onboarding-workspace.test.mjs tests/panel-site-delivery.test.mjs tests/panel-template-wiring.test.mjs tests/panel-auth-index-contract.test.mjs tests/request-center.test.mjs tests/site-creation-wizard.test.mjs tests/panel-auth-flow.test.mjs
+# tests 28, pass 28, fail 0
+```
+
+محدودیت‌ها و موارد نامطمئن:
+
+- این آزمون ایستا است؛ هیچ صفحه‌ای در مرورگر واقعی باز یا با صفحه‌خوان آزمایش نشد و ادعای رفتار مرورگری مطرح نیست.
+- نشانی عمومی سایت در `site-delivery.js` روی دامنهٔ `github.io` است؛ متن نمایش‌داده‌شده به مشتری شامل خود نشانی است. تغییر دامنه در دامنهٔ این تسک نبود و بررسی واژه‌ها نشانی‌ها را کنار می‌گذارد.
+- آزمون‌های مرورگری موجود (`panel-dashboard-browser` و `request-center-browser`) در این اجرا اجرا نشدند.
