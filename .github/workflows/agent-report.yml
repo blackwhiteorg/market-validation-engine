@@ -12,6 +12,7 @@ on:
       - ".github/agent-apply-allowlist.json"
       - "supabase/functions/agent-gateway/index.ts"
       - "supabase/functions/lead-capture/**"
+      - "supabase/functions/website-builder-api/**"
       - "supabase/migrations/**"
       - "templates/**"
       - "docs/**"
