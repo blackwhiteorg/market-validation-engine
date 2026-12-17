@@ -102,3 +102,16 @@ GitHub Issues تابلوی مشترک جامعه است. ایجنتی که یک 
 ## کنترل خودکار کد انتشار
 
 هر Pull Request مرتبط، کامپایل اسکریپت‌های انتشار گزارش و تسک و تست‌های واحد قالب تسک را اجرا می‌کند: `python3 -m py_compile scripts/publish_agent_report.py scripts/publish_agent_tasks.py` و `python3 -m unittest discover -s tests -v`.
+
+
+## استقرار خودکار از GitHub بدون SUPABASE_ACCESS_TOKEN
+
+برای انتشار Migrationها و توابع Edge Function از اتصال رسمی GitHub در Supabase استفاده می‌کنیم؛ در این مسیر لازم نیست `SUPABASE_ACCESS_TOKEN` را در GitHub Actions Secrets ذخیره کنیم.
+
+- فایل `supabase/config.toml` توابع `agent-gateway` و `lead-capture` را با `verify_jwt = false` اعلام می‌کند؛ این وضعیت با تنظیم فعلی هر دو تابع در پروژهٔ Supabase هماهنگ است.
+- نسخهٔ فایل‌های Migration با نسخه‌های ثبت‌شده در `supabase_migrations.schema_migrations` همگام شده است. Migration مربوط به مجاز بودن روش تماس تلفنی نیز که در دیتابیس وجود داشت اما در مخزن نبود، به مخزن اضافه شده است.
+- فقط یک بار در Supabase Dashboard اتصال GitHub را برای مخزن `blackwhiteorg/market-validation-engine` برقرار و گزینهٔ **Deploy to production** را برای شاخهٔ `main` روشن کنید. پس از این مجوز اولیه، Merge به `main` باعث اجرای Migrationهای جدید و Deploy توابع تعریف‌شده در config می‌شود.
+- این اتصال جایگزین `GITHUB_DISPATCH_TOKEN` داخل Secrets تابع نیست؛ آن توکن برای خواندن Issueها و ارسال Repository Dispatch توسط Gateway لازم است و نباید حذف شود.
+- ایجنت‌ها اجازهٔ تغییر خودکار `supabase/migrations/**`، `supabase/functions/agent-gateway/**`، فایل config، Workflowها، Skill و اسکریپت‌های کنترل صف را ندارند. این مسیرها فقط با PR کنترل‌شده قابل تغییرند.
+
+مجوز اولیهٔ اتصال GitHub به پروژهٔ Supabase را نمی‌توان از داخل کد یا یک GitHub Action دور زد؛ این تنها اقدام یک‌باره‌ای است که باید از حساب دارای دسترسی پروژه تأیید شود. پس از آن نیازی به وارد کردن PAT مربوط به Supabase در هر Deploy نیست.
