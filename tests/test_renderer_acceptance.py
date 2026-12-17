@@ -34,6 +34,28 @@ def cat(i, demo=True):
                               "options": {"show_price": True}}]}]}}
 
 
+def shop(i, demo=True):
+    n = NAMES[i] + (" غیرواقعی" if demo else "")
+    return {"schema_version": 1, "site_type": "shop", "content": {
+        "business": {"name": "فروشگاه " + n, "tagline": "فروشگاه آزمایشی", "contact": {"phone": "021-00000000"}},
+        "categories": [{"slug": "cat-shop", "name": "دسته فروشگاهی " + n}],
+        "products": [
+            {"slug": "p-shop", "name": "محصول فروشگاهی " + n, "summary": "خلاصه", "category_id": "cat-shop",
+             "price": 456000, "stock_status": "in_stock", "media_ids": [MEDIA[i]]},
+            {"slug": "p-out", "name": "محصول ناموجود " + n, "summary": "خلاصه", "category_id": "cat-shop",
+             "price": None, "stock_status": "out_of_stock"}],
+        "order_request": {"items": [{"product_id": "p-shop", "qty": 2}], "customer": {}},
+        "pages": {"home": {"title": "خانه", "copy": {}, "seo": {"title": "فروشگاه " + n}}}},
+        "presentation": {"template_id": "shop-v1", "template_version": 1, "tokens": {"primary": "#8f2d56"},
+                         "pages": [{"id": "home", "path": "/", "sections": [
+                             {"id": "s_m", "component": "menu", "variant": "simple", "options": {"show_cart": True}},
+                             {"id": "s_pg", "component": "products_grid", "variant": "grid", "options": {"show_price": True}},
+                             {"id": "s_pd", "component": "product_detail", "variant": "default",
+                              "options": {"show_price": True, "show_cart_action": True}},
+                             {"id": "s_c", "component": "cart", "variant": "default",
+                              "options": {"show_payment": False}}]}]}}
+
+
 SITES = [corp(0), corp(1), cat(2), cat(3)]
 
 
@@ -126,6 +148,67 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(status, 404)
             self.assertNotIn("محصول گاما", html)
             self.assertIn("mve-btn", html)
+
+    def test_shop_archetype_html_isolation_and_no_payment(self):
+        sh = shop(1)
+        routes = tpl.render_site(copy.deepcopy(sh))
+        self.assertTrue({"/", "/products", "/products/cat-shop", "/products/p-shop", "/products/p-out",
+                         "/cart", "/order/confirmation", "/404"} <= set(routes))
+        for html in routes.values():
+            self.assertIn('lang="fa" dir="rtl"', html)
+            self.assertNotIn("<script", html.lower())
+            self.assertNotIn("https://", html)
+        self.assertIn("محصول فروشگاهی بتا غیرواقعی", routes["/products"])
+        self.assertIn("دسته فروشگاهی بتا غیرواقعی", routes["/products/cat-shop"])
+        self.assertIn('href="/cart?add=p-shop"', routes["/products/p-shop"])
+        self.assertIn("قیمت نمایشی: 456,000 تومان (غیرواقعی)", routes["/products/p-shop"])
+        self.assertIn("موجود", routes["/products/p-shop"])
+        self.assertIn("ناموجود", routes["/products/p-out"])
+        self.assertNotIn('class="mve-price"', routes["/products/p-out"])
+        cart = routes["/cart"]
+        self.assertIn("noindex,nofollow", cart)
+        self.assertIn("noindex,nofollow", routes["/order/confirmation"])
+        self.assertIn("پرداخت آنلاین در این نسخه فعال نیست", cart)
+        self.assertIn("قیمت نمایشی: 912,000 تومان (غیرواقعی)", cart)
+        for bad in ("زرین‌پال", "zarinpal", "stripe", "payment_url", "درگاه پرداخت"):
+            self.assertNotIn(bad, cart.lower())
+
+        bad_doc = copy.deepcopy(sh)
+        bad_doc["presentation"]["pages"][0]["sections"][-1]["options"]["show_payment"] = True
+        with self.assertRaises(cs.SchemaError):
+            cs.validate_snapshot(bad_doc)
+        shop_from_catalog = cs.apply_template(cat(2), "shop-v1")
+        shop_from_catalog["presentation"]["pages"][0]["sections"].append(
+            {"id": "s_c", "component": "cart", "variant": "default", "options": {"show_payment": False}})
+        shop_from_catalog = cs.validate_snapshot(shop_from_catalog)
+        cart_sec = [s for s in shop_from_catalog["presentation"]["pages"][0]["sections"] if s["component"] == "cart"]
+        self.assertEqual(cart_sec[0]["options"], {"show_payment": False})
+        self.assertIn("پرداخت آنلاین در این نسخه فعال نیست", tpl.render_site(shop_from_catalog)["/cart"])
+
+        for path in ("/nope", "/products/../cat-shop", "/%2e%2e/x", "/preview/demo"):
+            status, html = tpl.render_page(copy.deepcopy(sh), path)
+            self.assertEqual(status, 404)
+            self.assertNotIn("محصول فروشگاهی بتا", html)
+            self.assertNotIn("456,000", html)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            runs = list(pool.map(lambda s: tpl.render_site(copy.deepcopy(s)), (corp(0), cat(2), shop(1)) * 2))
+        self.assertEqual(runs[:3], runs[3:])
+        expected = [("آلفا", "media-a", None), ("گاما", "media-c", "123,000"), ("بتا", "media-b", "456,000")]
+        for i, site_routes in enumerate(runs):
+            k = i % 3
+            joined = "\n".join(site_routes.values())
+            self.assertIn(expected[k][0], joined)
+            self.assertIn(expected[k][1], joined)
+            if expected[k][2]:
+                self.assertIn(expected[k][2], joined)
+            for j, (name, media, price) in enumerate(expected):
+                if j == k:
+                    continue
+                self.assertNotIn(name, joined)
+                self.assertNotIn(media, joined)
+                if price:
+                    self.assertNotIn(price, joined)
 
 
 if __name__ == "__main__":
