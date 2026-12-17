@@ -65,7 +65,7 @@ test('delivery states map to Persian labels and safe public URL', () => {
 test('delivery only loads own site from API and hides data on 403/404', async () => {
   for (const [status, code, text] of [[403, 'forbidden', 'دسترسی ندارید.'], [404, 'not_found', 'این سایت پیدا نشد.']]) {
     const urls = [];
-    const api = createWorkspaceApi({ fetchImpl: async (u) => { urls.push(u); return J({}, status); } });
+    const api = createWorkspaceApi({ baseUrl: '/functions/v1/website-builder-api', fetchImpl: async (u) => { urls.push(u); return J({}, status); } });
     const c = createWorkspaceController({ api });
     const st = await c.load('site-1');
     assert.equal(st.phase, 'error');
@@ -73,12 +73,12 @@ test('delivery only loads own site from API and hides data on 403/404', async ()
     assert.equal(st.error.message, text);
     assert.equal(st.site, null);
     assert.equal(buildDelivery({ site: st.site, tasks: st.tasks }).url, null);
-    assert.deepEqual(urls, ['/api/v1/sites/site-1']);
+    assert.deepEqual(urls, ['/functions/v1/website-builder-api/sites/site-1']);
     assert.doesNotMatch(urls.join(' '), /user_id|other-site/);
   }
 
-  const api = createWorkspaceApi({ fetchImpl: async (u) => {
-    if (u === '/api/v1/sites/site-1') return J({ site: { ...site, status: 'active', public_slug: 'my-shop' } });
+  const api = createWorkspaceApi({ baseUrl: '/functions/v1/website-builder-api', fetchImpl: async (u) => {
+    if (u === '/functions/v1/website-builder-api/sites/site-1') return J({ site: { ...site, status: 'active', public_slug: 'my-shop' } });
     if (u.endsWith('/tasks')) return J({ data: [{ id: 't1', status: 'published', created_at: '2026-12-17T11:00:00Z' }] });
     return J({}, 404);
   } });

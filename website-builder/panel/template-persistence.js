@@ -1,6 +1,6 @@
 // Template persistence and dashboard sync for the site-creation flow (#408).
-// Uses the existing Settings contract (GET/PUT /api/v1/sites/{site_id}/settings) and GET /api/v1/sites.
-// No existing API, database or service is changed; all network access goes through injectable fetch.
+// Uses the live website-builder-api Settings contract (GET/PUT /sites/{site_id}/settings) and GET /sites.
+// Auth uses a Supabase Auth Bearer token; no session cookie or CSRF header is used.
 import { TEMPLATES } from './site-creation-wizard.js';
 
 const fail = (code, message, retryable = false, status = 0) => Object.assign(new Error(message), { code, retryable, status });
@@ -20,19 +20,43 @@ function mapHttpError(status, code) {
   if (status >= 500) return fail('server_error', 'سرور موقتاً در دسترس نیست. دوباره تلاش کنید.', true, status);
   return fail(code || 'request_failed', 'درخواست انجام نشد. دوباره تلاش کنید.', false, status);
 }
-function makeRequester({ baseUrl = '/api/v1', fetchImpl = globalThis.fetch, getCsrfToken = () => '' } = {}) {
+const LIVE_API_BASE = '/functions/v1/website-builder-api';
+function resolveBaseUrl(baseUrl) {
+  let value = typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl.trim() : '';
+  if (!value) {
+    try {
+      const g = globalThis;
+      const meta = g.document?.querySelector?.('meta[name="website-builder-api-base"]')?.content;
+      value = String(g.MVE_WEBSITE_BUILDER_API_BASE || meta || '').trim();
+    } catch { value = ''; }
+  }
+  return (value || LIVE_API_BASE).replace(/\/+$/, '');
+}
+async function resolveAccessToken(getAccessToken) {
+  try {
+    if (typeof getAccessToken === 'function') return String((await getAccessToken()) || '').trim();
+    const g = globalThis;
+    if (typeof g.MVE_GET_ACCESS_TOKEN === 'function') return String((await g.MVE_GET_ACCESS_TOKEN()) || '').trim();
+    if (typeof g.MVEAuth?.getSession === 'function') {
+      const s = g.MVEAuth.getSession();
+      if (s?.access_token) return String(s.access_token).trim();
+    }
+    const raw = g.localStorage?.getItem?.('mve_supabase_session_v1');
+    if (raw) { const s = JSON.parse(raw); if (s?.access_token) return String(s.access_token).trim(); }
+  } catch { /* token is optional at this layer; the API returns 401 when absent */ }
+  return '';
+}
+function makeRequester({ baseUrl, fetchImpl = globalThis.fetch, getAccessToken } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl is required');
-  const root = String(baseUrl).replace(/\/$/, '');
+  const root = resolveBaseUrl(baseUrl);
   return async function request(method, path, body) {
     const headers = { Accept: 'application/json' };
-    const init = { method, credentials: 'include', headers };
+    const token = await resolveAccessToken(getAccessToken);
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const init = { method, credentials: 'omit', headers };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
-    }
-    if (method !== 'GET') {
-      const csrf = String(getCsrfToken?.() || '').trim();
-      if (csrf) headers['X-CSRF-Token'] = csrf;
     }
     let res;
     try { res = await fetchImpl(root + path, init); }
@@ -70,7 +94,11 @@ export function createTemplateSettingsApi(options = {}) {
       if (!saved || typeof saved !== 'object' || saved.settings_json?.template_id !== templateId || !Number.isInteger(saved.version)) {
         throw fail('invalid_response', 'پاسخ ذخیره تنظیمات کامل نبود. دوباره تلاش کنید.', true);
       }
-      return { site_id: id, template_id: templateId, settings: saved, version: saved.version };
+      const reloaded = await this.getSettings(id);
+      if (reloaded.settings_json?.template_id !== templateId || reloaded.version < saved.version) {
+        throw fail('invalid_response', 'قالب ذخیره‌شده در تنظیمات سایت بازخوانی نشد. دوباره تلاش کنید.', true);
+      }
+      return { site_id: id, template_id: templateId, settings: reloaded, version: reloaded.version };
     },
   };
 }

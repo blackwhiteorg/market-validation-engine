@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {TEMPLATES,createSitesApi,createSiteCreationWizard,validateDraft} from '../website-builder/panel/site-creation-wizard.js';
 
 const res=(status,body)=>({ok:status>=200&&status<300,status,json:async()=>body});
-const build=(fetchImpl,key='wizard-test-key-0001')=>createSiteCreationWizard({api:createSitesApi({baseUrl:'/api/v1',fetchImpl,getCsrfToken:()=>'csrf-demo'}),makeKey:()=>key});
+const LIVE='/functions/v1/website-builder-api';
+const build=(fetchImpl,key='wizard-test-key-0001')=>createSiteCreationWizard({api:createSitesApi({fetchImpl,getAccessToken:()=>'jwt-demo'}),makeKey:()=>key});
 
 test('types, templates and validation',()=>{
  assert.deepEqual(TEMPLATES.map(t=>t.site_type),['corporate','catalog','shop']);
@@ -17,14 +18,14 @@ test('types, templates and validation',()=>{
  assert.ok(validateDraft({name:'سایت',site_type:'corporate',template_id:'shop-v1'}).errors.template_id);
 });
 
-test('success posts contract payload with auth, CSRF and idempotency headers',async()=>{
+test('success posts contract payload with Supabase Bearer and idempotency headers, without CSRF or cookies',async()=>{
  const calls=[];
  const w=build(async(url,init)=>{calls.push({url,init,body:JSON.parse(init.body)});return res(201,{site:{id:'site-1',name:'سایت نمونه',site_type:'shop',status:'draft'}});});
  w.setName('  سایت نمونه  ');w.selectType('shop');w.next();
  const site=await w.submit();
  assert.equal(site.id,'site-1');assert.equal(site.template_id,'shop-v1');assert.equal(w.getState().step,3);assert.equal(calls.length,1);
- assert.equal(calls[0].url,'/api/v1/sites');assert.equal(calls[0].init.method,'POST');assert.equal(calls[0].init.credentials,'include');
- assert.equal(calls[0].init.headers['X-CSRF-Token'],'csrf-demo');assert.equal(calls[0].init.headers['Idempotency-Key'],'wizard-test-key-0001');
+ assert.equal(calls[0].url,LIVE+'/sites');assert.equal(calls[0].init.method,'POST');assert.equal(calls[0].init.credentials,'omit');
+ assert.equal(calls[0].init.headers.Authorization,'Bearer jwt-demo');assert.equal(calls[0].init.headers['X-CSRF-Token'],undefined);assert.equal(calls[0].init.headers['Idempotency-Key'],'wizard-test-key-0001');
  assert.deepEqual(calls[0].body,{name:'سایت نمونه',site_type:'shop'});
 });
 

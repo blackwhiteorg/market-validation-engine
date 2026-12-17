@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="csrf-token" content="">
+<meta name="website-builder-api-base" content="">
 <title>مدیریت سایت — چابک‌ساز</title>
 <link rel="stylesheet" href="../../docs/website-builder-ui/design-system.css">
 <style>.wrap{max-width:1000px}#app{overflow-wrap:anywhere}.list{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}.list li{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}</style>
@@ -21,8 +21,8 @@ const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>(
 const TY={corporate:'سایت شرکتی',catalog:'کاتالوگ محصولات',shop:'فروشگاه ساده'},SS={draft:'پیش‌نویس',active:'فعال',archived:'بایگانی'},PS={published:'منتشرشده',draft:'پیش‌نویس'},RS={working:'در حال ساخت',preview_ready:'آماده پیش‌نمایش',needs_review:'نیازمند بازبینی',approved:'تأییدشده',published:'منتشرشده',superseded:'جایگزین‌شده'};
 const DT=new Intl.DateTimeFormat('fa-IR',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}),fmt=v=>{const d=new Date(v);return isNaN(d)?'':DT.format(d);};
 const q=new URLSearchParams(location.search),sid=q.get('id')||'',rid=q.get('release')||'';
-const csrf=()=>$('meta[name="csrf-token"]')?.content||decodeURIComponent((document.cookie.match(/(?:^|;\s*)mve_csrf=([^;]+)/)||[])[1]||'');
-const c=createWorkspaceController({api:createWorkspaceApi({getCsrfToken:csrf}),releaseId:rid,onChange:render});
+const apiBase=$('meta[name="website-builder-api-base"]')?.content?.trim()||'/functions/v1/website-builder-api';
+const c=createWorkspaceController({api:createWorkspaceApi({baseUrl:apiBase}),releaseId:rid,onChange:render});
 const alertMsg=m=>`<div class="alert danger" role="alert">${esc(m)}</div>`;
 function secView(sec,ok,empty,gone){if(!sec)return '';if(sec.state==='error')return alertMsg(sec.message||'بارگذاری نشد.');return sec.state==='unavailable'?`<p class="muted">${gone}</p>`:(ok||`<p class="muted">${empty}</p>`);}
 function render(s){
