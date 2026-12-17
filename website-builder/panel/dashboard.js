@@ -63,6 +63,100 @@
       pages: Number(meta.total_pages) > 0 ? Number(meta.total_pages) : 1
     };
   }
+  function deliveryFor(s) {
+    var lib = window.MVEDelivery;
+    if (!lib || typeof lib.buildDelivery !== "function") return null;
+    try {
+      var tasks = Array.isArray(s.tasks) ? s.tasks : [];
+      var d = lib.buildDelivery({ site: s, tasks: tasks });
+      if (!d || typeof d.phase !== "string" || typeof d.label !== "string") return null;
+      var url = null;
+      if (typeof d.url === "string") {
+        try {
+          var u = new URL(d.url);
+          if (u.protocol === "https:" && u.origin === "https://blackwhiteorg.github.io" && u.pathname.indexOf("/market-validation-engine/") === 0 && u.pathname.indexOf("..") === -1) url = u.href;
+        } catch (e) { url = null; }
+      }
+      return { phase: d.phase, label: d.label, url: url, message: typeof d.message === "string" ? d.message : "" };
+    } catch (e2) { return null; }
+  }
+  function copyLink(url, statusEl, button) {
+    function done(ok) {
+      statusEl.textContent = ok ? "لینک عمومی کپی شد." : "کپی نشد؛ لینک را دستی بردارید.";
+    }
+    function fallback() {
+      try {
+        var area = document.createElement("textarea");
+        area.value = url;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(area);
+        done(ok);
+      } catch (e) { done(false); }
+    }
+    var nav = window.navigator || (typeof navigator !== "undefined" ? navigator : null);
+    if (nav && nav.clipboard && typeof nav.clipboard.writeText === "function") {
+      nav.clipboard.writeText(url).then(function () { done(true); }, fallback);
+    } else fallback();
+    if (button && typeof button.blur === "function") button.blur();
+  }
+  function deliveryNode(s) {
+    var d = deliveryFor(s);
+    if (!d) return null;
+    var box = document.createElement("div");
+    box.className = "delivery";
+    box.setAttribute("data-phase", d.phase);
+    var line = document.createElement("p");
+    line.className = "meta";
+    var badge = document.createElement("span");
+    badge.className = "tag delivery-" + d.phase;
+    badge.textContent = d.label;
+    line.appendChild(badge);
+    if (d.message) {
+      var msg = document.createElement("span");
+      msg.textContent = " " + d.message;
+      line.appendChild(msg);
+    }
+    box.appendChild(line);
+    if (!d.url) return box;
+    var linkLine = document.createElement("p");
+    linkLine.className = "delivery-url";
+    var link = document.createElement("a");
+    link.href = d.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.dir = "ltr";
+    link.textContent = d.url;
+    linkLine.appendChild(link);
+    box.appendChild(linkLine);
+    var row = document.createElement("div");
+    row.className = "actions";
+    var open = document.createElement("a");
+    open.className = "btn";
+    open.href = d.url;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.textContent = "باز کردن سایت";
+    var copy = document.createElement("button");
+    copy.className = "btn ghost";
+    copy.type = "button";
+    copy.textContent = "کپی لینک";
+    copy.setAttribute("aria-label", "کپی لینک عمومی " + s.name);
+    var copyMsg = document.createElement("p");
+    copyMsg.className = "meta";
+    copyMsg.setAttribute("role", "status");
+    copyMsg.setAttribute("aria-live", "polite");
+    copy.addEventListener("click", function () { copyLink(d.url, copyMsg, copy); });
+    row.appendChild(open);
+    row.appendChild(copy);
+    box.appendChild(row);
+    box.appendChild(copyMsg);
+    return box;
+  }
   function renderCard(s) {
     var card = document.createElement("article");
     card.className = "card site";
@@ -82,6 +176,8 @@
     meta.className = "meta";
     meta.textContent = (TYPE[s.site_type] || "سایت") + (s.updated_at ? " · آخرین به‌روزرسانی: " + fmtDate(s.updated_at) : "");
     card.appendChild(meta);
+    var dn = deliveryNode(s);
+    if (dn) card.appendChild(dn);
     var actions = document.createElement("div");
     actions.className = "actions";
     var open = document.createElement("a");
@@ -129,6 +225,9 @@
   window.addEventListener("mve:site-created", function () {
     pendingReload = false;
     load(1);
+  });
+  window.addEventListener("mve:delivery-ready", function () {
+    if (state.sites.length) renderList();
   });
   function shift(delta) {
     var next = state.page + delta;

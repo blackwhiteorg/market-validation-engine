@@ -17,6 +17,9 @@
 .site{display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere}.site .top{display:flex;justify-content:space-between;gap:8px;align-items:center;min-width:0}.site h2{min-width:0;overflow-wrap:anywhere}
 .tag{font-size:.8rem;background:#e9efff;border-radius:99px;padding:2px 10px}.tag.draft{background:#fff7e0}.tag.archived{background:#eef1f5}
 .meta{font-size:.85rem;color:var(--mu)}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.delivery{border-top:1px solid var(--ln);padding-top:8px;margin-top:4px;display:flex;flex-direction:column;gap:4px}
+.delivery .tag.delivery-published{background:#e8f7ee;color:#11663a}.delivery .tag.delivery-preview{background:#e9efff}.delivery .tag.delivery-error{background:#fef3f2;color:var(--er)}.delivery .tag.delivery-building,.delivery .tag.delivery-archived{background:#eef1f5}
+.delivery-url{margin:0;font-size:.85rem}.delivery-url a{color:var(--br);direction:ltr;display:inline-block;overflow-wrap:anywhere}
 .alert{border:1px solid var(--er);background:#fef3f2;color:var(--er);border-radius:10px;padding:10px 12px;margin:10px 0}
 .skel{background:linear-gradient(90deg,#e8edf5,#f5f7fb,#e8edf5);border-radius:8px;height:1em;animation:p 1.2s infinite}
 @keyframes p{50%{opacity:.5}}
@@ -55,6 +58,11 @@
   </nav>
 </section>
 </main>
+<script type="module">
+import { buildDelivery } from "./site-delivery.js";
+window.MVEDelivery = { buildDelivery: buildDelivery };
+window.dispatchEvent(new Event("mve:delivery-ready"));
+</script>
 <script src="./dashboard.js" defer></script>
 </body>
 </html>
