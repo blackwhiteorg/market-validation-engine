@@ -14,6 +14,7 @@
 </main>
 <script type="module">
 import {createWorkspaceApi,createWorkspaceController} from './site-workspace.js';
+import {renderShopOrders} from './shop-orders.js';
 import {TEMPLATES} from './site-creation-wizard.js';
 import {buildDelivery} from './site-delivery.js';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -40,9 +41,11 @@ function render(s){
   else {const m=s.previewMeta.data;
    pv=`<p class="muted">نسخه ${esc(m.version_no??'')} — ${RS[m.status]||'نسخه'}</p><div class="stack">${s.previewError?alertMsg(s.previewError):''}${s.preview?`<div class="card pad" role="status"><b>لینک پیش‌نمایش خصوصی آماده است</b><p class="muted">تا ${esc(fmt(s.preview.expires_at))} معتبر است و در جستجو نمایش داده نمی‌شود.</p><div class="row" style="margin-top:10px"><a class="btn primary" href="${esc(s.preview.preview_url)}" target="_blank" rel="noopener noreferrer">باز کردن پیش‌نمایش خصوصی</a></div></div>`:`<div class="row"><button id="preview-btn" class="btn primary" type="button"${s.previewBusy?' disabled':''}>${s.previewBusy?'در حال ساخت لینک…':'ساخت لینک پیش‌نمایش'}</button></div>`}</div>`;}
   const settingsOk=`<p>تنظیمات پایه این سایت ذخیره شده است.${tpl?` <b>قالب: ${tpl.title}</b>`:''}</p>`;
+  const ordersSection=site.site_type==='shop'?`<section class="card pad" id="orders-section"><h2 class="h2">سفارش‌ها</h2>${renderShopOrders({section:s.sections.orders,orders:s.orders,esc,fmt,alert:alertMsg})}</section>`:'';
   h=`<header><h1 class="h1 nm" tabindex="-1">${esc(site.name)}</h1><p class="muted">${TY[site.site_type]||'سایت'} · <span class="badge">${SS[site.status]||'پیش‌نویس'}</span>${site.updated_at?` · آخرین به‌روزرسانی: ${esc(fmt(site.updated_at))}`:''}</p></header>
   <div class="row" style="margin-top:12px"><a class="btn primary" href="./request-center.html?id=${encodeURIComponent(site.id)}">ثبت درخواست تغییر</a><a class="btn" href="./dashboard.html">داشبورد</a></div>
   ${deliveryHtml}
+  ${ordersSection}
   <div class="grid" style="margin-top:16px">
    <section class="card pad"><h2 class="h2">پیش‌نمایش خصوصی</h2><div class="stack" style="margin-top:10px">${pv}</div></section>
    <div class="stack">
