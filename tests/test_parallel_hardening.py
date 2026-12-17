@@ -64,28 +64,38 @@ class ParallelHardeningTests(unittest.TestCase):
         self.assertIn("interval '3 hours'", migration)
         self.assertNotIn("interval '2 hours'", migration)
 
-    def test_short_entrypoint_stops_cleanly_when_no_task_is_returned(self):
+    def test_short_entrypoint_requests_backlog_review_on_no_task(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("status=no_task", skill)
         self.assertIn("تسک قابل Claim", skill)
-        self.assertIn("بیداری را خاتمه بده", skill)
         self.assertIn("EXECUTION.md", skill)
-        self.assertNotIn("no_task_request", skill)
-        self.assertNotIn('"action": "submit_no_task"', skill)
-        self.assertLess(len(skill), 3500)
+        self.assertIn("no_task_request", skill)
+        self.assertIn("submit_no_task", skill)
+        self.assertLess(len(skill), 7000)
 
-    def test_no_task_is_terminal_and_cannot_enqueue_backlog_proposals(self):
+    def test_no_task_enqueues_backlog_review_and_keeps_legacy_stop_fallback(self):
         gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
         protocol = (ROOT / "skills/agent-entrypoint/EXECUTION.md").read_text(encoding="utf-8")
         workflow = (ROOT / ".github/workflows/agent-report.yml").read_text(encoding="utf-8")
-        self.assertIn("next_action: 'stop'", gateway)
-        self.assertIn("no_task_backlog_review_disabled", gateway)
+        self.assertIn("no_task_request", gateway)
+        self.assertIn("async function submitNoTask", gateway)
+        self.assertNotIn("next_action: 'stop'", gateway)
+        self.assertNotIn("no_task_backlog_review_disabled", gateway)
         self.assertIn("رفتار وقتی صف آماده خالی است", protocol)
-        self.assertIn("بیداری را خاتمه بده", protocol)
-        self.assertNotIn('"action": "submit_no_task"', protocol)
-        self.assertNotIn("no_task_request", protocol)
-        self.assertNotIn("agent_no_task", workflow)
-        self.assertNotIn("publish_no_task_tasks", workflow)
+        self.assertIn('"action": "submit_no_task"', protocol)
+        self.assertIn("no_task_request", protocol)
+        self.assertIn("بدون `no_task_request`", protocol)
+        self.assertIn("agent_no_task", workflow)
+        self.assertIn("publish_no_task_tasks", workflow)
+
+    def test_gateway_passes_claimed_and_stale_in_progress_tasks_to_rpc(self):
+        gateway = (ROOT / "supabase/functions/agent-gateway/index.ts").read_text(encoding="utf-8")
+        self.assertIn("STALE_IN_PROGRESS_MS", gateway)
+        self.assertIn("labels.includes('status:in-progress')", gateway)
+        excluded = gateway.split("const excluded = [", 1)[1].split("]", 1)[0]
+        self.assertNotIn("status:claimed", excluded)
+        self.assertNotIn("status:in-progress", excluded)
+        self.assertIn("'status:waiting'", excluded)
 
     def test_skills_are_self_contained_without_external_prompt_dependency(self):
         skill = (ROOT / "skills/agent-entrypoint/SKILL.md").read_text(encoding="utf-8")
