@@ -28,6 +28,7 @@ import urllib.request
 from pathlib import Path
 
 from publish_agent_tasks import status_of
+from issue_status_labels import without_status_labels
 
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWLIST_PATH = ROOT / ".github" / "agent-apply-allowlist.json"
@@ -228,15 +229,7 @@ def applied_parent_status(report_status: str) -> tuple[str, str]:
 def set_parent_issue_status(issue_number: int, status: str, state: str) -> None:
     """Reflect the final code-PR state on the parent agent task."""
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
-    terminal = {
-        "status:review", "status:claimed", "status:in-progress",
-        "status:done", "status:unverified", "status:waiting", "status:ready",
-    }
-    labels = [
-        str(item.get("name", ""))
-        for item in (issue.get("labels") or [])
-        if str(item.get("name", "")).lower() not in terminal
-    ]
+    labels = without_status_labels(issue.get("labels") or [])
     labels.append(status)
     update: dict[str, object] = {"state": state, "labels": labels}
     if state == "closed":
@@ -412,8 +405,13 @@ def recover_failed_issue(message: str) -> None:
         return
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
     body = str(issue.get("body") or "")
-    # Duplicate repository_dispatch deliveries must not consume retry budget twice.
-    if any(str(label.get("name", "")) == "status:ready" for label in (issue.get("labels") or [])):
+    # Ignore a duplicate only after a clean, open, ready-only state was committed.
+    issue_statuses = {
+        str(label.get("name", "")).lower()
+        for label in (issue.get("labels") or [])
+        if str(label.get("name", "")).lower().startswith("status:")
+    }
+    if issue.get("state") == "open" and issue_statuses == {"status:ready"}:
         print("APPLY RECOVERY: task already requeued; duplicate delivery ignored")
         return
     retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\d+) -->", body)
