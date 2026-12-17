@@ -7,6 +7,7 @@ const read = (p) => readFileSync(new URL('../website-builder/panel/' + p, import
 const J = (b, s = 200) => ({ ok: s < 300, status: s, json: async () => b });
 const site = { id: 'site-1', name: 'دفتر نمونه', site_type: 'corporate', status: 'draft' };
 const pv = { release_id: 'r1', preview_url: 'https://s.test/p/a', expires_at: 'x', noindex: true };
+const AUTH = { apiHeaders: () => ({ apikey: 'anon-key', Authorization: 'Bearer jwt-onboarding' }), authHeaders: () => ({ apikey: 'anon-key' }) };
 
 test('pages: RTL, accessible, no fake data', () => {
   const on = read('onboarding.html'), ws = read('site-workspace.html');
@@ -17,12 +18,12 @@ test('pages: RTL, accessible, no fake data', () => {
 });
 
 test('onboarding uses real sites API', async () => {
-  const calls = [], api = createSitesApi({ fetchImpl: async (u, i) => { calls.push({ u, i }); return J({ site }); }, getAccessToken: () => 'jwt-onboarding' });
+  const calls = [], api = createSitesApi({ fetchImpl: async (u, i) => { calls.push({ u, i }); return J({ site }); }, auth: AUTH });
   const w = createSiteCreationWizard({ api, makeKey: () => 'idem-key-12345678' });
   w.setName(' دفتر نمونه ', false); w.selectType('corporate'); w.next();
   assert.equal((await w.submit()).template_id, 'corporate-v1'); assert.equal(w.getState().step, 3);
   assert.match(calls[0].u, /\/functions\/v1\/website-builder-api\/sites$/); assert.equal(calls[0].i.credentials, 'omit');
-  assert.equal(calls[0].i.headers.Authorization, 'Bearer jwt-onboarding'); assert.equal(calls[0].i.headers['X-CSRF-Token'], undefined);
+  assert.equal(calls[0].i.headers.Authorization, 'Bearer jwt-onboarding'); assert.equal(calls[0].i.headers.apikey, 'anon-key'); assert.equal(calls[0].i.headers['X-CSRF-Token'], undefined);
   assert.equal(calls[0].i.headers['Idempotency-Key'], 'idem-key-12345678');
 });
 
@@ -41,7 +42,7 @@ test('controller: missing routes + full preview flow', async () => {
     if (u.endsWith('/previews/r1')) return J({ preview: { release_id: 'r1', version_no: 2, status: 'preview_ready' } });
     if (i.method === 'POST' && u.endsWith('/token')) return J({ preview: { ...pv, version_no: 2 } }, 201);
     return J({}, 404);
-  }, getAccessToken: () => 'jwt-workspace' });
+  }, auth: AUTH });
   const c = createWorkspaceController({ api, releaseId: 'r1', onChange: (s) => states.push(s) });
   const s = await c.load('site-1');
   assert.equal(s.previewMeta.phase, 'ready'); assert.equal(s.workspace.settings.values.auth_token, undefined);

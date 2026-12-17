@@ -4,7 +4,8 @@ import {TEMPLATES,createSitesApi,createSiteCreationWizard,validateDraft} from '.
 
 const res=(status,body)=>({ok:status>=200&&status<300,status,json:async()=>body});
 const LIVE='/functions/v1/website-builder-api';
-const build=(fetchImpl,key='wizard-test-key-0001')=>createSiteCreationWizard({api:createSitesApi({fetchImpl,getAccessToken:()=>'jwt-demo'}),makeKey:()=>key});
+const AUTH={apiHeaders:()=>({apikey:'anon-key',Authorization:'Bearer jwt-demo'}),authHeaders:()=>({apikey:'anon-key'})};
+const build=(fetchImpl,key='wizard-test-key-0001')=>createSiteCreationWizard({api:createSitesApi({fetchImpl,auth:AUTH}),makeKey:()=>key});
 
 test('types, templates and validation',()=>{
  assert.deepEqual(TEMPLATES.map(t=>t.site_type),['corporate','catalog','shop']);
@@ -25,7 +26,7 @@ test('success posts contract payload with Supabase Bearer and idempotency header
  const site=await w.submit();
  assert.equal(site.id,'site-1');assert.equal(site.template_id,'shop-v1');assert.equal(w.getState().step,3);assert.equal(calls.length,1);
  assert.equal(calls[0].url,LIVE+'/sites');assert.equal(calls[0].init.method,'POST');assert.equal(calls[0].init.credentials,'omit');
- assert.equal(calls[0].init.headers.Authorization,'Bearer jwt-demo');assert.equal(calls[0].init.headers['X-CSRF-Token'],undefined);assert.equal(calls[0].init.headers['Idempotency-Key'],'wizard-test-key-0001');
+ assert.equal(calls[0].init.headers.Authorization,'Bearer jwt-demo');assert.equal(calls[0].init.headers.apikey,'anon-key');assert.equal(calls[0].init.headers['X-CSRF-Token'],undefined);assert.equal(calls[0].init.headers.Cookie,undefined);assert.equal(calls[0].init.headers['Idempotency-Key'],'wizard-test-key-0001');
  assert.deepEqual(calls[0].body,{name:'سایت نمونه',site_type:'shop'});
 });
 

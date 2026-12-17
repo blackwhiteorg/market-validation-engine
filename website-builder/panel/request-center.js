@@ -1,3 +1,19 @@
+import { MVEAuth } from './supabase-auth.js';
+const authHeaders = (auth, legacyToken = '') => {
+  const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
+  let h = {};
+  try { h = { ...((a?.apiHeaders?.() || a?.authHeaders?.()) || {}) }; } catch { h = {}; }
+  if (legacyToken && !h.Authorization) h.Authorization = `Bearer ${legacyToken}`;
+  return h;
+};
+async function resolveLegacyToken(getAccessToken) {
+  try {
+    if (typeof getAccessToken === 'function') return String((await getAccessToken()) || '').trim();
+    const g = globalThis;
+    if (typeof g.MVE_GET_ACCESS_TOKEN === 'function') return String((await g.MVE_GET_ACCESS_TOKEN()) || '').trim();
+  } catch {}
+  return '';
+}
 export const STATUS_VIEW={queued:'ثبت شد',waiting:'در انتظار',claimed:'در حال ساخت',in_progress:'در حال ساخت',awaiting_review:'در حال بررسی','ready-for-preview':'آماده پیش‌نمایش','needs-customer':'نیاز به پاسخ شما',published:'منتشر شد',partial:'ناقص انجام شد',blocked:'متوقف شد',failed:'متوقف شد',done:'انجام شد','no-agent-available':'تیم ساخت در دسترس نیست','usage-limit':'سقف استفاده این دوره پر شد',unverified:'در انتظار تأیید نهایی'};
 export const TASK_TYPES=[['site_change','اصلاح یا تغییر سایت'],['content','تغییر محتوا'],['publish_request','درخواست انتشار']];
 const EVENTS={'task.created':'درخواست ثبت شد','task.claimed':'کار آغاز شد','task.started':'کار در حال انجام است','preview.ready':'پیش‌نمایش آماده شد','task.published':'سایت منتشر شد'};
@@ -18,14 +34,13 @@ function mapError(s,code){
  if(s===429)return perr('rate_limited','درخواست زیاد است. کمی بعد تلاش کنید.',true);
  return s>=500?perr('server_error','سرور در دسترس نیست. دوباره تلاش کنید.',true):perr('request_failed','درخواست انجام نشد.');
 }
-export function createRequestCenterApi({baseUrl='/api/v1',fetchImpl=globalThis.fetch,getCsrfToken=()=>''}={}){
+export function createRequestCenterApi({baseUrl='/api/v1',fetchImpl=globalThis.fetch,auth=null}={}){
  if(typeof fetchImpl!=='function')throw new TypeError('fetchImpl is required');
  const root=String(baseUrl).replace(/\/$/,''),enc=encodeURIComponent,bad=()=>perr('invalid_response','پاسخ سرور کامل نبود. دوباره تلاش کنید.',true);
  async function call(path,{method='GET',body,headers={}}={}){
-  const h={Accept:'application/json',...headers};
-  if(method!=='GET'){const t=String(getCsrfToken?.()||'').trim();if(t)h['X-CSRF-Token']=t;}
+  const h={Accept:'application/json',...authHeaders(auth),...headers};
   if(body!==undefined)h['Content-Type']='application/json';
-  let r;try{r=await fetchImpl(root+path,{method,credentials:'include',headers:h,body:body===undefined?undefined:JSON.stringify(body)});}catch{throw perr('network_error','ارتباط برقرار نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.',true);}
+  let r;try{r=await fetchImpl(root+path,{method,credentials:'omit',headers:h,body:body===undefined?undefined:JSON.stringify(body)});}catch{throw perr('network_error','ارتباط برقرار نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.',true);}
   let d=null;try{d=await r.json();}catch{}
   if(!r.ok)throw mapError(r.status,d?.error?.code);return d;
  }
