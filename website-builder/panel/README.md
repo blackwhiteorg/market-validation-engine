@@ -1,5 +1,8 @@
 # داشبورد و فهرست سایت‌های مشتری
 
+## ورود و ثبت‌نام مشتری (#700)
+- `index.html` + `app.js`: صفحه RTL و موبایل‌اول با API واقعی `/auth/session`، `/auth/signup`، `/auth/login` و `/auth/logout`، بدون ذخیره نشست در `localStorage`؛ ساخت سایت با `POST /sites` و `Idempotency-Key` و فهرست از `GET /sites`. خروج به `./index.html` برمی‌گردد. تست‌های `panel-auth-flow` و `panel-auth-index-contract` بدون skip اجرا می‌شوند؛ اجرای مرورگری بررسی نشده است.
+
 - `dashboard.html` + `dashboard.js`: داشبورد RTL و موبایل‌اول متصل به `GET /api/v1/sites?page=N&per_page=12` با کوکی نشست (`credentials: same-origin`).
 - فهرست فقط از پاسخ API ساخته می‌شود (نام، نوع، وضعیت، آخرین به‌روزرسانی)؛ هیچ داده نمونه یا شمارنده ساختگی وجود ندارد. صفحه‌بندی با `page/total_pages`، حالت خالی «هنوز سایتی نساخته‌اید»، اسکلت بارگذاری و خطای قابل تلاش دوباره (401/403/404/429/422/شبکه) پیاده شده است.
 - مالکیت سمت سرور اعمال می‌شود؛ پنل فقط `GET /sites` را با نشست صدا می‌زند و `user_id`/`site_id` از ورودی نمی‌گیرد. متن‌ها با `textContent` درج می‌شوند.
