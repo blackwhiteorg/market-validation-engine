@@ -1,0 +1,41 @@
+name: Publish user sites to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sites/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Sync sites to gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages
+          rm -rf /tmp/gh-pages
+          git worktree add /tmp/gh-pages origin/gh-pages
+          rm -rf /tmp/gh-pages/sites
+          mkdir -p /tmp/gh-pages/sites
+          if [ -d sites ]; then cp -R sites/. /tmp/gh-pages/sites/; fi
+          cd /tmp/gh-pages
+          git add -A sites
+          if git diff --cached --quiet; then
+            echo "no site changes"
+            exit 0
+          fi
+          git commit -m "publish: sync sites from main"
+          git push origin HEAD:gh-pages
