@@ -1,0 +1,14 @@
+diff --git a/website-builder/IMPLEMENTATION-STATUS.md b/website-builder/IMPLEMENTATION-STATUS.md
+--- a/website-builder/IMPLEMENTATION-STATUS.md
++++ b/website-builder/IMPLEMENTATION-STATUS.md
+@@ -187,3 +187,10 @@
+ - اتصال D1 از `env.DB` با `createD1Store` و R2 اختیاری `env.MEDIA` فقط در صورت وجود binding است؛ نبود binding/آداپتور یا خطای داخلی پاسخ امن 503/500 بدون stack، env یا توکن می‌دهد.
+ - `wrangler.toml.example` فقط نمونه غیراسرارآمیز با placeholder است؛ هیچ deploy، route، DNS، Custom Domain، Secret یا منبع Cloudflare ساخته/فعال نشده است.
+ - تست آفلاین `tests/worker-entrypoint.test.mjs` موفق است؛ اتصال واقعی D1 برای release/routing/preview تا تکمیل آداپتورهای مربوط (#574 و تسک‌های وابسته) هنوز در runtime واقعی اثبات نشده و Worker برای این بخش‌ها fail-closed است.
++
++## آداپتور D1 برای routing و preview — 2026-12-16 (offline only)
++
++- Migration افزایشی `migrations/0002_routing_preview.sql` جداول `site_routing_releases`، `site_routing_pages`، `site_routing_publications`، `preview_tokens` و `preview_assets` را با `site_id NOT NULL`، FK ترکیبی و ایندکس‌های سایت‌محور اضافه می‌کند؛ `0001` تغییر نکرده و نسخه 2 در `website_builder_schema_migrations` ثبت می‌شود.
++- `src/d1-store.mjs` قراردادهای `findPublicSite`/`findPublishedPage` (فقط سایت active و release با وضعیت `published`) و `modules` پیش‌نمایش (`releases`، `saveToken`، `tokenByHash`، `revokeToken`، `revokeRelease`، `assets`) را پیاده می‌کند؛ فقط `token_hash` SHA-256 ذخیره می‌شود و `findPreviewPage` صفحه نسخه‌های آماده پیش‌نمایش را می‌دهد.
++- Worker با تنها `env.DB` اکنون `/s/<slug>` را از D1 رندر و کش عمومی می‌کند و `/p/<token>` و asset پیش‌نمایش را با هدرهای خصوصی/no-store و بدون افشای توکن سرو می‌کند؛ release غیرعمومی، توکن منقضی/باطل و slug ناشناس fail-closed هستند.
++- تست آفلاین `tests/d1-routing-preview.test.mjs` با `node:sqlite` و 4 تست موفق، همراه با 15 تست مرتبط دیگر پاس شد؛ این شواهد آفلاین است و D1/Worker واقعی Cloudflare، deploy یا دامنه آزمایش نشده است.
