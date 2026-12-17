@@ -1,7 +1,7 @@
 // Public host/path resolver (docs/renderer-architecture.md). Maps /s/{public_slug}/... to one
 // site_id and its active published release. Preview paths never enter public lookup. Errors are
 // identical 404 results with no existence detail. No network, DNS or token here.
-const SLUG = /^[a-z0-9]{12,24}$/;
+const SLUG = /^[a-z0-9][a-z0-9-]{10,62}[a-z0-9]$/;
 const SEG = /^[a-z0-9._-]{1,128}$/i;
 const RESERVED = ['api', 'assets', 'health'];
 const normHost = (h) => {
