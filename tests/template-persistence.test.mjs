@@ -6,6 +6,7 @@ import { createSiteCreationFlow } from '../website-builder/panel/site-creation-w
 
 const res = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const settings = (json, version = 2) => ({ settings: { settings_json: json, version, updated_at: '2026-12-16T10:00:00Z' } });
+const AUTH = { apiHeaders: () => ({ apikey: 'anon-key', Authorization: 'Bearer jwt-demo' }), authHeaders: () => ({ apikey: 'anon-key' }) };
 
 test('saveTemplate merges template_id via GET, PUT and reload with Bearer token and no cookie/CSRF', async () => {
   const base = 'https://demo.supabase.co/functions/v1/website-builder-api';
@@ -14,7 +15,7 @@ test('saveTemplate merges template_id via GET, PUT and reload with Bearer token 
   let version = 4;
   const api = createTemplateSettingsApi({
     baseUrl: base,
-    getAccessToken: () => 'jwt-demo',
+    auth: AUTH,
     fetchImpl: async (url, init) => {
       calls.push({ url, init, body: init.body ? JSON.parse(init.body) : null });
       if (init.method === 'GET') return res(200, { ok: true, settings: { settings_json: { ...stored }, version, updated_at: '2026-12-16T10:00:00Z' } });
@@ -33,7 +34,9 @@ test('saveTemplate merges template_id via GET, PUT and reload with Bearer token 
     assert.equal(c.url, base + '/sites/site-1/settings');
     assert.equal(c.init.credentials, 'omit');
     assert.equal(c.init.headers.Authorization, 'Bearer jwt-demo');
+    assert.equal(c.init.headers.apikey, 'anon-key');
     assert.equal(c.init.headers['X-CSRF-Token'], undefined);
+    assert.equal(c.init.headers.Cookie, undefined);
   }
   assert.deepEqual(calls[1].body, {
     settings_json: { brand_color: '#123456', seo: { title: 'نمونه' }, template_id: 'shop-v1' },

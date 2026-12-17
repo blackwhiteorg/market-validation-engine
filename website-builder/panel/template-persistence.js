@@ -2,6 +2,22 @@
 // Uses the live website-builder-api Settings contract (GET/PUT /sites/{site_id}/settings) and GET /sites.
 // Auth uses a Supabase Auth Bearer token; no session cookie or CSRF header is used.
 import { TEMPLATES } from './site-creation-wizard.js';
+import { MVEAuth } from './supabase-auth.js';
+const authHeaders = (auth, legacyToken = '') => {
+  const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
+  let h = {};
+  try { h = { ...((a?.apiHeaders?.() || a?.authHeaders?.()) || {}) }; } catch { h = {}; }
+  if (legacyToken && !h.Authorization) h.Authorization = `Bearer ${legacyToken}`;
+  return h;
+};
+async function resolveLegacyToken(getAccessToken) {
+  try {
+    if (typeof getAccessToken === 'function') return String((await getAccessToken()) || '').trim();
+    const g = globalThis;
+    if (typeof g.MVE_GET_ACCESS_TOKEN === 'function') return String((await g.MVE_GET_ACCESS_TOKEN()) || '').trim();
+  } catch {}
+  return '';
+}
 
 const fail = (code, message, retryable = false, status = 0) => Object.assign(new Error(message), { code, retryable, status });
 const templateById = (id) => TEMPLATES.find((t) => t.template_id === id);
@@ -32,27 +48,11 @@ function resolveBaseUrl(baseUrl) {
   }
   return (value || LIVE_API_BASE).replace(/\/+$/, '');
 }
-async function resolveAccessToken(getAccessToken) {
-  try {
-    if (typeof getAccessToken === 'function') return String((await getAccessToken()) || '').trim();
-    const g = globalThis;
-    if (typeof g.MVE_GET_ACCESS_TOKEN === 'function') return String((await g.MVE_GET_ACCESS_TOKEN()) || '').trim();
-    if (typeof g.MVEAuth?.getSession === 'function') {
-      const s = g.MVEAuth.getSession();
-      if (s?.access_token) return String(s.access_token).trim();
-    }
-    const raw = g.localStorage?.getItem?.('mve_supabase_session_v1');
-    if (raw) { const s = JSON.parse(raw); if (s?.access_token) return String(s.access_token).trim(); }
-  } catch { /* token is optional at this layer; the API returns 401 when absent */ }
-  return '';
-}
-function makeRequester({ baseUrl, fetchImpl = globalThis.fetch, getAccessToken } = {}) {
+function makeRequester({ baseUrl, fetchImpl = globalThis.fetch, auth = null, getAccessToken } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl is required');
   const root = resolveBaseUrl(baseUrl);
   return async function request(method, path, body) {
-    const headers = { Accept: 'application/json' };
-    const token = await resolveAccessToken(getAccessToken);
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const headers = { Accept: 'application/json', ...authHeaders(auth, await resolveLegacyToken(getAccessToken)) };
     const init = { method, credentials: 'omit', headers };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';

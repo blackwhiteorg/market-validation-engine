@@ -1,4 +1,20 @@
 import { createWorkspaceService, createMemoryWorkspaceStore } from './workspace.mjs';
+import { MVEAuth } from './supabase-auth.js';
+const authHeaders = (auth, legacyToken = '') => {
+  const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
+  let h = {};
+  try { h = { ...((a?.apiHeaders?.() || a?.authHeaders?.()) || {}) }; } catch { h = {}; }
+  if (legacyToken && !h.Authorization) h.Authorization = `Bearer ${legacyToken}`;
+  return h;
+};
+async function resolveLegacyToken(getAccessToken) {
+  try {
+    if (typeof getAccessToken === 'function') return String((await getAccessToken()) || '').trim();
+    const g = globalThis;
+    if (typeof g.MVE_GET_ACCESS_TOKEN === 'function') return String((await g.MVE_GET_ACCESS_TOKEN()) || '').trim();
+  } catch {}
+  return '';
+}
 const fail = (code, message, retryable, status) => Object.assign(new Error(message), { code, retryable: !!retryable, status: status || 0 });
 export const cleanId = (v, f = 'شناسه سایت') => {
   if (typeof v !== 'string' || !v.trim() || v.trim().length > 128 || /[\u0000-\u001f\u007f/?#]/.test(v)) throw fail('invalid_id', `${f} معتبر نیست.`);
@@ -47,27 +63,11 @@ function resolveBaseUrl(baseUrl, fallback = LIVE_API_BASE) {
   }
   return (value || fallback).replace(/\/+$/, '');
 }
-async function resolveAccessToken(getAccessToken) {
-  try {
-    if (typeof getAccessToken === 'function') return String((await getAccessToken()) || '').trim();
-    const g = globalThis;
-    if (typeof g.MVE_GET_ACCESS_TOKEN === 'function') return String((await g.MVE_GET_ACCESS_TOKEN()) || '').trim();
-    if (typeof g.MVEAuth?.getSession === 'function') {
-      const s = g.MVEAuth.getSession();
-      if (s?.access_token) return String(s.access_token).trim();
-    }
-    const raw = g.localStorage?.getItem?.('mve_supabase_session_v1');
-    if (raw) { const s = JSON.parse(raw); if (s?.access_token) return String(s.access_token).trim(); }
-  } catch { /* token is optional at this layer; the API returns 401 when absent */ }
-  return '';
-}
-export function createWorkspaceApi({ baseUrl, fetchImpl = globalThis.fetch, getAccessToken } = {}) {
+export function createWorkspaceApi({ baseUrl, fetchImpl = globalThis.fetch, auth = null, getAccessToken } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl is required');
-  const root = resolveBaseUrl(baseUrl, typeof getAccessToken === 'function' ? LIVE_API_BASE : '/api/v1');
+  const root = resolveBaseUrl(baseUrl, (auth || typeof getAccessToken === 'function') ? LIVE_API_BASE : '/api/v1');
   async function req(method, path, pv) {
-    const headers = { Accept: 'application/json' }, init = { method, credentials: 'omit', headers };
-    const token = await resolveAccessToken(getAccessToken);
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const headers = { Accept: 'application/json', ...authHeaders(auth, await resolveLegacyToken(getAccessToken)) }, init = { method, credentials: 'omit', headers };
     let res, data = null;
     try { res = await fetchImpl(root + path, init); } catch { throw fail('network_error', 'ارتباط برقرار نشد.', 1); }
     try { data = await res.json(); } catch {}

@@ -1,4 +1,20 @@
 // Site-creation wizard core (#354).
+import { MVEAuth } from './supabase-auth.js';
+const authHeaders = (auth, legacyToken = '') => {
+  const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
+  let h = {};
+  try { h = { ...((a?.apiHeaders?.() || a?.authHeaders?.()) || {}) }; } catch { h = {}; }
+  if (legacyToken && !h.Authorization) h.Authorization = `Bearer ${legacyToken}`;
+  return h;
+};
+async function resolveLegacyToken(getAccessToken) {
+  try {
+    if (typeof getAccessToken === 'function') return String((await getAccessToken()) || '').trim();
+    const g = globalThis;
+    if (typeof g.MVE_GET_ACCESS_TOKEN === 'function') return String((await g.MVE_GET_ACCESS_TOKEN()) || '').trim();
+  } catch {}
+  return '';
+}
 export const TEMPLATES=Object.freeze([
  {template_id:'corporate-v1',site_type:'corporate',type_label:'سایت شرکتی',title:'قالب شرکتی',preview:'../../docs/website-builder-ui/05-template-gallery/corporate.svg'},
  {template_id:'catalog-v1',site_type:'catalog',type_label:'کاتالوگ محصولات',title:'قالب کاتالوگ',preview:'../../docs/website-builder-ui/05-template-gallery/catalog.svg'},
@@ -29,26 +45,14 @@ function resolveBaseUrl(baseUrl){
  if(!value){try{const g=globalThis,meta=g.document?.querySelector?.('meta[name="website-builder-api-base"]')?.content;value=String(g.MVE_WEBSITE_BUILDER_API_BASE||meta||'').trim();}catch{value='';}}
  return (value||LIVE_API_BASE).replace(/\/+$/,'');
 }
-async function resolveAccessToken(getAccessToken){
- try{
-  if(typeof getAccessToken==='function')return String((await getAccessToken())||'').trim();
-  const g=globalThis;
-  if(typeof g.MVE_GET_ACCESS_TOKEN==='function')return String((await g.MVE_GET_ACCESS_TOKEN())||'').trim();
-  if(typeof g.MVEAuth?.getSession==='function'){const s=g.MVEAuth.getSession();if(s?.access_token)return String(s.access_token).trim();}
-  const raw=g.localStorage?.getItem?.('mve_supabase_session_v1');
-  if(raw){const s=JSON.parse(raw);if(s?.access_token)return String(s.access_token).trim();}
- }catch{}
- return '';
-}
-export function createSitesApi({baseUrl,fetchImpl=globalThis.fetch,getAccessToken}={}){
+export function createSitesApi({baseUrl,fetchImpl=globalThis.fetch,auth=null,getAccessToken}={}){
  if(typeof fetchImpl!=='function')throw new TypeError('fetchImpl is required');
  const root=resolveBaseUrl(baseUrl);
  return {async createSite(input,key){
   const c=validateDraft(input);
   if(!c.valid)throw fail('validation_failed','اطلاعات واردشده معتبر نیست.');
   if(typeof key!=='string'||key.length<8||key.length>128)throw fail('invalid_idempotency_key','کلید درخواست معتبر نیست. دوباره تلاش کنید.');
-  const headers={'Content-Type':'application/json','Accept':'application/json','Idempotency-Key':key};
-  const token=await resolveAccessToken(getAccessToken);if(token)headers.Authorization=`Bearer ${token}`;
+  const headers={'Content-Type':'application/json','Accept':'application/json',...authHeaders(auth,await resolveLegacyToken(getAccessToken)),'Idempotency-Key':key};
   let res;try{res=await fetchImpl(root+'/sites',{method:'POST',credentials:'omit',headers,body:JSON.stringify({name:c.value.name,site_type:c.value.site_type})});}catch{throw fail('network_error','ارتباط برقرار نشد. دوباره تلاش کنید.',true);}
   let data=null;try{data=await res.json();}catch{}
   if(!res.ok)throw apiError(res.status,data?.error?.code);
