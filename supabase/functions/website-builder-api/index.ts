@@ -134,14 +134,20 @@ async function handleLead(req: Request, slug: string): Promise<Response> {
   if (!SLUG_RE.test(slug)) return err(req, 404, "not_found", "not found");
   const body = await readJson(req);
   if (!body) return err(req, 400, "invalid_request", "invalid body");
+  const rawContact = typeof body.contact === "string" ? body.contact.trim() : "";
+  const rawMessage = typeof body.message === "string" ? body.message.trim() : "";
+  const rawName = typeof body.name === "string" ? body.name.trim() : "";
+  const contactErr = !rawContact ? "required" : rawContact.length > 200 ? "too_long" : "";
+  const messageErr = !rawMessage ? "required" : rawMessage.length > 4000 ? "too_long" : "";
+  const nameErr = rawName.length > 120 ? "too_long" : "";
+  if (contactErr || messageErr || nameErr) {
+    return err(req, 422, "validation_failed", "invalid lead", {
+      contact: contactErr, message: messageErr, ...(nameErr ? { name: nameErr } : {}),
+    });
+  }
   const contact = clean(body.contact, 200, true);
   const message = clean(body.message, 4000, true);
   const name = clean(body.name, 120) || null;
-  if (!contact || !message) {
-    return err(req, 422, "validation_failed", "invalid lead", {
-      contact: contact ? "" : "required", message: message ? "" : "required",
-    });
-  }
   const r = await rpc("wb_create_public_lead", { p_public_slug: slug, p_contact: contact, p_name: name, p_message: message });
   if (r.status >= 300 || !r.data || typeof r.data.id !== "string") return mapRpcError(req, r.data);
   return json(req, 201, { ok: true, lead: { id: r.data.id, status: r.data.status, created_at: r.data.created_at } });
