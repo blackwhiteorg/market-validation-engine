@@ -10,6 +10,7 @@ const SUPABASE_URL = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const TYPES = new Set(["corporate", "catalog", "shop"]);
+const LEAD_STATUSES = new Set(["new", "contacted", "qualified", "closed"]);
 const MAX_BODY = 65536;
 
 function keyHeaders(token?: string): Record<string, string> {
@@ -25,7 +26,7 @@ function cors(req: Request): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": pick,
     "Access-Control-Allow-Headers": "authorization, content-type, idempotency-key, apikey",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
   };
@@ -345,6 +346,21 @@ Deno.serve(async (req) => {
     const sr = await rest(`leads?site_id=eq.${encodeURIComponent(siteId)}&select=id,site_id,name,contact,message,status,created_at,updated_at&order=created_at.desc&limit=100`, {}, token);
     if (sr.status >= 300 || !Array.isArray(sr.data)) return err(req, 500, "internal_error", "query failed");
     return json(req, 200, { ok: true, data: sr.data, page: { has_more: false } });
+  }
+
+  if (method === "PATCH" && parts.length === 4 && sub === "leads") {
+    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
+    const leadId = parts[3];
+    if (!UUID_RE.test(leadId)) return err(req, 404, "not_found", "not found");
+    const body = await readJson(req);
+    if (!body) return err(req, 400, "invalid_request", "invalid body");
+    const status = typeof body.status === "string" ? body.status : "";
+    if (!LEAD_STATUSES.has(status)) return err(req, 422, "validation_failed", "invalid status", { status: "invalid" });
+    const ur = await rest(`leads?id=eq.${encodeURIComponent(leadId)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "PATCH", body: JSON.stringify({ status }) }, token, "return=representation");
+    if (ur.status >= 300 && ur.status !== 404) return err(req, 500, "internal_error", "update failed");
+    const row = Array.isArray(ur.data) ? ur.data[0] : null;
+    if (!row) return err(req, 404, "not_found", "not found");
+    return json(req, 200, { ok: true, lead: { id: row.id, name: row.name, contact: row.contact, message: row.message, status: row.status, created_at: row.created_at } });
   }
 
   return err(req, 404, "not_found", "not found");
