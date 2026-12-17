@@ -1,0 +1,135 @@
+diff --git a/scripts/apply_agent_change.py b/scripts/apply_agent_change.py
+index 4ab62d0..e3cfcca 100644
+--- a/scripts/apply_agent_change.py
++++ b/scripts/apply_agent_change.py
+@@ -413,7 +413,8 @@ def recover_failed_issue(message: str) -> None:
+     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
+     body = str(issue.get("body") or "")
+     # Duplicate repository_dispatch deliveries must not consume retry budget twice.
+-    if any(str(label.get("name", "")) == "status:ready" for label in (issue.get("labels") or [])):
++    labels = {str(label.get("name", "")) for label in (issue.get("labels") or [])}
++    if "status:ready" in labels and not ({"status:in-progress", "status:claimed"} & labels):
+         print("APPLY RECOVERY: task already requeued; duplicate delivery ignored")
+         return
+     retries = re.findall(r"<!-- AGENT_APPLY_RETRY: (\d+) -->", body)
+diff --git a/scripts/publish_agent_report.py b/scripts/publish_agent_report.py
+index 9a679d6..a0abce6 100644
+--- a/scripts/publish_agent_report.py
++++ b/scripts/publish_agent_report.py
+@@ -19,12 +19,34 @@ from publish_agent_tasks import ValidationError, status_of, validate_report_hand
+ API = "https://api.github.com"
+ REPO = "blackwhiteorg/market-validation-engine"
+ MAX_REPORT_BYTES = 45 * 1024
++TERMINAL_STATUS_LABELS = (
++    "status:review", "status:claimed", "status:in-progress",
++    "status:done", "status:unverified", "status:ready", "status:waiting",
++)
++APPLY_START = "<!-- AGENT_APPLY_" + "START -->"
++APPLY_END = "<!-- AGENT_APPLY_" + "END -->"
+ UUID_RE = re.compile(
+     r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+     re.IGNORECASE,
+ )
+ 
+ 
++def apply_block_error(report: str) -> str:
++    starts = report.count(APPLY_START)
++    ends = report.count(APPLY_END)
++    if starts == 0 and ends == 0:
++        return ""
++    if starts != 1 or ends != 1:
++        return "apply block must contain exactly one START and one END marker"
++    match = re.search(
++        re.escape(APPLY_START) + r"\s*(.*?)\s*" + re.escape(APPLY_END),
++        report, re.S,
++    )
++    if not match or "diff --git " not in match.group(1):
++        return "apply block must contain a diff --git patch"
++    return ""
++
++
+ def fail(message: str) -> None:
+     print("ERROR: " + message, file=sys.stderr)
+     raise SystemExit(1)
+@@ -104,6 +126,10 @@ def main() -> None:
+     except ValidationError as exc:
+         fail("report handoff validation failed: " + str(exc))
+ 
++    apply_error = apply_block_error(report)
++    if apply_error:
++        fail(apply_error)
++
+     report_status = status_of(report)
+ 
+     branch = "agent-reports/issue-" + str(issue_number) + "-" + claim_id[:8]
+@@ -250,10 +276,7 @@ def main() -> None:
+     current_labels = [
+         item.get("name", "")
+         for item in (current_issue.get("labels") or [])
+-        if item.get("name") not in (
+-            "status:review", "status:claimed", "status:in-progress",
+-            "status:done", "status:unverified",
+-        )
++        if item.get("name") not in TERMINAL_STATUS_LABELS
+     ]
+     current_labels.append(final_label)
+     issue_update = {"labels": current_labels}
+diff --git a/tests/test_agent_ops_recovery.py b/tests/test_agent_ops_recovery.py
+new file mode 100644
+index 0000000..d4210bc
+--- /dev/null
++++ b/tests/test_agent_ops_recovery.py
+@@ -0,0 +1,53 @@
++import sys
++import unittest
++from pathlib import Path
++from unittest.mock import patch
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT / "scripts"))
++import apply_agent_change as apply  # noqa: E402
++import publish_agent_report as report_pub  # noqa: E402
++
++
++class OpsRecoveryTests(unittest.TestCase):
++    def test_report_apply_block_rejects_missing_end_marker(self):
++        text = report_pub.APPLY_START + "\n--- a/x\n"
++        self.assertTrue(report_pub.apply_block_error(text))
++
++    def test_report_apply_block_rejects_missing_git_header(self):
++        text = report_pub.APPLY_START + "\n```diff\n--- a/x\n+++ b/x\n```\n" + report_pub.APPLY_END
++        self.assertTrue(report_pub.apply_block_error(text))
++
++    def test_report_apply_block_accepts_valid_patch(self):
++        text = (report_pub.APPLY_START + "\n```diff\n"
++                "diff --git a/docs/a.md b/docs/a.md\n--- a/docs/a.md\n+++ b/docs/a.md\n"
++                "```\n" + report_pub.APPLY_END)
++        self.assertEqual(report_pub.apply_block_error(text), "")
++
++    def test_terminal_status_labels_cover_ready_and_waiting(self):
++        self.assertIn("status:ready", report_pub.TERMINAL_STATUS_LABELS)
++        self.assertIn("status:waiting", report_pub.TERMINAL_STATUS_LABELS)
++
++    def test_recovery_requeues_stale_in_progress_with_ready(self):
++        issue = {"body": "## task", "state": "open",
++                 "labels": [{"name": "status:in-progress"}, {"name": "status:ready"}]}
++        with patch.object(apply, "read_payload", return_value={"issue_number": 578}), \
++             patch.object(apply, "github_api") as api:
++            api.side_effect = [issue, {}, issue, {}, {}]
++            apply.recover_failed_issue("patch failed")
++        label_updates = [c for c in api.call_args_list
++                         if c.args[:2] == ("PATCH", "/repos/" + apply.REPO + "/issues/578")
++                         and "labels" in c.args[2]]
++        self.assertEqual(len(label_updates), 1)
++        self.assertEqual(label_updates[0].args[2]["labels"], ["status:ready"])
++
++    def test_recovery_ignores_duplicate_when_already_ready(self):
++        issue = {"body": "## task", "state": "open", "labels": [{"name": "status:ready"}]}
++        with patch.object(apply, "read_payload", return_value={"issue_number": 578}), \
++             patch.object(apply, "github_api", return_value=issue) as api:
++            apply.recover_failed_issue("patch failed")
++        self.assertEqual(api.call_count, 1)
++
++
++if __name__ == "__main__":
++    unittest.main()
