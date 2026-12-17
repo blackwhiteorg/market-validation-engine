@@ -9,16 +9,23 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from publish_agent_tasks import ValidationError, status_of, validate_report_handoff
+from issue_status_labels import without_status_labels
 
 API = "https://api.github.com"
 REPO = "blackwhiteorg/market-validation-engine"
 MAX_REPORT_BYTES = 45 * 1024
+
+
+class RetryableMergeConflict(RuntimeError):
+    """GitHub's transient base-branch race while merging a report PR."""
+
 UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     re.IGNORECASE,
@@ -61,8 +68,50 @@ def github_api(method: str, path: str, payload: object | None = None):
             return json.loads(raw.decode("utf-8")) if raw else None
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
+        if (
+            method == "PUT"
+            and path.endswith("/merge")
+            and error.code in (405, 409)
+            and "Base branch was modified" in detail
+        ):
+            raise RetryableMergeConflict(detail[:600]) from error
         fail("GitHub API " + method + " " + path + " returned "
              + str(error.code) + ": " + detail[:1000])
+
+
+def merge_report_pull_request(pr_number: int) -> bool:
+    """Retry a report-only PR merge after a concurrent main-branch update."""
+    for attempt in range(3):
+        current = github_api(
+            "GET", "/repos/" + REPO + "/pulls/" + str(pr_number)
+        )
+        if current.get("merged") is True:
+            return True
+        if current.get("state") != "open":
+            fail("report pull request is not open")
+        if current.get("draft"):
+            fail("report pull request is still a draft")
+        if (current.get("base") or {}).get("ref") != "main":
+            fail("report pull request does not target main")
+
+        head_sha = (current.get("head") or {}).get("sha")
+        if not head_sha:
+            fail("report pull request head SHA is missing")
+        try:
+            result = github_api(
+                "PUT",
+                "/repos/" + REPO + "/pulls/" + str(pr_number) + "/merge",
+                {"merge_method": "squash", "sha": head_sha},
+            )
+        except RetryableMergeConflict as error:
+            if attempt == 2:
+                fail("report PR merge remained contended after 3 attempts: " + str(error))
+            time.sleep(attempt + 1)
+            continue
+        if result and result.get("merged") is True:
+            return True
+        fail("GitHub did not confirm report PR merge")
+    fail("report PR merge retry exhausted")
 
 
 def main() -> None:
@@ -196,15 +245,7 @@ def main() -> None:
         if changed_paths != [str(report_path)]:
             fail("refusing auto-merge: pull request contains unexpected files")
 
-        head_sha = (current_pr.get("head") or {}).get("sha")
-        merge_result = github_api(
-            "PUT",
-            "/repos/" + REPO + "/pulls/" + str(pr_number) + "/merge",
-            {"merge_method": "squash", "sha": head_sha},
-        )
-        if not merge_result or merge_result.get("merged") is not True:
-            fail("GitHub did not confirm report PR merge")
-        already_merged = True
+        already_merged = merge_report_pull_request(pr_number)
 
     # Always load the task, including idempotent replays where its PR already exists.
     issue = github_api("GET", "/repos/" + REPO + "/issues/" + str(issue_number))
@@ -247,14 +288,7 @@ def main() -> None:
     current_issue = github_api(
         "GET", "/repos/" + REPO + "/issues/" + str(issue_number)
     )
-    current_labels = [
-        item.get("name", "")
-        for item in (current_issue.get("labels") or [])
-        if item.get("name") not in (
-            "status:review", "status:claimed", "status:in-progress",
-            "status:done", "status:unverified",
-        )
-    ]
+    current_labels = without_status_labels(current_issue.get("labels") or [])
     current_labels.append(final_label)
     issue_update = {"labels": current_labels}
     if awaiting_apply:

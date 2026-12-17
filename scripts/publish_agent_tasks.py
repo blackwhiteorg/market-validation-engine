@@ -11,6 +11,8 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from issue_status_labels import without_status_labels
+
 API = "https://api.github.com"
 REPO = "blackwhiteorg/market-validation-engine"
 START = "<!-- AGENT_TASKS_START -->"
@@ -274,7 +276,7 @@ def activate_ready_waiting_tasks(items: list[dict[str, Any]]) -> list[int]:
             continue
 
         ensure_ready_label()
-        remaining_labels = sorted((issue_labels(item) - {"status:waiting"}) | {"status:ready"})
+        remaining_labels = sorted(set(without_status_labels(item.get("labels") or [])) | {"status:ready"})
         github_api(
             "PATCH",
             f"/repos/{REPO}/issues/{item['number']}",

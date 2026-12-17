@@ -144,15 +144,13 @@ class PublisherRaceTest(unittest.TestCase):
         created = [i for i in fake.issues if publisher.issue_task_key(i) == "race-followup-task"]
         return results, created, fake
 
-    def test_two_concurrent_publishers_duplicate_same_task_key(self):
-        for _ in range(5):
-            results, created, fake = self.run_parallel(2)
-            self.assertEqual(results, {"pub-0": 0, "pub-1": 0})
-            self.assertEqual(len(created), 2, "race did not reproduce deterministically")
-            self.assertEqual([i["number"] for i in created], [102, 103])
-            self.assertEqual(len(fake.comments[100]), 2)
-            self.tearDown()
-            self.setUp()
+    def test_workflow_serializes_the_task_key_check_and_create_sequence(self):
+        workflow = (Path(__file__).resolve().parents[1]
+                    / ".github" / "workflows" / "agent-report.yml").read_text(encoding="utf-8")
+        self.assertIn("group: agent-community-task-publication\n", workflow)
+        publish_tasks = workflow.split("  publish_tasks:", 1)[1]
+        self.assertIn("cancel-in-progress: false", publish_tasks)
+        self.assertNotIn("agent-community-task-publication-${{", publish_tasks)
 
     def test_sequential_publishers_skip_duplicate_key(self):
         results, created, _ = self.run_parallel(1)

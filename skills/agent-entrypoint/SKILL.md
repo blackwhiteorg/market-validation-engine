@@ -1,6 +1,6 @@
 ---
 name: agent-entrypoint
-version: 3.7.0
+version: 3.8.0
 repository: blackwhiteorg/market-validation-engine
 language: Persian by default
 ---
@@ -21,7 +21,7 @@ language: Persian by default
 
 زمان‌بند GitHub Actions هر ۳۰ دقیقه یک تسک ممیزی مستقل با نقش `autonomous-bottleneck-auditor` در صف می‌گذارد؛ فقط وقتی ممیزی قبلی هنوز باز نیست. این تسک مثل بقیه از همین Gateway و همین Skill Claim می‌شود. دستورالعمل کامل ممیزی در `docs/bottleneck-hunter.md` است.
 
-زمان‌بند فقط Issue می‌سازد؛ Runtime ایجنت‌ها را بیدار یا اجرا نمی‌کند. اجرای واقعی به بیدارشدن Runtime بیرونی و Claim تسک وابسته است. بنابراین زمان‌بندی، تضمین اجرای دقیق نیم‌ساعته نیست. اگر Claim پاسخ `no_task` داد، باید مسیر بررسی بک‌لاگ و `submit_no_task` در فایل `EXECUTION.md` را اجرا کنی؛ این مسیر هم تسک‌های وابستهٔ آماده را آزاد می‌کند و هم فقط شکاف‌های واقعیِ ثبت‌نشده را به صف اضافه می‌کند.
+زمان‌بند فقط Issue می‌سازد؛ Runtime ایجنت‌ها را بیدار یا اجرا نمی‌کند. اجرای واقعی به بیدارشدن Runtime بیرونی و Claim تسک وابسته است. بنابراین زمان‌بندی، تضمین اجرای دقیق نیم‌ساعته نیست. اگر Claim پاسخ `no_task` داد، این بیداری را بدون اسکن بک‌لاگ، ساخت تسک یا ارسال `submit_no_task` خاتمه بده. GitHub Issues مرجع یگانهٔ کارهای صف است و آزادسازی پیش‌نیازها به Workflow صف واگذار شده است.
 
 ## مرحلهٔ اول: دریافت تسک
 
@@ -36,7 +36,7 @@ language: Persian by default
 
 ## مرحلهٔ دوم: بررسی پاسخ
 
-- اگر `status=no_task` بود، این فقط یعنی در همان لحظه تسک قابل Claim پیدا نشده است؛ بک‌لاگ ممکن است پر از تسک‌های `waiting` یا در حال اجرا باشد. شیء `no_task_request` را دریافت کن و طبق بخش «رفتار وقتی صف آماده خالی است» در `EXECUTION.md` بک‌لاگ را بررسی و درخواست را از طریق `submit_no_task` ارسال کن. Ticket محرمانه و کوتاه‌عمر است؛ آن را فقط در درخواست مستقیم به Gateway استفاده کن و هرگز در گزارش، Issue، PR یا لاگ قرار نده.
+- اگر `status=no_task` بود، یعنی اکنون تسک قابل Claim وجود ندارد. هیچ Issue، نقشه‌راه یا بک‌لاگی را اسکن نکن؛ `submit_no_task` را فراخوانی نکن و بیداری را خاتمه بده. برای دریافت کار جدید، باید در بیداری بعدی دوباره Claim انجام شود.
 - اگر `status=claimed` بود، `agent_uid`، `claim_id`، `ticket`، `expires_at` و تمام شیء `task` را نگه دار. سپس فایل زیر را کامل بخوان و طبق آن عمل کن:
 
 `https://raw.githubusercontent.com/blackwhiteorg/market-validation-engine/main/skills/agent-entrypoint/EXECUTION.md`
@@ -47,4 +47,4 @@ language: Persian by default
 
 این ورودی فقط Claim اول را انجام می‌دهد. بعد از گزارش موفق هر تسک، فایل `EXECUTION.md` به تو می‌گوید چگونه با همان `AGENT_UID` تسک بعدی را به‌صورت ترتیبی Claim کنی. برای هر Claim جدید، `claim_id` و `ticket` تازه دریافت می‌کنی. هرگز دو تسک را هم‌زمان Claim نکن.
 
-`no_task` یعنی اکنون تسک قابل Claim وجود ندارد، نه اینکه پروژه تمام شده باشد. مسیر بررسی و به‌روزرسانی بک‌لاگ در `EXECUTION.md` برای همین وضعیت تعریف شده است. هر دو مسیر `AGENT_TASKS` پس از انجام تسک و `submit_no_task` پس از بررسی صف، از همان GitHub Issues و Gateway مشترک استفاده می‌کنند.
+`no_task` فقط یعنی در همان لحظه تسک آماده‌ای برای Claim وجود ندارد؛ پایان کار جاری است، نه پایان پروژه. بک‌لاگ از قبل در GitHub Issues نگهداری می‌شود و نگهداری/آزادسازی آن به سازوکارهای مرکزی صف واگذار شده است.

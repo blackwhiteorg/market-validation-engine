@@ -6,6 +6,7 @@ on:
       - "scripts/publish_agent_report.py"
       - "scripts/publish_agent_tasks.py"
       - "scripts/publish_agent_backlog.py"
+      - "scripts/issue_status_labels.py"
       - "scripts/apply_agent_change.py"
       - "scripts/automerge_agent_pr.py"
       - ".github/agent-apply-allowlist.json"
@@ -21,7 +22,7 @@ on:
       - "README.md"
       - "docs/agent-gateway-setup.md"
   repository_dispatch:
-    types: [agent_report, agent_no_task]
+    types: [agent_report]
 
 permissions:
   contents: read
@@ -139,9 +140,9 @@ jobs:
       contents: read
       issues: write
     concurrency:
-      # Serialize only replays of the same claim. Independent agents must never
-      # replace one another in a single global pending slot.
-      group: agent-community-task-publication-${{ github.event.client_payload.claim_id || github.run_id }}
+      # The publisher checks task_key before creating an Issue. Serialize the
+      # check-and-create sequence across reports to prevent duplicate task keys.
+      group: agent-community-task-publication
       cancel-in-progress: false
     steps:
       - name: Check out default branch
@@ -152,23 +153,3 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_agent_tasks.py
-
-  publish_no_task_tasks:
-    if: github.event_name == 'repository_dispatch' && github.event.action == 'agent_no_task'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: write
-    concurrency:
-      group: agent-no-task-publish-${{ github.event.client_payload.request_id || github.run_id }}
-      cancel-in-progress: false
-    steps:
-      - name: Check out default branch
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: main
-      - name: Publish tasks proposed after the empty-queue review
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/publish_agent_backlog.py
