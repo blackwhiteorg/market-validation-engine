@@ -12,7 +12,7 @@
 import {TASK_TYPES,statusView,eventLabel,createRequestCenterApi,createRequestCenter} from './request-center.js';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const c=createRequestCenter({api:createRequestCenterApi({getCsrfToken:()=>$('meta[name="csrf-token"]')?.content||decodeURIComponent((document.cookie.match(/(?:^|;\s*)mve_csrf=([^;]+)/)||[])[1]||'')}),onChange:render});
-const typeLabel=k=>(TASK_TYPES.find(([x])=>x===k)||[k,k])[1],msg=e=>e?`<p class="alert danger" role="alert">${esc(e.message)}</p>`:'';
+const typeLabel=k=>(TASK_TYPES.find(([x])=>x===k)||[k,'درخواست'])[1],msg=e=>e?`<p class="alert danger" role="alert">${esc(e.message)}</p>`:'';
 function render(s){
  let h='';
  if(s.loading&&!s.sites.length)h='<p class="card pad">بارگذاری…</p>';
@@ -27,7 +27,7 @@ function render(s){
    else if(!s.tasks.length&&!s.error)h+='<p>درخواستی ثبت نشده است.</p>';
    else h+=s.tasks.map(t=>`<article class="card pad"><div class="row between"><b>${typeLabel(t.task_type)}</b><span class="badge">${statusView(t.status).label}</span></div><button class="btn" data-open="${esc(t.id)}">جزئیات</button></article>`).join('');
   }
-  if(s.view==='new')h+=`<section class="card pad"><h2 class="h2">ثبت درخواست جدید</h2>${s.correcting?'<p>درخواست اصلاح تازه است.</p>':''}<p>این فرم گفت‌وگوی مستقیم نیست.</p><label for="text">چه چیزی عوض شود؟</label><textarea id="text" class="input" rows="4" maxlength="8000">${esc(s.draft.request_text)}</textarea>${s.errors.request_text?`<p class="err">${esc(s.errors.request_text)}</p>`:''}<p>نوع درخواست</p>${TASK_TYPES.map(([k,l])=>`<button class="choice${s.draft.task_type===k?' on':''}" data-type="${k}">${l}</button>`).join(' ')}${msg(s.error)}<div class="row"><button data-act="submit" class="btn primary"${s.pending?' disabled':''}>${s.pending?'در حال ثبت…':'ثبت درخواست'}</button><button data-act="cancel" class="btn"${s.pending?' disabled':''}>انصراف</button></div></section>`;
+  if(s.view==='new')h+=`<section class="card pad"><h2 class="h2">ثبت درخواست جدید</h2>${s.correcting?'<p>درخواست اصلاح تازه است.</p>':''}<p>این فرم گفت‌وگوی مستقیم نیست.</p><label for="text">چه چیزی عوض شود؟</label><textarea id="text" class="input" rows="4" maxlength="8000" aria-required="true" aria-invalid="${!!s.errors.request_text}" aria-describedby="${s.errors.request_text?'text-err':''}">${esc(s.draft.request_text)}</textarea>${s.errors.request_text?`<p id="text-err" class="err" role="alert">${esc(s.errors.request_text)}</p>`:''}<p id="type-label">نوع درخواست</p><div role="group" aria-labelledby="type-label">${TASK_TYPES.map(([k,l])=>`<button aria-pressed="${s.draft.task_type===k}" class="choice${s.draft.task_type===k?' on':''}" data-type="${k}">${l}</button>`).join(' ')}</div>${msg(s.error)}<div class="row"><button data-act="submit" class="btn primary"${s.pending?' disabled':''}>${s.pending?'در حال ثبت…':'ثبت درخواست'}</button><button data-act="cancel" class="btn"${s.pending?' disabled':''}>انصراف</button></div></section>`;
   if(s.view==='detail'){
    h+='<button data-act="back" class="btn">بازگشت</button>';
    if(s.loading)h+='<p>بارگذاری…</p>';
