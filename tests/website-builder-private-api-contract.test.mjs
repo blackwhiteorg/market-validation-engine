@@ -58,7 +58,7 @@ test('POST /sites/:id/requests creates a queued task and initial task event for 
   assert.match(seg, /"task_events",\s*\{[\s\S]*?event_type: "task\.created", actor_type: "user"/);
   assert.match(seg, /payload_redacted: \{ created_by: user\.id, task_type: taskType \}/);
   assert.match(seg, /method: "DELETE"/);
-  assert.match(seg, /json\(req, 201, \{ ok: true, task:/);
+  assert.match(seg, /json\(req, 202, responseBody\)/);
   assert.doesNotMatch(seg, /SERVICE|secret|body\.user_id|body\.created_by/);
   assert.doesNotMatch(seg, /request_text: text,\s*created_by: body/);
 });
