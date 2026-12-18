@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.lead-capture]
 verify_jwt = false
+
+[functions.website-builder-api]
+verify_jwt = false
