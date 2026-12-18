@@ -5,15 +5,16 @@
 ## رفتار قابل مشاهده
 
 - صفحه از آدرس `leads.html?id=<site_uuid>` باز می‌شود و شناسه سایت را از پارامتر آدرس می‌خواند؛ شناسه نامعتبر بدون درخواست شبکه با پیام فارسی «شناسه سایت معتبر نیست.» رد می‌شود.
-- فهرست سرنخ‌ها از `GET /api/v1/sites/:siteId/leads` خوانده می‌شود؛ هدرهای نشست با `MVEAuth` می‌آیند، درخواست با `credentials: "omit"` ارسال می‌شود و هیچ کوکی، CSRF یا کلید مدیریتی در مرورگر نیست.
+- فهرست سرنخ‌ها از `GET /functions/v1/website-builder-api/sites/:siteId/leads` خوانده می‌شود. آدرس پایه پیش‌فرض `/functions/v1/website-builder-api` است و با `MVE_WEBSITE_BUILDER_API_BASE`، متای `website-builder-api-base` یا `MVE_API_BASE` قابل تغییر است. هدرهای نشست با `MVEAuth` می‌آیند، درخواست با `credentials: "omit"` ارسال می‌شود و هیچ کوکی، CSRF یا کلید مدیریتی در مرورگر نیست.
 - هر کارت سرنخ زمان ثبت، نام، راه تماس، پیام و وضعیت را با متن امن (`textContent`) نشان می‌دهد. پیام‌ها فقط برای اعضای مجاز همان سایت از Endpoint برگردانده می‌شوند و درخواست کاربر بدون نشست پاسخ 401، کاربر غیرعضو یا سایت دیگر پاسخ 404 می‌گیرد.
-- وضعیت‌های `new`، `contacted`، `qualified` و `closed` با برچسب‌های فارسی «جدید»، «تماس‌گرفته»، «واجد شرایط» و «بسته» نمایش داده می‌شوند. ذخیره وضعیت با `PATCH /api/v1/sites/:siteId/leads/:leadId` و بدنه `{"status":"..."}` انجام می‌شود و فقط owner/editor مجاز است؛ viewer پاسخ 403 می‌گیرد.
+- وضعیت‌های `new`، `contacted`، `qualified` و `closed` با برچسب‌های فارسی «جدید»، «تماس‌گرفته»، «واجد شرایط» و «بسته» نمایش داده می‌شوند. ذخیره وضعیت با `PATCH /functions/v1/website-builder-api/sites/:siteId/leads/:leadId` و بدنه `{"status":"..."}` انجام می‌شود و فقط owner/editor مجاز است؛ viewer پاسخ 403 می‌گیرد.
 - حالت‌های صفحه فارسی هستند: بارگذاری («در حال بارگذاری سرنخ‌ها…»)، خالی («هنوز سرنخی ثبت نشده است»)، خطای ورود، عدم دسترسی، قطع ارتباط و شناسه نامعتبر، همراه با دکمه «تلاش دوباره».
 - چیدمان RTL و موبایل‌اول است؛ در عرض 360px یک ستون با `min-width:0` و `overflow-wrap:anywhere` دارد و در 720px به دو ستون می‌رسد. متن قابل مشاهده شامل واژه‌های داخلی مانند GitHub، Supabase، Issue، PR یا توکن نیست.
 
 ## شواهد تست آفلاین
 
 - `node --test tests/panel-leads-offline.test.mjs`: اجرای واقعی `leads.js` در DOM ساختگی با fetch mock برای بارگذاری، رندر امن، ذخیره وضعیت، حالت‌های خالی/401/404/شبکه/شناسه نامعتبر و بررسی CSS 360px.
+- `node --test tests/panel-template-wiring.test.mjs`: اجرای نوع زنده پاسخ‌های Edge Function برای `GET` و `PATCH` سرنخ‌ها با آدرس پیش‌فرض `/functions/v1/website-builder-api`، بررسی `credentials: "omit"`، نبود کوکی/CSRF و پیام فارسی خطاهای 401/403/404/409/422/429.
 - `node --test tests/website-builder-leads-api.test.mjs`: جداسازی دو سایت، رد کاربر غیرعضو و بدون توکن، مجوز owner/editor/viewer و اعتبارسنجی وضعیت در API با mock.
 - `python3 -m unittest tests.test_panel_leads`: بررسی ایستای صفحه و اتصال داشبورد به سرنخ‌ها.
 
