@@ -34,7 +34,7 @@
 | `GET /auth/session` | وضعیت نشست جاری | نشسته/عمومی | نه | `200 {authenticated,user?}` |
 | `GET /sites` | فهرست سایت‌های کاربر | نشسته | نه | `200 {data[],page}` |
 | `POST /sites` | ایجاد سایت جدید | نشسته با سهمیه | **اجباری** | `201 {site}` |
-| `GET /sites/{site_id}` | جزئیات سایت | عضو سایت | نه | `200 {site}` |
+| `GET /sites/{site_id}` | جزئیات سایت و role عضو فعال | عضو سایت | نه | `200 {site}` با `site.role` |
 | `PATCH /sites/{site_id}` | ویرایش نام/وضعیت | owner/editor | نه | `200 {site}` |
 | `DELETE /sites/{site_id}` | حذف نرم سایت | owner | نه | `204` |
 | `GET /sites/{site_id}/settings` | خواندن تنظیمات | عضو | نه | `200 {settings}` |
@@ -54,7 +54,7 @@
 ## ۴. Schemaهای کلیدی (خلاصه)
 
 - `User`: `id`, `email` (masked only in logs), `display_name`, `created_at` — بدون رمز/Secret.
-- `Site`: `id`, `name` (۱..۸۰), `site_type` (`corporate|catalog|shop`), `public_slug` (output-only), `status` (`draft|active|archived`), `created_at`, `updated_at`.
+- `Site`: `id`, `name` (۱..۸۰), `site_type` (`corporate|catalog|shop`), `public_slug` (output-only), `status` (`draft|active|archived`), `created_at`, `updated_at`؛ در `GET /sites/{site_id}` فیلد افزودنی `role` (`owner|editor|viewer` نقش عضو فعال) نیز برگردانده می‌شود.
 - `Settings`: `settings_json` شیء ساختاریافته بدون Secret، `version`.
 - `Page`: `id`, `slug` (یکتا در سایت)، `title`, `content_json`, `status` (`draft|published`), `version`, `created_at`, `updated_at`.
 - `TaskRequest`: `request_text` (۵..۸۰۰۰ نویسه، متن ساده)، `task_type` اختیاری (`site_change|content|publish_request`)، `language` (`fa` پیش‌فرض). Response: `Task` با `id`, `status` (`queued|claimed|in_progress|awaiting_review|done|failed`), `created_at`.

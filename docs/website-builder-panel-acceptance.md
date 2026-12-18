@@ -95,3 +95,8 @@ node --test tests/panel-customer-facing-a11y-contracts.test.mjs tests/panel-onbo
 ## مدیریت سایت (#826)
 
 - `updateSite` با `PATCH /sites/{id}` فقط نام و وضعیت را می‌فرستد؛ کنترل‌های تغییر نام/وضعیت فقط برای مالک/ویرایشگر است، تغییر وضعیت تأیید می‌خواهد و خطاهای ۴۰۱/۴۰۳/۴۰۴/۴۲۲/۴۰۹/شبکه فارسی با حفظ وضعیت قبلی‌اند. تست آفلاین: `tests/panel-site-lifecycle.test.mjs` (۶ از ۶ قبول).
+
+## نقش عضو در پاسخ GET /sites/:id (#840)
+
+- `GET /sites/{site_id}` برای عضو فعال همان `role` (`owner|editor|viewer`) را در `site.role` برمی‌گرداند؛ غیرعضو و سایت ناموجود `404` و بدون توکن `401` می‌گیرند و `owner_id` یا فیلد خصوصی افشا نمی‌شود.
+- `site-workspace.js` بدون تغییر، این نقش را در `getSite` می‌خواند و `canEdit` برای `viewer` نادرست و برای `owner/editor` درست است. تست آفلاین: `tests/website-builder-site-patch.test.mjs` و `tests/panel-site-lifecycle.test.mjs` (۱۲ از ۱۲ قبول).
