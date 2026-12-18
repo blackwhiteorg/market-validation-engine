@@ -1,0 +1,116 @@
+name: Publish panel to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website-builder/panel/**"
+      - "website-builder/src/preview-access.mjs"
+      - "docs/website-builder-ui/**"
+      - ".github/workflows/publish-panel.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-panel
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      MVE_SUPABASE_URL: ${{ vars.MVE_SUPABASE_URL || 'https://hypvkvewzzbwnqoqokdx.supabase.co' }}
+      MVE_WEBSITE_BUILDER_API_BASE: ${{ vars.MVE_WEBSITE_BUILDER_API_BASE || 'https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/website-builder-api' }}
+      MVE_SUPABASE_ANON_KEY: ${{ secrets.MVE_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Validate public panel configuration
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, sys
+          url = os.environ.get("MVE_SUPABASE_URL", "").strip().rstrip("/")
+          key = os.environ.get("MVE_SUPABASE_ANON_KEY", "").strip()
+          api = os.environ.get("MVE_WEBSITE_BUILDER_API_BASE", "").strip().rstrip("/")
+          missing = [n for n, v in (("MVE_SUPABASE_URL", url), ("MVE_SUPABASE_ANON_KEY", key), ("MVE_WEBSITE_BUILDER_API_BASE", api)) if not v]
+          if missing:
+              sys.exit("missing panel config: " + ", ".join(missing))
+          for n, v in (("MVE_SUPABASE_URL", url), ("MVE_WEBSITE_BUILDER_API_BASE", api)):
+              if not re.match(r"^https://[^\s/]+(\.[^\s/]+)+(/[^\s]*)?$", v):
+                  sys.exit(f"{n} must be an https URL")
+          if key.startswith("sb_secret_") or "service_role" in key:
+              sys.exit("MVE_SUPABASE_ANON_KEY must be the publishable/anon key, never a secret or service_role key")
+          if key.count(".") == 2:
+              try:
+                  payload = key.split(".")[1]
+                  payload += "=" * (-len(payload) % 4)
+                  claims = json.loads(base64.urlsafe_b64decode(payload))
+              except Exception:
+                  sys.exit("MVE_SUPABASE_ANON_KEY is not a valid key")
+              if claims.get("role") not in (None, "anon"):
+                  sys.exit("MVE_SUPABASE_ANON_KEY JWT role must be anon")
+          print("panel public config present")
+          PY
+      - name: Sync panel to gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages
+          rm -rf /tmp/gh-pages
+          git worktree add /tmp/gh-pages origin/gh-pages
+          DEST=/tmp/gh-pages/website-builder/panel
+          rm -rf "$DEST"
+          mkdir -p "$DEST" /tmp/gh-pages/website-builder/src
+          cp -R website-builder/panel/. "$DEST"/
+          cp website-builder/src/preview-access.mjs /tmp/gh-pages/website-builder/src/preview-access.mjs
+          rm -rf /tmp/gh-pages/docs/website-builder-ui
+          mkdir -p /tmp/gh-pages/docs/website-builder-ui
+          cp -R docs/website-builder-ui/. /tmp/gh-pages/docs/website-builder-ui/
+          python3 - "$DEST" <<'PY'
+          import json, os, pathlib, re, sys
+          dest = pathlib.Path(sys.argv[1])
+          cfg = {
+              "supabaseUrl": os.environ["MVE_SUPABASE_URL"].strip().rstrip("/"),
+              "supabaseAnonKey": os.environ["MVE_SUPABASE_ANON_KEY"].strip(),
+              "websiteBuilderApiBase": os.environ["MVE_WEBSITE_BUILDER_API_BASE"].strip().rstrip("/"),
+          }
+          js = "// Generated at deploy time; never committed to main.\nwindow.MVE_CONFIG = " + json.dumps(cfg) + ";\n"
+          (dest / "deploy-config.js").write_text(js, encoding="utf-8")
+          tag = '<script src="./deploy-config.js"></script>'
+          injected = 0
+          for page in sorted(dest.glob("*.html")):
+              text = page.read_text(encoding="utf-8")
+              if "deploy-config.js" in text:
+                  continue
+              out, n = re.subn(r"(?i)<head>", "<head>\n" + tag, text, count=1)
+              if n != 1:
+                  sys.exit(f"could not inject config into {page.name}")
+              page.write_text(out, encoding="utf-8")
+              injected += 1
+          print(f"injected config into {injected} panel pages")
+          PY
+          cd /tmp/gh-pages
+          git add -A website-builder/panel website-builder/src/preview-access.mjs docs/website-builder-ui
+          if git diff --cached --quiet; then
+            echo "no panel changes"
+            exit 0
+          fi
+          git commit -m "publish: sync panel from main"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:gh-pages; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then
+              echo "push to gh-pages failed"
+              exit 1
+            fi
+            git fetch origin gh-pages
+            git rebase origin/gh-pages
+          done
