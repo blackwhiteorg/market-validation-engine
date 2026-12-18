@@ -199,7 +199,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
   if (!SUPABASE_URL || !KEY) return err(req, 500, "internal_error", "not configured");
   const url = new URL(req.url);
-  const parts = url.pathname.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return ""; } });
+  const rawParts = url.pathname.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return ""; } });
+  // Accept hosted (/functions/v1/website-builder-api/...) and bare (/website-builder-api/...) prefixes.
+  const prefix = rawParts[0] === "functions" && rawParts[1] === "v1" && rawParts[2] === "website-builder-api"
+    ? 3
+    : rawParts[0] === "website-builder-api" ? 1 : 0;
+  const parts = rawParts.slice(prefix);
   const method = req.method.toUpperCase();
   if (method === "GET" && parts.length === 1 && parts[0] === "health") {
     return json(req, 200, { ok: true, service: "website-builder-api" });

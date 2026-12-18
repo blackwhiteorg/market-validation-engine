@@ -84,3 +84,10 @@
 - روش دقیق ورود (رمز + تأیید ایمیل یا Magic Link/OAuth) نیازمند تصمیم مالک است؛ قرارداد فعلی رمز/نشست را انتزاعی نگه داشته است.
 - مقادیر Rate Limit و طول عمر نشست/Idempotency پیشنهادی‌اند و باید تأیید شوند.
 - پیاده‌سازی، Migration، تست‌های CT و Endpoint واقعی خارج از این تسک است؛ هیچ Deploy یا سرویس پولی انجام نشد.
+
+## ۹. پیشوند مسیر Edge Function (به‌روزرسانی #853)
+
+- تابع `website-builder-api` هر دو شکل مسیر میزبان‌شده و مسیر خالی را می‌پذیرد: `https://<project-ref>.supabase.co/functions/v1/website-builder-api/<route>` و `https://<host>/<route>`؛ نمونه‌ها: `/functions/v1/website-builder-api/health` و `/health`، یا `/functions/v1/website-builder-api/sites` و `/sites`.
+- فقط پیشوند ابتدای مسیر (`functions/v1/website-builder-api` یا `website-builder-api`) پیش از تطبیق Route حذف می‌شود؛ ترتیب مسیرهای عمومی پیش از دروازه توکن، کدهای خطا، پاسخ‌ها و هدرهای CORS تغییری نمی‌کنند.
+- پوشش آفلاین این رفتار در `tests/website-builder-api-hosted-path.test.mjs` است.
+- این تغییر فقط کد و تست آفلاین است؛ مالک باید پس از ادغام، Edge Function را دوباره مستقر (Redeploy) کند تا راستی‌آزمایی زنده روی مسیر میزبان‌شده پاس شود. تا پیش از Redeploy، ممکن است مسیرهای دارای پیشوند در محیط زنده همچنان `401` برگردانند.
