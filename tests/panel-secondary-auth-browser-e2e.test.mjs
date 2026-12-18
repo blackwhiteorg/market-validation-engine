@@ -45,7 +45,7 @@ function startStub() {
       const ok = headers.authorization === 'Bearer test-session-token';
       return send(ok ? 200 : 401, ok ? { id: USER_ID, email: 'e2e@example.test' } : { error: 'unauthenticated' });
     }
-    const apiPrefix = ['/functions/v1/website-builder-api/', '/api/v1/'].find((p) => u.pathname.startsWith(p));
+    const apiPrefix = ['/functions/v1/website-builder-api/'].find((p) => u.pathname.startsWith(p));
     if (apiPrefix) {
       const apiPath = u.pathname.slice(apiPrefix.length - 1);
       requests.push({ method: req.method, path: apiPath, headers, body });

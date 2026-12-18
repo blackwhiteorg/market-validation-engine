@@ -5,7 +5,7 @@ const ids = 'v-boot v-landing v-auth v-onboard v-sites v-recover v-reset v-loadi
 const nodes = Object.fromEntries(ids.map(id => [id, el(id)]));
 const store = {}, calls = [];
 let handler = async () => ({ status: 404, body: {} });
-globalThis.window = { MVE_API_BASE: '/api/v1', MVE_SUPABASE_URL: 'https://demo.supabase.co', MVE_SUPABASE_ANON_KEY: 'anon-key' };
+globalThis.window = { MVE_WEBSITE_BUILDER_API_BASE: '/functions/v1/website-builder-api', MVE_SUPABASE_URL: 'https://demo.supabase.co', MVE_SUPABASE_ANON_KEY: 'anon-key' };
 globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
 globalThis.location = { origin: 'http://localhost', hash: '', search: '', pathname: '/index.html' };
 globalThis.history = { replaceState() {} };
@@ -41,7 +41,7 @@ test('login Bearer, logout, recovery/reset and 401 handling work', async () => {
   handler = async (url, m, h) => {
     if (url.includes('/auth/v1/token')) return token;
     if (url.endsWith('/auth/v1/logout')) return { status: 204, body: null };
-    if (url.endsWith('/api/v1/sites')) return h.Authorization === 'Bearer access-abc' ? { status: 200, body: { data: [{ id: 's1', name: 'فروشگاه من', site_type: 'store', status: 'draft' }] } } : { status: 401, body: {} };
+    if (url.endsWith('/functions/v1/website-builder-api/sites')) return h.Authorization === 'Bearer access-abc' ? { status: 200, body: { data: [{ id: 's1', name: 'فروشگاه من', site_type: 'store', status: 'draft' }] } } : { status: 401, body: {} };
     return { status: 200, body: { data: [] } };
   };
   nodes['go-login'].dispatch('click'); await tick();
@@ -49,7 +49,7 @@ test('login Bearer, logout, recovery/reset and 401 handling work', async () => {
   nodes['f-auth'].dispatch('submit'); await tick(); await tick();
   const t = calls.find(x => x.url.endsWith('/auth/v1/token?grant_type=password'));
   assert.ok(t && !t.headers.Authorization && !t.headers['X-CSRF-Token']);
-  const s = calls.find(x => x.url.endsWith('/api/v1/sites') && x.headers.Authorization === 'Bearer access-abc');
+  const s = calls.find(x => x.url.endsWith('/functions/v1/website-builder-api/sites') && x.headers.Authorization === 'Bearer access-abc');
   assert.ok(s && s.headers.apikey === 'anon-key' && s.credentials === 'omit');
   assert.ok(visible('v-sites'));
   nodes['logout'].dispatch('click'); await tick(); await tick();
@@ -75,8 +75,8 @@ test('recover form, recovery redirect session and site creation use MVEAuth', as
   globalThis.location.hash = '';
   handler = async (url, method) => {
     if (url.endsWith('/auth/v1/user') && method === 'PUT') return { status: 200, body: { id: 'u1' } };
-    if (url.endsWith('/api/v1/sites') && method === 'POST') return { status: 201, body: { id: 'site-9' } };
-    if (url.includes('/api/v1/sites?')) return { status: 200, body: { data: [] } };
+    if (url.endsWith('/functions/v1/website-builder-api/sites') && method === 'POST') return { status: 201, body: { id: 'site-9' } };
+    if (url.includes('/functions/v1/website-builder-api/sites?')) return { status: 200, body: { data: [] } };
     return { status: 404, body: {} };
   };
   await MVEAuth.updatePassword('newpassword123');
@@ -85,7 +85,7 @@ test('recover form, recovery redirect session and site creation use MVEAuth', as
   nodes['go-onboard'].dispatch('click'); await tick();
   nodes['o-desc'].value = 'دفتر خدمات فنی'; nodes['o-name'].value = 'دفتر نمونه'; nodes['o-type'].value = 'corporate';
   nodes['f-onboard'].dispatch('submit'); await tick(); await tick();
-  const create = calls.find(x => x.url.endsWith('/api/v1/sites') && x.method === 'POST');
+  const create = calls.find(x => x.url.endsWith('/functions/v1/website-builder-api/sites') && x.method === 'POST');
   assert.ok(create && create.headers.Authorization === 'Bearer hash-token' && create.headers.apikey === 'anon-key' && create.headers['Idempotency-Key'] && create.credentials === 'omit');
   assert.ok(visible('v-sites'));
 });

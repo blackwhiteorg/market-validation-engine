@@ -26,14 +26,14 @@ function startServer(){
    res.writeHead(200,{'Content-Type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8'});
    res.end(f?fs.readFileSync(f):'<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>ورود</title></html>');return;
   }
-  if(u.pathname==='/api/v1/auth/logout'&&req.method==='POST'){
+  if(u.pathname==='/functions/v1/website-builder-api/auth/logout'&&req.method==='POST'){
    let body='';req.on('data',c=>body+=c);req.on('end',()=>{
     log.push({method:'POST',url:u.pathname,headers:{...req.headers},body});
     if(sess&&req.headers['x-csrf-token']==='csrf-token'){res.writeHead(204);res.end();}
     else{res.writeHead(403,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{code:'forbidden'}}));}
    });return;
   }
-  if(u.pathname==='/api/v1/sites'&&req.method==='GET'){
+  if(u.pathname==='/functions/v1/website-builder-api/sites'&&req.method==='GET'){
    log.push({method:'GET',url:u.pathname+u.search,headers:{...req.headers}});
    const send=()=>{
     if(sess==='net'){req.socket.destroy();return;}
@@ -96,11 +96,11 @@ test('loading, paginated list, mobile layout and logout CSRF',{skip},async()=>{
  await page.click('#prev');
  await page.waitForFunction(()=>document.querySelector('#pageinfo')?.textContent==='صفحه 2 از 3');
  const gets=server.log.filter(x=>x.method==='GET');
- assert.deepEqual(gets.slice(0,4).map(x=>x.url),['/api/v1/sites?page=1&per_page=12','/api/v1/sites?page=2&per_page=12','/api/v1/sites?page=3&per_page=12','/api/v1/sites?page=2&per_page=12']);
+ assert.deepEqual(gets.slice(0,4).map(x=>x.url),['/functions/v1/website-builder-api/sites?page=1&per_page=12','/functions/v1/website-builder-api/sites?page=2&per_page=12','/functions/v1/website-builder-api/sites?page=3&per_page=12','/functions/v1/website-builder-api/sites?page=2&per_page=12']);
  await page.click('#logout');
  await page.waitForURL('**/index.html');
  const out=server.log.filter(x=>x.method==='POST').pop();
- assert.equal(out.url,'/api/v1/auth/logout');
+ assert.equal(out.url,'/functions/v1/website-builder-api/auth/logout');
  assert.equal(out.headers['x-csrf-token'],'csrf-token');
  assert.equal(out.body,'{}');
  assert.match(out.headers.cookie||'',/mve_session=userA/);

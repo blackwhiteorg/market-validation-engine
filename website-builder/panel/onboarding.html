@@ -14,7 +14,12 @@
 </main>
 <script type="module">
 import {TEMPLATES,createSitesApi,createSiteCreationWizard} from './site-creation-wizard.js';
+import {readPanelConfig,PANEL_CONFIG_ERROR_MESSAGE} from './config.js';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),tpl=id=>TEMPLATES.find(x=>x.template_id===id);
+const cfg=readPanelConfig();
+if(!cfg.configured){
+ $('#app').innerHTML=`<div class="alert danger" role="alert">${PANEL_CONFIG_ERROR_MESSAGE}</div>`;
+} else {
 const w=createSiteCreationWizard({api:createSitesApi({}),onChange:render});
 const err=(m,id)=>m?`<p id="${id}" class="err" role="alert">${esc(m)}</p>`:'';
 let step=0;
@@ -29,6 +34,7 @@ function render(s){
 $('#app').addEventListener('input',e=>{if(e.target.id==='name')w.setName(e.target.value,false);});
 $('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.type)w.selectType(b.dataset.type);if(b.dataset.tpl)w.selectTemplate(b.dataset.tpl);if(b.id==='n1')w.next();if(b.id==='b2')w.back();if(b.id==='again')location.reload();if(b.id==='go')w.submit();});
 render(w.getState());
+}
 </script>
 </body>
 </html>

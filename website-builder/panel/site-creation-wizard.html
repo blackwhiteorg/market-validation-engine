@@ -14,8 +14,13 @@
 import {TEMPLATES,createSitesApi,createSiteCreationWizard} from './site-creation-wizard.js';
 import {createTemplateSettingsApi} from './template-persistence.js';
 import {createSiteCreationFlow} from './site-creation-wiring.js';
+import {readPanelConfig,PANEL_CONFIG_ERROR_MESSAGE} from './config.js';
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),T=TEMPLATES,tpl=id=>T.find(x=>x.template_id===id);
-const apiBase=$('meta[name="website-builder-api-base"]')?.content?.trim()||'/functions/v1/website-builder-api';
+const cfg=readPanelConfig();
+if(!cfg.configured){
+ $('#app').innerHTML=`<div class="alert danger" role="alert">${PANEL_CONFIG_ERROR_MESSAGE}</div>`;
+} else {
+const apiBase=cfg.apiBase;
 const w=createSiteCreationWizard({api:createSitesApi({baseUrl:apiBase}),onChange:()=>render()});
 const flow=createSiteCreationFlow({wizard:w,settingsApi:createTemplateSettingsApi({baseUrl:apiBase}),eventTarget:window,onChange:()=>render()});
 const err=(m,id)=>m?`<p id="${id}" class="err" role="alert">${esc(m)}</p>`:'';
@@ -35,6 +40,7 @@ function render(){
 $('#app').addEventListener('input',e=>{if(e.target.id==='name')w.setName(e.target.value,false);});
 $('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.type)w.selectType(b.dataset.type);if(b.dataset.tpl)w.selectTemplate(b.dataset.tpl);if(b.id==='n1')w.next();if(b.id==='b2')w.back();if(b.id==='again')location.reload();if(b.id==='go')flow.submit();if(b.id==='retry-save')flow.retrySave();});
 render();
+}
 </script>
 </body>
 </html>
