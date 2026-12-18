@@ -310,15 +310,18 @@ Deno.serve(async (req) => {
       if (prev.state === "found") return idemReplay(req, prev.row, hash);
       let site: any = null;
       for (let i = 0; i < 3 && !site; i++) {
-        const sr = await rest("sites", {
+        const sr = await rest("rpc/wb_create_site", {
           method: "POST",
-          body: JSON.stringify({ owner_id: user.id, public_slug: slugFor(), name, site_type: siteType, status: "draft" }),
-        }, token, "return=representation");
-        site = Array.isArray(sr.data) ? sr.data[0] : null;
-        if (!site && sr.status !== 409) return err(req, 500, "internal_error", "create failed");
+          body: JSON.stringify({ p_name: name, p_site_type: siteType, p_public_slug: slugFor() }),
+        }, token);
+        if (sr.status === 409) continue;
+        if (sr.status >= 300 || !sr.data || typeof sr.data.id !== "string") {
+          console.error("wb_create_site failed", { status: sr.status, code: sr.data?.code ?? null, message: sr.data?.message ?? null });
+          return err(req, sr.status === 401 || sr.status === 403 ? sr.status : 500, "internal_error", "create failed");
+        }
+        site = sr.data;
       }
       if (!site) return err(req, 409, "conflict", "slug conflict");
-      // Owner membership and default settings row are created by the sites_bootstrap trigger.
       const responseBody = { ok: true, site: pickSite(site) };
       if (prev.state !== "absent_table") {
         const put = await idemStore(scope, key, site.id, hash, 201, responseBody, token);
@@ -329,182 +332,6 @@ Deno.serve(async (req) => {
         }
       }
       return json(req, 201, responseBody);
-    }
-    return err(req, 404, "not_found", "not found");
-  }
-
-  if (parts[0] !== "sites" || parts.length < 2 || !UUID_RE.test(parts[1])) return err(req, 404, "not_found", "not found");
-  const siteId = parts[1];
-  const role = await memberRole(siteId, user.id, token);
-  if (!role) return err(req, 404, "not_found", "not found");
-  const siteRes = await rest(`sites?id=eq.${encodeURIComponent(siteId)}&deleted_at=is.null&select=id,name,site_type,public_slug,status,created_at,updated_at&limit=1`, {}, token);
-  const site = Array.isArray(siteRes.data) ? siteRes.data[0] : null;
-  if (!site) return err(req, 404, "not_found", "not found");
-  if (parts.length === 2) {
-    if (method === "GET") return json(req, 200, { ok: true, site: { ...site, role } });
-    if (method === "PATCH") {
-      if (role !== "owner" && role !== "editor") return err(req, 403, "forbidden", "forbidden");
-      return handleSitePatch(req, siteId, token);
-    }
-    return err(req, 404, "not_found", "not found");
-  }
-  const sub = parts[2];
-  const canWrite = role === "owner" || role === "editor";
-
-  if (sub === "settings" && parts.length === 3) {
-    const cur = await rest(`site_settings?site_id=eq.${encodeURIComponent(siteId)}&select=site_id,settings,version,updated_at&limit=1`, {}, token);
-    if (cur.status >= 300) return err(req, 500, "internal_error", "query failed");
-    const row = Array.isArray(cur.data) ? cur.data[0] ?? null : null;
-    if (method === "GET") {
-      return json(req, 200, { ok: true, settings: row ? mapSettings(row) : settingsFallback(site) });
-    }
-    if (method !== "PUT") return err(req, 404, "not_found", "not found");
-    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
-    const body = await readJson(req);
-    if (!body) return err(req, 400, "invalid_request", "invalid body");
-    const sj = body.settings_json;
-    if (!sj || typeof sj !== "object" || Array.isArray(sj)) return err(req, 422, "validation_failed", "invalid settings_json", { settings_json: "invalid" });
-    if (new TextEncoder().encode(JSON.stringify(sj)).length > 32768) return err(req, 422, "validation_failed", "settings_json too large", { settings_json: "too_large" });
-    const expected = body.expected_version;
-    if (expected !== undefined && expected !== null && (!Number.isInteger(expected) || (expected as number) < 1)) {
-      return err(req, 422, "validation_failed", "invalid expected_version", { expected_version: "invalid" });
-    }
-    const currentVersion = row ? Number(row.version) : 1;
-    if (expected !== undefined && expected !== null && expected !== currentVersion) return err(req, 409, "conflict", "version conflict");
-    let saved: any = null;
-    if (row) {
-      const pr = await rest(`site_settings?site_id=eq.${encodeURIComponent(siteId)}&version=eq.${currentVersion}`, {
-        method: "PATCH", body: JSON.stringify({ settings: sj, version: currentVersion + 1 }),
-      }, token, "return=representation");
-      saved = Array.isArray(pr.data) ? pr.data[0] ?? null : null;
-      if (!saved) return err(req, 409, "conflict", "version conflict");
-    } else {
-      const pr = await rest("site_settings", {
-        method: "POST", body: JSON.stringify({ site_id: site.id, settings: sj, version: currentVersion + 1 }),
-      }, token, "return=representation");
-      saved = Array.isArray(pr.data) ? pr.data[0] ?? null : null;
-      if (!saved) return err(req, 403, "forbidden", "forbidden");
-    }
-    return json(req, 200, { ok: true, settings: mapSettings(saved) });
-  }
-
-  if (sub === "pages" && parts.length === 3) {
-    if (method !== "GET") return err(req, 404, "not_found", "not found");
-    const pr = await rest(`site_pages?site_id=eq.${encodeURIComponent(siteId)}&deleted_at=is.null&select=id,site_id,slug,title,content_json,status,version,created_at,updated_at&order=updated_at.desc,id.desc&limit=100`, {}, token);
-    if (pr.status >= 300 || !Array.isArray(pr.data)) return err(req, 500, "internal_error", "query failed");
-    return json(req, 200, { ok: true, data: pr.data, page: { has_more: false } });
-  }
-
-  if (sub === "previews" && parts.length === 4) {
-    if (method !== "GET") return err(req, 404, "not_found", "not found");
-    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
-    const releaseId = parts[3];
-    if (!PREVIEW_ID_RE.test(releaseId)) return err(req, 400, "invalid_request", "invalid release_id");
-    const rr = await rest(`site_releases?id=eq.${encodeURIComponent(releaseId)}&site_id=eq.${encodeURIComponent(siteId)}&select=id,site_id,version_no,status&limit=1`, {}, token);
-    if (rr.status >= 300 || !Array.isArray(rr.data)) return err(req, 500, "internal_error", "query failed");
-    const rel = rr.data[0] ?? null;
-    if (!rel) return err(req, 404, "not_found", "not found");
-    return json(req, 200, { ok: true, preview: { release_id: rel.id, version_no: rel.version_no, status: rel.status, noindex: true } });
-  }
-
-  if (sub === "previews" && parts.length === 5 && parts[4] === "token") {
-    if (method !== "POST") return err(req, 404, "not_found", "not found");
-    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
-    const releaseId = parts[3];
-    if (!PREVIEW_ID_RE.test(releaseId)) return err(req, 400, "invalid_request", "invalid release_id");
-    const rr = await rest(`site_releases?id=eq.${encodeURIComponent(releaseId)}&site_id=eq.${encodeURIComponent(siteId)}&select=id,site_id,version_no,status&limit=1`, {}, token);
-    if (rr.status >= 300 || !Array.isArray(rr.data)) return err(req, 500, "internal_error", "query failed");
-    const rel = rr.data[0] ?? null;
-    if (!rel) return err(req, 404, "not_found", "not found");
-    const body = await readJson(req);
-    if (!body) return err(req, 400, "invalid_request", "invalid body");
-    let ttl = PREVIEW_TTL_DEFAULT;
-    if (body.ttl_seconds !== undefined) {
-      const v = body.ttl_seconds;
-      if (typeof v !== "number" || !Number.isSafeInteger(v) || v <= 0 || v > PREVIEW_TTL_MAX) return err(req, 400, "invalid_request", "invalid ttl_seconds");
-      ttl = v;
-    }
-    if (!PREVIEW_READY_STATUSES.has(String(rel.status))) return err(req, 409, "preview_not_ready", "preview is not ready for this release");
-    const raw = randomToken();
-    const nowMs = Date.now();
-    const expiresAt = new Date(nowMs + ttl * 1000).toISOString();
-    const tr = await rest("release_preview_tokens", {
-      method: "POST",
-      body: JSON.stringify({ token_hash: await sha256Hex(raw), site_id: siteId, release_id: releaseId, created_by: user.id, scopes_json: JSON.stringify(["read:release", "read:assets"]), created_at: new Date(nowMs).toISOString(), expires_at: expiresAt, revoked_at: null }),
-    }, token, "return=representation");
-    if (tr.status >= 300) return err(req, 500, "internal_error", "token store failed");
-    return json(req, 201, { ok: true, preview: { release_id: releaseId, version_no: rel.version_no, status: rel.status, preview_url: PREVIEW_URL_BASE + raw, expires_at: expiresAt, noindex: true } });
-  }
-
-  if (sub === "requests" && parts.length === 3) {
-    if (method !== "POST") return err(req, 404, "not_found", "not found");
-    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
-    const body = await readJson(req);
-    if (!body) return err(req, 400, "invalid_request", "invalid body");
-    const rawText = typeof body.request_text === "string" ? body.request_text.trim() : "";
-    const text = clean(body.request_text, 8000, true);
-    const taskType = body.task_type === undefined || body.task_type === null
-      ? "site_change" : (typeof body.task_type === "string" ? body.task_type.trim() : "");
-    const taskTypeOk = ["site_change", "content", "publish_request"].includes(taskType);
-    const fields: Record<string, string> = {};
-    if (!text || text.length < 5) fields.request_text = "5..8000";
-    else if (rawText.length > 8000) fields.request_text = "max_8000";
-    if (!taskTypeOk) fields.task_type = "invalid";
-    if (Object.keys(fields).length) return err(req, 422, "validation_failed", "invalid request", fields);
-    const key = idemKeyOf(req);
-    if (!key) return err(req, 400, "invalid_request", "Idempotency-Key required");
-    const scope = "site:" + siteId;
-    const hash = await sha256Hex(JSON.stringify({ request_text: text, task_type: taskType }));
-    const prev = await idemRead(scope, key, token);
-    if (prev.state === "error") return err(req, 500, "internal_error", "idempotency lookup failed");
-    if (prev.state === "found") return idemReplay(req, prev.row, hash);
-    const tr = await rest("agent_tasks", {
-      method: "POST",
-      body: JSON.stringify({ site_id: siteId, request_text: text, task_type: taskType, created_by: user.id, status: "queued" }),
-    }, token, "return=representation");
-    const task = Array.isArray(tr.data) ? tr.data[0] ?? null : null;
-    if (!task || typeof task.id !== "string") return err(req, 403, "forbidden", "forbidden");
-    const er = await rest("task_events", {
-      method: "POST",
-      body: JSON.stringify({ site_id: siteId, task_id: task.id, event_type: "task.created", actor_type: "user", payload_redacted: { created_by: user.id, task_type: taskType } }),
-    }, token, "return=representation");
-    const event = Array.isArray(er.data) ? er.data[0] ?? null : null;
-    if (!event) {
-      await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
-      return err(req, 500, "internal_error", "create failed");
-    }
-    const responseBody = { ok: true, task: { id: task.id, site_id: task.site_id, request_text: task.request_text, task_type: task.task_type, status: task.status, created_by: task.created_by ?? null, created_at: task.created_at, updated_at: task.updated_at }, event: { id: event.id, event_type: event.event_type, actor_type: event.actor_type, created_at: event.created_at } };
-    if (prev.state !== "absent_table") {
-      const put = await idemStore(scope, key, siteId, hash, 202, responseBody, token);
-      if (!put.stored) {
-        await rest(`task_events?id=eq.${encodeURIComponent(event.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
-        await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
-        if (put.row) return idemReplay(req, put.row, hash);
-        return err(req, 500, "internal_error", "idempotency store failed");
-      }
-    }
-    return json(req, 202, responseBody);
-  }
-
-  if (method === "GET" && sub === "tasks" && (parts.length === 3 || parts.length === 4 || parts.length === 5)) {
-    const taskSel = "id,site_id,task_type,status,created_at,updated_at";
-    if (parts.length === 3) {
-      const sr = await rest(`agent_tasks?site_id=eq.${encodeURIComponent(siteId)}&select=${taskSel}&order=created_at.desc&limit=100`, {}, token);
-      if (sr.status >= 300 || !Array.isArray(sr.data)) return err(req, 500, "internal_error", "query failed");
-      return json(req, 200, { ok: true, data: sr.data, page: { has_more: false } });
-    }
-    const taskId = parts[3];
-    if (!UUID_RE.test(taskId)) return err(req, 404, "not_found", "not found");
-    if (parts.length === 4) {
-      const sr = await rest(`agent_tasks?id=eq.${encodeURIComponent(taskId)}&site_id=eq.${encodeURIComponent(siteId)}&select=${taskSel}&limit=1`, {}, token);
-      if (sr.status >= 300) return err(req, 500, "internal_error", "query failed");
-      const task = Array.isArray(sr.data) ? sr.data[0] ?? null : null;
-      return task ? json(req, 200, { ok: true, task }) : err(req, 404, "not_found", "not found");
-    }
-    if (parts[4] === "events") {
-      const sr = await rest(`task_events?site_id=eq.${encodeURIComponent(siteId)}&task_id=eq.${encodeURIComponent(taskId)}&select=id,site_id,task_id,event_type,actor_type,payload_redacted,created_at&order=created_at.asc&limit=200`, {}, token);
-      if (sr.status >= 300 || !Array.isArray(sr.data)) return err(req, 500, "internal_error", "query failed");
-      return json(req, 200, { ok: true, data: sr.data, page: { has_more: false } });
     }
   }
 
