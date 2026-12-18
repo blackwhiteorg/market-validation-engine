@@ -218,11 +218,11 @@ test('live API base resolves default, env override, meta tag, legacy override an
   assert.equal(resolveApiBase({}), LIVE);
   assert.equal(resolveApiBase(null), LIVE);
   assert.equal(resolveApiBase({ MVE_WEBSITE_BUILDER_API_BASE: ' https://example.test/live/ ' }), 'https://example.test/live');
-  assert.equal(resolveApiBase({ MVE_API_BASE: '/api/v1' }), '/api/v1');
-  assert.equal(resolveApiBase({ MVE_WEBSITE_BUILDER_API_BASE: '/env-base', MVE_API_BASE: '/api/v1' }), '/env-base');
+  assert.equal(resolveApiBase({ MVE_API_BASE: '/legacy-base' }), '/legacy-base');
+  assert.equal(resolveApiBase({ MVE_WEBSITE_BUILDER_API_BASE: '/env-base', MVE_API_BASE: '/legacy-base' }), '/env-base');
   const metaWin = { document: { querySelector: (sel) => sel.includes('website-builder-api-base') ? { content: ' /meta-base/ ' } : null } };
   assert.equal(resolveApiBase(metaWin), '/meta-base');
-  assert.equal(resolveApiBase({ ...metaWin, MVE_API_BASE: '/api/v1' }), '/meta-base');
+  assert.equal(resolveApiBase({ ...metaWin, MVE_API_BASE: '/legacy-base' }), '/meta-base');
   assert.equal(resolveApiBase({ document: { querySelector: () => { throw new Error('boom'); } } }), LIVE);
 });
 
@@ -356,7 +356,7 @@ test('leads defaults to live API, lists/patch status with live shape and maps er
   }
 });
 
-test('panel pages declare live base meta, keep Persian RTL and remove default /api/v1 references', () => {
+test('panel pages declare live base meta, keep Persian RTL and remove default legacy API references', () => {
   for (const page of ['index.html', 'dashboard.html', 'request-center.html', 'leads.html']) {
     const html = fs.readFileSync(path.join(PANEL, page), 'utf8');
     assert.match(html, /<meta name="website-builder-api-base" content="">/, page);
@@ -365,8 +365,10 @@ test('panel pages declare live base meta, keep Persian RTL and remove default /a
   const rcHtml = fs.readFileSync(path.join(PANEL, 'request-center.html'), 'utf8');
   assert.match(rcHtml, /متن درخواست در این نما در دسترس نیست\./);
   assert.match(rcHtml, /createRequestCenterApi\(\{\}\)/);
-  for (const file of ['app.js', 'dashboard.js', 'request-center.js', 'leads.js', 'live-api-base.js']) {
-    assert.doesNotMatch(fs.readFileSync(path.join(PANEL, file), 'utf8'), /['"]\/api\/v1['"]/, file);
+  const legacyBase = ['', 'api', 'v1'].join('/');
+  for (const file of ['app.js', 'dashboard.js', 'request-center.js', 'leads.js', 'live-api-base.js', 'site-creation-wizard.js', 'site-workspace.js', 'template-persistence.js']) {
+    assert.equal(fs.readFileSync(path.join(PANEL, file), 'utf8').includes(`'${legacyBase}'`), false, file);
+    assert.equal(fs.readFileSync(path.join(PANEL, file), 'utf8').includes(`"${legacyBase}"`), false, file);
   }
   assert.match(fs.readFileSync(path.join(PANEL, 'app.js'), 'utf8'), /import \{ resolveApiBase \} from '\.\/live-api-base\.js';/);
   assert.match(fs.readFileSync(path.join(PANEL, 'request-center.js'), 'utf8'), /import \{ resolveApiBase \} from '\.\/live-api-base\.js';/);

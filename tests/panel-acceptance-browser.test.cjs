@@ -29,13 +29,13 @@ function startMockApi(){
    const u=new URL(req.url,'http://localhost'),chunks=[];
    for await(const c of req)chunks.push(c);
    const raw=Buffer.concat(chunks).toString('utf8'),body=raw?JSON.parse(raw):null;
-   if(u.pathname.startsWith('/api/v1/'))state.calls.push(req.method+' '+u.pathname);
+   if(u.pathname.startsWith('/functions/v1/website-builder-api/'))state.calls.push(req.method+' '+u.pathname);
    let m;
-   if(u.pathname==='/api/v1/sites'){
+   if(u.pathname==='/functions/v1/website-builder-api/sites'){
     if(req.method==='GET')return send(res,200,{data:state.sites,page:{page:1,total_pages:1,has_more:false}});
     if(req.method==='POST'){const site={id:'site-new-'+(++state.seq),name:body.name,site_type:body.site_type,status:'draft',updated_at:'2026-12-17T10:00:00Z'};state.sites.push(site);return send(res,201,{site});}
    }
-   if(u.pathname==='/api/v1/auth/logout'&&req.method==='POST'){res.writeHead(204);return res.end();}
+   if(u.pathname==='/functions/v1/website-builder-api/auth/logout'&&req.method==='POST'){res.writeHead(204);return res.end();}
    if((m=/^\/api\/v1\/sites\/([^/]+)$/.exec(u.pathname))&&req.method==='GET'){const s=state.sites.find(x=>x.id===m[1]);return s?send(res,200,{site:s}):send(res,404,{error:{code:'not_found'}});}
    if(m=/^\/api\/v1\/sites\/([^/]+)\/settings$/.exec(u.pathname)){
     const s=state.sites.find(x=>x.id===m[1]);if(!s)return send(res,404,{error:{code:'not_found'}});
@@ -54,7 +54,7 @@ function startMockApi(){
    }
    if((m=/^\/api\/v1\/sites\/([^/]+)\/previews\/([^/]+)$/.exec(u.pathname))&&req.method==='GET')return send(res,200,{preview:{release_id:m[2],version_no:3,status:'preview_ready'}});
    if((m=/^\/api\/v1\/sites\/([^/]+)\/previews\/([^/]+)\/token$/.exec(u.pathname))&&req.method==='POST')return send(res,201,{preview:{release_id:m[2],version_no:3,status:'preview_ready',preview_url:'https://sites.chabooksaz.ir/p/'+('a'.repeat(64)),expires_at:'2026-12-19T10:00:00Z',noindex:true}});
-   if(u.pathname.startsWith('/api/v1/'))return send(res,404,{error:{code:'not_found'}});
+   if(u.pathname.startsWith('/functions/v1/website-builder-api/'))return send(res,404,{error:{code:'not_found'}});
    const file=path.join(ROOT,u.pathname);
    if(!file.startsWith(ROOT+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end('not found');}
    res.writeHead(200,{'Content-Type':MIME[path.extname(file)]||'application/octet-stream'});res.end(fs.readFileSync(file));
@@ -120,7 +120,7 @@ test('panel browser acceptance with local mock API at 360 and 1024',{skip},async
    await page.click('#go');await page.waitForSelector('#again');
    await page.waitForFunction(()=>document.body.innerText.includes('در تنظیمات سایت ذخیره شد'));
    await check('wizard-step3');
-   assert.ok(srv.state.calls.some(c=>c.startsWith('PUT /api/v1/sites/site-new-')),'settings saved via mock API');
+   assert.ok(srv.state.calls.some(c=>c.startsWith('PUT /functions/v1/website-builder-api/sites/site-new-')),'settings saved via mock API');
    // فضای سایت و لینک درخواست با شناسه
    await page.goto(base+'site-workspace.html?id=site-b');await page.waitForSelector('h1.nm');
    text=await check('workspace');
@@ -130,7 +130,7 @@ test('panel browser acceptance with local mock API at 360 and 1024',{skip},async
    await reqLink.click();await page.waitForURL(/request-center\.html\?id=site-b$/);await page.waitForSelector('#site');
    assert.equal(await page.locator('#site').inputValue(),'site-b');
    await check('request-center-from-workspace');
-   assert.ok(srv.state.calls.includes('GET /api/v1/sites/site-b/tasks'));
+   assert.ok(srv.state.calls.includes('GET /functions/v1/website-builder-api/sites/site-b/tasks'));
    // مرکز درخواست: انتخاب از ?id=، نام بلند، ثبت درخواست با متن بلند
    await page.goto(base+'request-center.html?id=site-a');await page.waitForSelector('#site');
    assert.equal(await page.locator('#site').inputValue(),'site-a');
@@ -144,7 +144,7 @@ test('panel browser acceptance with local mock API at 360 and 1024',{skip},async
    text=await check('request-center-detail');
    assert.ok(text.includes(LONG_TEXT));
    assert.match(text,/درخواست ثبت شد/);
-   assert.ok(srv.state.calls.includes('POST /api/v1/sites/site-b/requests'));
+   assert.ok(srv.state.calls.includes('POST /functions/v1/website-builder-api/sites/site-b/requests'));
    // فضای سایت: پیش‌نمایش آماده
    await page.goto(base+'site-workspace.html?id=site-b&release=r1');await page.waitForSelector('#preview-btn');
    await page.click('#preview-btn');await page.waitForSelector('a[href*="/p/"]');

@@ -58,7 +58,7 @@ function mount({ search = '', headers = { apikey: 'demo-apikey' }, fetchImpl }) 
     getElementById: (id) => els[id] || null,
     createElement: (tag) => makeEl(tag),
   };
-  const win = { location: { search }, MVE_API_BASE: '/api/v1' };
+  const win = { location: { search }, MVE_WEBSITE_BUILDER_API_BASE: '/functions/v1/website-builder-api' };
   const fetchWrap = async (url, init) => {
     calls.push({ url, init });
     return fetchImpl(url, init);
@@ -88,7 +88,7 @@ test('panel loads only the selected site leads, renders them safely and saves st
   const ui = mount({ search: `?id=${SITE_A}`, fetchImpl });
   await tick(); await tick();
   assert.equal(ui.calls.length, 1);
-  assert.equal(ui.calls[0].url, `/api/v1/sites/${SITE_A}/leads`);
+  assert.equal(ui.calls[0].url, `/functions/v1/website-builder-api/sites/${SITE_A}/leads`);
   assert.equal(ui.calls[0].init.method, 'GET');
   assert.equal(ui.calls[0].init.credentials, 'omit');
   assert.equal(ui.calls[0].init.headers.apikey, 'demo-apikey');
@@ -113,7 +113,7 @@ test('panel loads only the selected site leads, renders them safely and saves st
   button.dispatch('click');
   await tick(); await tick();
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, `/api/v1/sites/${SITE_A}/leads/${LEAD_A1}`);
+  assert.equal(calls[0].url, `/functions/v1/website-builder-api/sites/${SITE_A}/leads/${LEAD_A1}`);
   assert.equal(calls[0].init.method, 'PATCH');
   assert.equal(calls[0].init.credentials, 'omit');
   assert.deepEqual(calls[0].body, { status: 'contacted' });

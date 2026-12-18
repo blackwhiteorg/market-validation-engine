@@ -3,6 +3,7 @@
 // Auth uses a Supabase Auth Bearer token only.
 import { TEMPLATES } from './site-creation-wizard.js';
 import { MVEAuth } from './supabase-auth.js';
+import { assertPanelConfigured, readPanelConfig } from './config.js';
 const authHeaders = (auth, legacyToken = '') => {
   const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
   let h = {};
@@ -36,22 +37,16 @@ function mapHttpError(status, code) {
   if (status >= 500) return fail('server_error', 'سرور موقتاً در دسترس نیست. دوباره تلاش کنید.', true, status);
   return fail(code || 'request_failed', 'درخواست انجام نشد. دوباره تلاش کنید.', false, status);
 }
-const LIVE_API_BASE = '/functions/v1/website-builder-api';
 function resolveBaseUrl(baseUrl) {
-  let value = typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl.trim() : '';
-  if (!value) {
-    try {
-      const g = globalThis;
-      const meta = g.document?.querySelector?.('meta[name="website-builder-api-base"]')?.content;
-      value = String(g.MVE_WEBSITE_BUILDER_API_BASE || meta || '').trim();
-    } catch { value = ''; }
-  }
-  return (value || LIVE_API_BASE).replace(/\/+$/, '');
+  const explicit = typeof baseUrl === 'string' ? baseUrl.trim() : '';
+  return (explicit || readPanelConfig().apiBase).replace(/\/+$/, '');
 }
-function makeRequester({ baseUrl, fetchImpl = globalThis.fetch, auth = null, getAccessToken } = {}) {
+function makeRequester(options = {}) {
+  const { baseUrl, fetchImpl = globalThis.fetch, auth = null, getAccessToken } = options;
   if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl is required');
   const root = resolveBaseUrl(baseUrl);
   return async function request(method, path, body) {
+    assertPanelConfigured({ auth, fetchImpl: options.fetchImpl });
     const headers = { Accept: 'application/json', ...authHeaders(auth, await resolveLegacyToken(getAccessToken)) };
     const init = { method, credentials: 'omit', headers };
     if (body !== undefined) {

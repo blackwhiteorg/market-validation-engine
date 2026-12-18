@@ -17,11 +17,16 @@ import {createWorkspaceApi,createWorkspaceController} from './site-workspace.js'
 import {renderShopOrders} from './shop-orders.js';
 import {TEMPLATES} from './site-creation-wizard.js';
 import {buildDelivery} from './site-delivery.js';
+import {readPanelConfig,PANEL_CONFIG_ERROR_MESSAGE} from './config.js';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TY={corporate:'سایت شرکتی',catalog:'کاتالوگ محصولات',shop:'فروشگاه ساده'},SS={draft:'پیش‌نویس',active:'فعال',archived:'بایگانی'},PS={published:'منتشرشده',draft:'پیش‌نویس'},RS={working:'در حال ساخت',preview_ready:'آماده پیش‌نمایش',needs_review:'نیازمند بازبینی',approved:'تأییدشده',published:'منتشرشده',superseded:'جایگزین‌شده'};
 const DT=new Intl.DateTimeFormat('fa-IR',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}),fmt=v=>{const d=new Date(v);return isNaN(d)?'':DT.format(d);};
+const cfg=readPanelConfig();
+if(!cfg.configured){
+ $('#app').innerHTML=`<div class="alert danger" role="alert">${PANEL_CONFIG_ERROR_MESSAGE}</div>`;
+} else {
 const q=new URLSearchParams(location.search),sid=q.get('id')||'',rid=q.get('release')||'';
-const apiBase=$('meta[name="website-builder-api-base"]')?.content?.trim()||'/functions/v1/website-builder-api';
+const apiBase=cfg.apiBase;
 const c=createWorkspaceController({api:createWorkspaceApi({baseUrl:apiBase}),releaseId:rid,onChange:render,confirm:m=>window.confirm(m)});
 const alertMsg=m=>`<div class="alert danger" role="alert">${esc(m)}</div>`;
 function secView(sec,ok,empty,gone){if(!sec)return '';if(sec.state==='error')return alertMsg(sec.message||'بارگذاری نشد.');return sec.state==='unavailable'?`<p class="muted">${gone}</p>`:(ok||`<p class="muted">${empty}</p>`);}
@@ -62,6 +67,7 @@ function render(s){
 $('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='retry')c.load(sid,rid);if(b.id==='preview-btn')c.issuePreview();if(b.id==='save-name')c.renameSite($('#site-name')?.value??'');if(b.id==='activate-site')c.changeStatus('active');if(b.id==='archive-site')c.changeStatus('archived');if(b.id==='copy-link'){const msg=$('#copy-msg'),u=b.dataset.url||'';const fail=()=>{if(msg)msg.textContent='کپی ممکن نشد؛ لینک را دستی بردارید.';};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(()=>{if(msg)msg.textContent='لینک کپی شد.';}).catch(fail);}else fail();}});
 render(c.getState());
 c.load(sid,rid);
+}
 </script>
 </body>
 </html>
