@@ -310,15 +310,18 @@ Deno.serve(async (req) => {
       if (prev.state === "found") return idemReplay(req, prev.row, hash);
       let site: any = null;
       for (let i = 0; i < 3 && !site; i++) {
-        const sr = await rest("sites", {
+        const sr = await rest("rpc/wb_create_site", {
           method: "POST",
-          body: JSON.stringify({ owner_id: user.id, public_slug: slugFor(), name, site_type: siteType, status: "draft" }),
-        }, token, "return=representation");
-        site = Array.isArray(sr.data) ? sr.data[0] : null;
-        if (!site && sr.status !== 409) return err(req, 500, "internal_error", "create failed");
+          body: JSON.stringify({ p_name: name, p_site_type: siteType, p_public_slug: slugFor() }),
+        }, token);
+        if (sr.status === 409) continue;
+        if (sr.status >= 300 || !sr.data || typeof sr.data.id !== "string") {
+          console.error("wb_create_site failed", { status: sr.status, code: sr.data?.code ?? null, message: sr.data?.message ?? null });
+          return err(req, sr.status === 401 || sr.status === 403 ? sr.status : 500, "internal_error", "create failed");
+        }
+        site = sr.data;
       }
       if (!site) return err(req, 409, "conflict", "slug conflict");
-      // Owner membership and default settings row are created by the sites_bootstrap trigger.
       const responseBody = { ok: true, site: pickSite(site) };
       if (prev.state !== "absent_table") {
         const put = await idemStore(scope, key, site.id, hash, 201, responseBody, token);
