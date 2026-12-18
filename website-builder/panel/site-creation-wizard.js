@@ -1,5 +1,6 @@
 // Site-creation wizard core (#354).
 import { MVEAuth } from './supabase-auth.js';
+import { assertPanelConfigured, panelConfigError, readPanelConfig } from './config.js';
 const authHeaders = (auth, legacyToken = '') => {
   const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
   let h = {};
@@ -39,19 +40,19 @@ function apiError(status,code){
  if(status===429)return fail('rate_limited','درخواست زیاد است. کمی بعد تلاش کنید.',true);
  return status>=500?fail('server_error','سرور موقتاً در دسترس نیست. دوباره تلاش کنید.',true):fail('request_failed','درخواست انجام نشد. اطلاعات را بررسی کنید.');
 }
-const LIVE_API_BASE='/functions/v1/website-builder-api';
 function resolveBaseUrl(baseUrl){
- let value=typeof baseUrl==='string'&&baseUrl.trim()?baseUrl.trim():'';
- if(!value){try{const g=globalThis,meta=g.document?.querySelector?.('meta[name="website-builder-api-base"]')?.content;value=String(g.MVE_WEBSITE_BUILDER_API_BASE||meta||'').trim();}catch{value='';}}
- return (value||LIVE_API_BASE).replace(/\/+$/,'');
+ const explicit=typeof baseUrl==='string'&&baseUrl.trim()?baseUrl.trim():'';
+ return (explicit||readPanelConfig().apiBase).replace(/\/+$/,'');
 }
-export function createSitesApi({baseUrl,fetchImpl=globalThis.fetch,auth=null,getAccessToken}={}){
+export function createSitesApi(options={}){
+ const {baseUrl,fetchImpl=globalThis.fetch,auth=null,getAccessToken}=options;
  if(typeof fetchImpl!=='function')throw new TypeError('fetchImpl is required');
  const root=resolveBaseUrl(baseUrl);
  return {async createSite(input,key){
   const c=validateDraft(input);
   if(!c.valid)throw fail('validation_failed','اطلاعات واردشده معتبر نیست.');
   if(typeof key!=='string'||key.length<8||key.length>128)throw fail('invalid_idempotency_key','کلید درخواست معتبر نیست. دوباره تلاش کنید.');
+  try{assertPanelConfigured({auth,fetchImpl:options.fetchImpl});}catch{throw panelConfigError();}
   const headers={'Content-Type':'application/json','Accept':'application/json',...authHeaders(auth,await resolveLegacyToken(getAccessToken)),'Idempotency-Key':key};
   let res;try{res=await fetchImpl(root+'/sites',{method:'POST',credentials:'omit',headers,body:JSON.stringify({name:c.value.name,site_type:c.value.site_type})});}catch{throw fail('network_error','ارتباط برقرار نشد. دوباره تلاش کنید.',true);}
   let data=null;try{data=await res.json();}catch{}

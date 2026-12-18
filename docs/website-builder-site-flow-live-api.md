@@ -12,6 +12,16 @@
 - ماژول‌های به‌روز‌شده: `website-builder/panel/site-creation-wizard.js`، `site-workspace.js`، `template-persistence.js`، `live-api-base.js`، `app.js`، `dashboard.js`، `request-center.js`، `leads.js` و صفحه‌های `site-creation-wizard.html`، `site-workspace.html`، `index.html`، `dashboard.html`، `request-center.html` و `leads.html`.
 - در #825 آدرس پیش‌فرض صفحه‌های ورود، داشبورد، مرکز درخواست و سرنخ‌ها به `/functions/v1/website-builder-api` منتقل شد و دیگر ارجاع پیش‌فرضی به `/api/v1` ندارند. `MVE_API_BASE` فقط به‌عنوان سازگاری صریح قدیمی باقی مانده است.
 
+## پیکربندی عمومی زمان اجرا (#824)
+
+- منبع واحد پیکربندی `website-builder/panel/config.js` است. همه ماژول‌های صفحه‌ها (`app.js`، `dashboard.js`، `leads.js`، `request-center.js`، `site-workspace.js`، `site-creation-wizard.js` و `supabase-auth.js`) پیش از خواندن نشانی یا کلید، `config.js` را import می‌کنند؛ بنابراین در هر هفت صفحه `index`، `dashboard`، `onboarding`، `site-creation-wizard`، `request-center`، `site-workspace` و `leads` پیکربندی پیش از اجرای منطق صفحه بارگذاری می‌شود.
+- ترتیب اولویت: مقدار صریح سراسری (`MVE_SUPABASE_URL`، `MVE_SUPABASE_ANON_KEY`، `MVE_WEBSITE_BUILDER_API_BASE`)، سپس `MVE_CONFIG` (یا `MVE_SUPABASE`)، سپس متاهای `mve-supabase-url`، `mve-supabase-anon-key` و `website-builder-api-base`، سپس پیش‌فرض زنده `/functions/v1/website-builder-api`. `MVE_API_BASE` فقط برای سازگاری صریح قدیمی پس از متا خوانده می‌شود و هیچ پیش‌فرض `/api/v1` در کد یا صفحه‌ها نمانده است.
+- `installPanelConfig` نتیجه را روی `MVE_PANEL_CONFIG` نصب می‌کند؛ `dashboard.js` و `leads.js` از `configured` و `apiBase` آن استفاده می‌کنند و `app.js`/`supabase-auth.js` نشانی و کلید Supabase را از همان منبع می‌خوانند.
+- اگر `MVE_SUPABASE_URL` یا کلید publishable (anon) نباشد، `configured=false` می‌شود، پیام فارسی «پیکربندی سامانه کامل نیست. برای پیگیری با پشتیبانی تماس بگیرید.» در صفحه نمایش داده می‌شود و `createRequestCenterApi`، `createWorkspaceApi` و `createSitesApi` پیش از هر `fetch` خطای `config_missing` می‌دهند؛ داشبورد و سرنخ‌ها نیز در `load()` متوقف می‌شوند.
+- `config.example.js` فقط شکل عمومی و خالی را نشان می‌دهد؛ هیچ کلید واقعی، `service_role` یا Secret در مخزن یا پنل نیست. مقادیر واقعی باید در Secrets/متغیرهای محیط استقرار یا متای صفحه تزریق شوند.
+- آزمون‌های آفلاین: `node --test tests/panel-dashboard-delivery.test.mjs tests/panel-shop-orders.test.mjs tests/panel-template-wiring.test.mjs tests/request-center.test.mjs tests/panel-auth-flow.test.mjs tests/panel-leads-offline.test.mjs` (اولویت پیکربندی، نصب، نبود Secret، توقف پیش از درخواست، آدرس زنده و سازگاری قدیمی).
+- محدودیت: در این تغییر فایل‌های HTML جداگانه ویرایش نشدند چون سقف ۱۲ فایل `AGENT_APPLY` اجازه نمی‌داد؛ بارگذاری پیکربندی از طریق import ماژول‌ها در گراف هر صفحه انجام می‌شود، نه تگ اسکریپت جداگانه. اجرای زنده Supabase و مرورگر واقعی در این محیط بررسی نشد.
+
 ## قرارداد تنظیمات
 
 - `GET /sites/{id}/settings`: فقط اعضای فعال سایت (owner/editor/viewer) با JWT معتبر؛ پاسخ `{ok:true,settings:{site_id,settings_json,version,updated_at}}`.

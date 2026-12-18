@@ -12,6 +12,7 @@ auth: "دوباره وارد شوید.",
 rate: "کمی بعد دوباره تلاش کنید.",
 validation: "اطلاعات درست نیست.",
 denied: "این بخش برای شما باز نیست.",
+config: "پیکربندی سامانه کامل نیست. برای پیگیری با پشتیبانی تماس بگیرید.",
 conflict: "این درخواست قبلاً ثبت شده است."
 };
 var state = { mode: "signup", busy: false, authenticated: false, sites: [] };
@@ -271,7 +272,9 @@ setMode("signup");
 show("v-boot");
 if (!MVEAuth.isConfigured()) {
 state.authenticated = false;
-show("v-landing");
+var bootMsg = $("v-boot");
+if (bootMsg) bootMsg.textContent = MSG.config;
+show("v-boot");
 return;
 }
 var redirect = MVEAuth.consumeRedirect();
