@@ -3,6 +3,9 @@ import { readPanelConfig } from './config.js';
 const STORE_KEY = 'mve_supabase_session_v1';
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
+// Always return production users to the deployed panel, never localhost or a preview origin.
+export const PRODUCTION_PANEL_REDIRECT = 'https://blackwhiteorg.github.io/market-validation-engine/website-builder/panel/';
+
 export function readAuthConfig(win = globalThis.window || globalThis) {
   const cfg = readPanelConfig(win);
   return { url: cfg.supabaseUrl, anonKey: cfg.supabaseAnonKey };
@@ -123,7 +126,7 @@ export function createSupabaseAuth({ url = '', anonKey = '', fetchImpl = globalT
 
 export const MVEAuth = createSupabaseAuth({
   ...readAuthConfig(),
-  redirectTo: globalThis.location?.origin && globalThis.location?.pathname ? `${globalThis.location.origin}${globalThis.location.pathname}` : '',
+  redirectTo: PRODUCTION_PANEL_REDIRECT,
 });
 if (typeof globalThis !== 'undefined') globalThis.MVEAuth = MVEAuth;
 export default MVEAuth;
