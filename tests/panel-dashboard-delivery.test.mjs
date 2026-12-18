@@ -86,7 +86,7 @@ test('card states: published link only for active site with valid public_slug', 
     draft('s6', 'دارای خطا', [{ id: 't2', status: 'failed', created_at: '2026-12-17T11:00:00Z' }])
   ];
   const { elements, calls } = await mount(sites);
-  assert.deepEqual(calls.map((c) => c.url), ['/api/v1/sites?page=1&per_page=12']);
+  assert.deepEqual(calls.map((c) => c.url), ['/functions/v1/website-builder-api/sites?page=1&per_page=12']);
   const cards = bySite(elements.list);
   assert.equal(elements.list.children.length, 6);
   const s1 = walk(cards.s1);
@@ -133,3 +133,113 @@ test('delivery renders only after site-delivery module is ready and exposes no o
   assert.match(after.textContent, /منتشر شد/);
   assert.doesNotMatch(after.textContent, /سایت دیگر|user_id|other-site/i);
 });
+
+// Offline live-shaped test for the login/onboarding page wired to website-builder-api (#825).
+{
+const LIVE = '/functions/v1/website-builder-api';
+const SITE_A = '11111111-1111-4111-8111-111111111111';
+const appEl = (id) => {
+  const c = new Set(), l = {};
+  return {
+    id, value: '', _text: '', children: [],
+    get textContent() { return this._text + this.children.map((c) => c.textContent || '').join(' '); },
+    set textContent(v) { this._text = String(v); this.children = []; },
+    classList: { add: (x) => c.add(x), remove: (x) => c.delete(x), toggle(x, on) { (on === undefined ? !c.has(x) : on) ? c.add(x) : c.delete(x); }, contains: (x) => c.has(x) },
+    addEventListener: (t, fn) => (l[t] ||= []).push(fn),
+    dispatch(t) { (l[t] || []).forEach((fn) => fn({ preventDefault() {} })); },
+    querySelectorAll: () => [], querySelector: () => null,
+    appendChild(x) { this.children.push(x); return x; }, setAttribute() {}, focus() {},
+  };
+};
+const appNodes = new Proxy({}, { get: (o, id) => typeof id === 'string' ? (o[id] || (o[id] = appEl(id))) : null });
+const appStore = {}, appCalls = [];
+let appMode = 'ok';
+const appSite = { id: SITE_A, name: 'فروشگاه من', site_type: 'shop', status: 'draft' };
+const appHandler = async (url, method) => {
+  if (url.includes('/auth/v1/token')) return { status: 200, body: { access_token: 'access-abc', refresh_token: 'refresh-abc', expires_in: 3600, user: { id: 'u1' } } };
+  if (url === `${LIVE}/sites` && method === 'GET') {
+    if (appMode === '401' || appMode === '403' || appMode === '429') return { status: Number(appMode), body: { ok: false, error: { code: 'error' } } };
+    return { status: 200, body: { ok: true, data: [appSite], page: { has_more: false } } };
+  }
+  if (url === `${LIVE}/sites` && method === 'POST') {
+    if (appMode === '422') return { status: 422, body: { ok: false, error: { code: 'validation_failed', fields: { name: 'نام سایت را درست وارد کنید.' } } } };
+    if (appMode === '409' || appMode === '429') return { status: Number(appMode), body: { ok: false, error: { code: 'error' } } };
+    return { status: 201, body: { ok: true, site: appSite } };
+  }
+  return { status: 404, body: {} };
+};
+globalThis.window = { MVE_SUPABASE_URL: 'https://demo.supabase.co', MVE_SUPABASE_ANON_KEY: 'anon-key' };
+globalThis.localStorage = { getItem: (k) => (k in appStore ? appStore[k] : null), setItem: (k, v) => { appStore[k] = String(v); }, removeItem: (k) => { delete appStore[k]; } };
+globalThis.location = { origin: 'http://localhost', hash: '', search: '', pathname: '/index.html' };
+globalThis.history = { replaceState() {} };
+globalThis.document = { getElementById: (id) => appNodes[id] || null, createElement: () => appEl('c'), querySelector: () => null, querySelectorAll: () => [], cookie: '' };
+globalThis.fetch = async (url, opts = {}) => {
+  const body = opts.body ? JSON.parse(opts.body) : null;
+  const headers = { ...(opts.headers || {}) };
+  appCalls.push({ url, method: opts.method, headers, credentials: opts.credentials, body });
+  const r = await appHandler(url, opts.method);
+  return { ok: r.status >= 200 && r.status < 300, status: r.status, text: async () => JSON.stringify(r.body), json: async () => r.body };
+};
+await import('../website-builder/panel/app.js');
+const appTick = () => new Promise((r) => setTimeout(r, 10));
+const appVisible = (id) => !appNodes[id].classList.contains('hide');
+const submitOnboard = async (name) => {
+  appNodes['go-onboard'].dispatch('click');
+  appNodes['o-desc'].value = 'دفتر خدمات فنی';
+  appNodes['o-name'].value = name;
+  appNodes['o-type'].value = 'shop';
+  appNodes['f-onboard'].dispatch('submit');
+  await appTick(); await appTick();
+};
+
+test('login and site creation use the live API base with apikey/Bearer, omit cookies and send idempotency key', async () => {
+  await appTick();
+  appNodes['go-login'].dispatch('click');
+  appNodes['a-email'].value = 'a@example.test';
+  appNodes['a-pass'].value = 'longpassword123';
+  appNodes['f-auth'].dispatch('submit');
+  await appTick(); await appTick();
+  const get = appCalls.find((c) => c.url === `${LIVE}/sites` && c.method === 'GET');
+  assert.ok(get, 'GET live /sites was not called');
+  assert.equal(appCalls.some((c) => c.url.includes('/api/v1')), false);
+  assert.ok(appVisible('v-sites'));
+  assert.match(appNodes['s-list'].textContent, /فروشگاه من/);
+  await submitOnboard('فروشگاه تازه');
+  const post = appCalls.find((c) => c.url === `${LIVE}/sites` && c.method === 'POST');
+  assert.ok(post, 'POST live /sites was not called');
+  assert.deepEqual(post.body, { name: 'فروشگاه تازه', site_type: 'shop' });
+  assert.match(post.headers['Idempotency-Key'], /^[0-9a-f-]{36}$/i);
+  for (const c of [get, post]) {
+    assert.equal(c.headers.apikey, 'anon-key');
+    assert.equal(c.headers.Authorization, 'Bearer access-abc');
+    assert.equal(c.headers.Cookie, undefined);
+    assert.equal(c.headers['X-CSRF-Token'], undefined);
+    assert.equal(c.credentials, 'omit');
+  }
+});
+
+test('login/onboarding page maps live 403, 409, 422, 429 and 401 responses to Persian messages', async () => {
+  appMode = '429';
+  appNodes['s-retry'].dispatch('click');
+  await appTick(); await appTick();
+  assert.equal(appNodes['s-msg'].textContent, 'کمی بعد دوباره تلاش کنید.');
+  appMode = '403';
+  appNodes['s-retry'].dispatch('click');
+  await appTick(); await appTick();
+  assert.equal(appNodes['s-msg'].textContent, 'این بخش برای شما باز نیست.');
+  appMode = '422';
+  await submitOnboard('سایت نامعتبر');
+  assert.equal(appNodes['o-msg'].textContent, 'اطلاعات درست نیست.');
+  appMode = '409';
+  await submitOnboard('سایت تکراری');
+  assert.equal(appNodes['o-msg'].textContent, 'این درخواست قبلاً ثبت شده است.');
+  appMode = '429';
+  await submitOnboard('سایت پرتکرار');
+  assert.equal(appNodes['o-msg'].textContent, 'کمی بعد دوباره تلاش کنید.');
+  appMode = '401';
+  appNodes['s-retry'].dispatch('click');
+  await appTick(); await appTick();
+  assert.ok(appVisible('v-auth'));
+  assert.equal(appNodes['auth-msg'].textContent, 'دوباره وارد شوید.');
+});
+}
