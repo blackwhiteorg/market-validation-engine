@@ -99,6 +99,63 @@ async function rpc(name: string, body: Record<string, unknown>): Promise<{ statu
   return rest("rpc/" + name, { method: "POST", body: JSON.stringify(body) });
 }
 
+
+const IDEM_TTL_MS = 24 * 60 * 60 * 1000;
+const PREVIEW_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const PREVIEW_TTL_DEFAULT = 48 * 3600;
+const PREVIEW_TTL_MAX = 7 * 24 * 3600;
+const PREVIEW_URL_BASE = "https://sites.chabooksaz.ir/p/";
+const PREVIEW_READY_STATUSES = new Set(["preview_ready", "needs_review", "approved", "preview", "published"]);
+function hexOf(buf: ArrayBuffer): string {
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function sha256Hex(value: string): Promise<string> {
+  return hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+function randomToken(): string {
+  return hexOf(crypto.getRandomValues(new Uint8Array(32)).buffer);
+}
+function idemKeyOf(req: Request): string | null {
+  const key = req.headers.get("idempotency-key");
+  if (typeof key !== "string" || key.length < 8 || key.length > 128) return null;
+  return key;
+}
+function missingRelation(r: { status: number; data: any }): boolean {
+  const code = r.data && typeof r.data === "object" ? r.data.code : null;
+  return code === "42P01" || code === "PGRST205" || r.status === 404;
+}
+async function idemRead(scope: string, key: string, token: string): Promise<{ state: "found" | "none" | "absent_table" | "error"; row?: any }> {
+  const r = await rest(`idempotency_keys?scope=eq.${encodeURIComponent(scope)}&key=eq.${encodeURIComponent(key)}&select=scope,key,site_id,request_hash,response_json,created_at&limit=1`, {}, token);
+  if (r.status >= 300 || !Array.isArray(r.data)) return missingRelation(r) ? { state: "absent_table" } : { state: "error" };
+  const row = r.data[0] ?? null;
+  if (!row || typeof row !== "object") return { state: "none" };
+  const created = typeof row.created_at === "string" ? Date.parse(row.created_at) : NaN;
+  if (Number.isFinite(created) && Date.now() - created > IDEM_TTL_MS) {
+    await rest(`idempotency_keys?scope=eq.${encodeURIComponent(scope)}&key=eq.${encodeURIComponent(key)}`, { method: "DELETE" }, token);
+    return { state: "none" };
+  }
+  return { state: "found", row };
+}
+function idemReplay(req: Request, row: any, hash: string): Response {
+  if (row.request_hash !== hash) return err(req, 409, "idempotency_conflict", "idempotency key reused with a different body");
+  let stored = row.response_json;
+  if (typeof stored === "string") { try { stored = JSON.parse(stored); } catch { stored = null; } }
+  if (stored && Number.isInteger(stored.status) && stored.body && typeof stored.body === "object") return json(req, stored.status, stored.body);
+  return err(req, 500, "internal_error", "idempotency state invalid");
+}
+async function idemStore(scope: string, key: string, siteId: string | null, hash: string, status: number, body: unknown, token: string): Promise<{ stored: boolean; row?: any; absent?: boolean }> {
+  const r = await rest("idempotency_keys", {
+    method: "POST",
+    body: JSON.stringify({ scope, key, site_id: siteId, request_hash: hash, response_json: { status, body }, created_at: new Date().toISOString() }),
+  }, token, "return=representation");
+  if (r.status < 300) return { stored: true };
+  if (r.status === 409) {
+    const again = await idemRead(scope, key, token);
+    if (again.state === "found") return { stored: false, row: again.row };
+  }
+  return { stored: false, absent: missingRelation(r) };
+}
+
 async function handleOrder(req: Request, slug: string): Promise<Response> {
   if (!SLUG_RE.test(slug)) return err(req, 404, "not_found", "not found");
   const body = await readJson(req);
@@ -244,6 +301,13 @@ Deno.serve(async (req) => {
       if (!name || !TYPES.has(siteType)) {
         return err(req, 422, "validation_failed", "invalid site", { name: name ? "" : "required", site_type: TYPES.has(siteType) ? "" : "invalid" });
       }
+      const key = idemKeyOf(req);
+      if (!key) return err(req, 400, "invalid_request", "Idempotency-Key required");
+      const scope = "user:" + user.id;
+      const hash = await sha256Hex(JSON.stringify({ name, site_type: siteType }));
+      const prev = await idemRead(scope, key, token);
+      if (prev.state === "error") return err(req, 500, "internal_error", "idempotency lookup failed");
+      if (prev.state === "found") return idemReplay(req, prev.row, hash);
       let site: any = null;
       for (let i = 0; i < 3 && !site; i++) {
         const sr = await rest("sites", {
@@ -255,7 +319,16 @@ Deno.serve(async (req) => {
       }
       if (!site) return err(req, 409, "conflict", "slug conflict");
       // Owner membership and default settings row are created by the sites_bootstrap trigger.
-      return json(req, 201, { ok: true, site: pickSite(site) });
+      const responseBody = { ok: true, site: pickSite(site) };
+      if (prev.state !== "absent_table") {
+        const put = await idemStore(scope, key, site.id, hash, 201, responseBody, token);
+        if (!put.stored) {
+          await rest(`sites?id=eq.${encodeURIComponent(site.id)}`, { method: "DELETE" }, token);
+          if (put.row) return idemReplay(req, put.row, hash);
+          return err(req, 500, "internal_error", "idempotency store failed");
+        }
+      }
+      return json(req, 201, responseBody);
     }
     return err(req, 404, "not_found", "not found");
   }
@@ -315,6 +388,54 @@ Deno.serve(async (req) => {
     return json(req, 200, { ok: true, settings: mapSettings(saved) });
   }
 
+  if (sub === "pages" && parts.length === 3) {
+    if (method !== "GET") return err(req, 404, "not_found", "not found");
+    const pr = await rest(`site_pages?site_id=eq.${encodeURIComponent(siteId)}&deleted_at=is.null&select=id,site_id,slug,title,content_json,status,version,created_at,updated_at&order=updated_at.desc,id.desc&limit=100`, {}, token);
+    if (pr.status >= 300 || !Array.isArray(pr.data)) return err(req, 500, "internal_error", "query failed");
+    return json(req, 200, { ok: true, data: pr.data, page: { has_more: false } });
+  }
+
+  if (sub === "previews" && parts.length === 4) {
+    if (method !== "GET") return err(req, 404, "not_found", "not found");
+    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
+    const releaseId = parts[3];
+    if (!PREVIEW_ID_RE.test(releaseId)) return err(req, 400, "invalid_request", "invalid release_id");
+    const rr = await rest(`site_releases?id=eq.${encodeURIComponent(releaseId)}&site_id=eq.${encodeURIComponent(siteId)}&select=id,site_id,version_no,status&limit=1`, {}, token);
+    if (rr.status >= 300 || !Array.isArray(rr.data)) return err(req, 500, "internal_error", "query failed");
+    const rel = rr.data[0] ?? null;
+    if (!rel) return err(req, 404, "not_found", "not found");
+    return json(req, 200, { ok: true, preview: { release_id: rel.id, version_no: rel.version_no, status: rel.status, noindex: true } });
+  }
+
+  if (sub === "previews" && parts.length === 5 && parts[4] === "token") {
+    if (method !== "POST") return err(req, 404, "not_found", "not found");
+    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
+    const releaseId = parts[3];
+    if (!PREVIEW_ID_RE.test(releaseId)) return err(req, 400, "invalid_request", "invalid release_id");
+    const rr = await rest(`site_releases?id=eq.${encodeURIComponent(releaseId)}&site_id=eq.${encodeURIComponent(siteId)}&select=id,site_id,version_no,status&limit=1`, {}, token);
+    if (rr.status >= 300 || !Array.isArray(rr.data)) return err(req, 500, "internal_error", "query failed");
+    const rel = rr.data[0] ?? null;
+    if (!rel) return err(req, 404, "not_found", "not found");
+    const body = await readJson(req);
+    if (!body) return err(req, 400, "invalid_request", "invalid body");
+    let ttl = PREVIEW_TTL_DEFAULT;
+    if (body.ttl_seconds !== undefined) {
+      const v = body.ttl_seconds;
+      if (typeof v !== "number" || !Number.isSafeInteger(v) || v <= 0 || v > PREVIEW_TTL_MAX) return err(req, 400, "invalid_request", "invalid ttl_seconds");
+      ttl = v;
+    }
+    if (!PREVIEW_READY_STATUSES.has(String(rel.status))) return err(req, 409, "preview_not_ready", "preview is not ready for this release");
+    const raw = randomToken();
+    const nowMs = Date.now();
+    const expiresAt = new Date(nowMs + ttl * 1000).toISOString();
+    const tr = await rest("release_preview_tokens", {
+      method: "POST",
+      body: JSON.stringify({ token_hash: await sha256Hex(raw), site_id: siteId, release_id: releaseId, created_by: user.id, scopes_json: JSON.stringify(["read:release", "read:assets"]), created_at: new Date(nowMs).toISOString(), expires_at: expiresAt, revoked_at: null }),
+    }, token, "return=representation");
+    if (tr.status >= 300) return err(req, 500, "internal_error", "token store failed");
+    return json(req, 201, { ok: true, preview: { release_id: releaseId, version_no: rel.version_no, status: rel.status, preview_url: PREVIEW_URL_BASE + raw, expires_at: expiresAt, noindex: true } });
+  }
+
   if (sub === "requests" && parts.length === 3) {
     if (method !== "POST") return err(req, 404, "not_found", "not found");
     if (!canWrite) return err(req, 403, "forbidden", "forbidden");
@@ -330,6 +451,13 @@ Deno.serve(async (req) => {
     else if (rawText.length > 8000) fields.request_text = "max_8000";
     if (!taskTypeOk) fields.task_type = "invalid";
     if (Object.keys(fields).length) return err(req, 422, "validation_failed", "invalid request", fields);
+    const key = idemKeyOf(req);
+    if (!key) return err(req, 400, "invalid_request", "Idempotency-Key required");
+    const scope = "site:" + siteId;
+    const hash = await sha256Hex(JSON.stringify({ request_text: text, task_type: taskType }));
+    const prev = await idemRead(scope, key, token);
+    if (prev.state === "error") return err(req, 500, "internal_error", "idempotency lookup failed");
+    if (prev.state === "found") return idemReplay(req, prev.row, hash);
     const tr = await rest("agent_tasks", {
       method: "POST",
       body: JSON.stringify({ site_id: siteId, request_text: text, task_type: taskType, created_by: user.id, status: "queued" }),
@@ -345,7 +473,17 @@ Deno.serve(async (req) => {
       await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
       return err(req, 500, "internal_error", "create failed");
     }
-    return json(req, 201, { ok: true, task: { id: task.id, site_id: task.site_id, request_text: task.request_text, task_type: task.task_type, status: task.status, created_by: task.created_by ?? null, created_at: task.created_at, updated_at: task.updated_at }, event: { id: event.id, event_type: event.event_type, actor_type: event.actor_type, created_at: event.created_at } });
+    const responseBody = { ok: true, task: { id: task.id, site_id: task.site_id, request_text: task.request_text, task_type: task.task_type, status: task.status, created_by: task.created_by ?? null, created_at: task.created_at, updated_at: task.updated_at }, event: { id: event.id, event_type: event.event_type, actor_type: event.actor_type, created_at: event.created_at } };
+    if (prev.state !== "absent_table") {
+      const put = await idemStore(scope, key, siteId, hash, 202, responseBody, token);
+      if (!put.stored) {
+        await rest(`task_events?id=eq.${encodeURIComponent(event.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
+        await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
+        if (put.row) return idemReplay(req, put.row, hash);
+        return err(req, 500, "internal_error", "idempotency store failed");
+      }
+    }
+    return json(req, 202, responseBody);
   }
 
   if (method === "GET" && sub === "tasks" && (parts.length === 3 || parts.length === 4 || parts.length === 5)) {
