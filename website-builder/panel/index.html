@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<script src="./deploy-config.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="website-builder-api-base" content="">
+<title>سایت‌ساز — ورود و سایت‌های من</title>
+<style>
+:root{--bg:#f1f4fa;--sf:#fff;--ink:#0f1b2d;--mu:#55637a;--ln:#dfe6f0;--br:#2f55d4;--er:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,sans-serif}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:900px;margin:0 auto;padding:12px 16px}
+.brand{font-weight:700;text-decoration:none;color:inherit}.wrap{max-width:900px;margin:0 auto;padding:8px 16px 32px}
+h1{font-size:1.4rem;margin:.4em 0}.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:16px;margin:10px 0}
+.hide{display:none!important}.mu{color:var(--mu)}.msg{color:var(--er);min-height:1.4em;margin:8px 0}.err{color:var(--er);font-size:.85rem;margin:4px 0 0;min-height:1.1em}
+label{display:block;font-weight:700;font-size:.9rem;margin:10px 0 4px}input,select,textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--ln);border-radius:10px;background:#fff;color:inherit;min-height:44px}
+textarea{min-height:96px;resize:vertical}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--br);background:var(--br);color:#fff;font:inherit;cursor:pointer;text-decoration:none}
+.btn.ghost{background:var(--sf);color:var(--br)}.btn:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.between{justify-content:space-between;align-items:center}
+.tabs{display:flex;gap:8px;margin-bottom:8px}.tab{flex:1;min-height:44px;border:1px solid var(--ln);border-radius:10px;background:#fff;font:inherit;cursor:pointer}.tab.on{border-color:var(--br);background:#e9efff;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr;gap:12px}.site h2{margin:0;font-size:1.05rem}.site .meta{margin:0;color:var(--mu);font-size:.85rem}
+@media(min-width:720px){.grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header class="bar"><a class="brand" href="./index.html">سایت‌ساز</a><button id="logout" class="btn ghost hide" type="button">خروج</button></header>
+<main class="wrap">
+<section id="v-boot" class="card" role="status" aria-live="polite"><p>در حال بررسی حساب شما…</p></section>
+<section id="v-landing" class="hide">
+<div class="card"><h1>سایت کسب‌وکارتان را ساده بسازید</h1><p class="mu">ثبت‌نام کنید، کسب‌وکارتان را توضیح دهید و اولین سایت‌تان را شروع کنید.</p>
+<div class="row"><button id="go-signup" class="btn" type="button">ثبت‌نام و ساخت سایت</button><button id="go-login" class="btn ghost" type="button">ورود</button></div></div>
+<div class="card"><h2>راهنمای شروع</h2><p>حساب خود را با ایمیل بسازید، نام و نوع سایت را انتخاب کنید تا سایت تازه در «سایت‌های من» نمایش داده شود.</p><p class="mu">صفحه‌های مرتبط: <a href="./onboarding.html">راهنمای ساخت سایت</a> · <a href="./dashboard.html">داشبورد سایت‌ها</a></p></div>
+</section>
+<section id="v-auth" class="card hide">
+<div class="tabs" role="tablist"><button id="tab-signup" class="tab on" type="button">ثبت‌نام</button><button id="tab-login" class="tab" type="button">ورود</button></div>
+<form id="f-auth" novalidate>
+<label for="a-email">ایمیل</label><input id="a-email" type="email" autocomplete="email" placeholder="نشانی ایمیل" dir="ltr"><p class="err" data-for="email" role="alert"></p>
+<div id="name-wrap"><label for="a-name">نام نمایشی</label><input id="a-name" type="text" autocomplete="name" maxlength="80" placeholder="نام شما"><p class="err" data-for="name" role="alert"></p></div>
+<label for="a-pass">گذرواژه</label><input id="a-pass" type="password" autocomplete="current-password" placeholder="گذرواژه"><p class="err" data-for="password" role="alert"></p>
+<p id="auth-msg" class="msg" role="alert" aria-live="polite"></p>
+<div class="row"><button id="a-submit" class="btn" type="submit">ساخت حساب</button><button id="a-forgot" class="btn ghost hide" type="button">فراموشی گذرواژه</button><button id="a-resend" class="btn ghost hide" type="button">ارسال دوباره ایمیل تأیید</button><button id="a-back" class="btn ghost" type="button">بازگشت</button></div>
+</form>
+</section>
+<section id="v-recover" class="card hide">
+<h1>بازیابی گذرواژه</h1>
+<form id="f-recover" novalidate>
+<label for="r-email">ایمیل</label><input id="r-email" type="email" autocomplete="email" placeholder="نشانی ایمیل" dir="ltr">
+<p id="r-msg" class="msg" role="alert" aria-live="polite"></p>
+<div class="row"><button id="r-submit" class="btn" type="submit">ارسال پیوند بازیابی</button><button id="r-back" class="btn ghost" type="button">بازگشت</button></div>
+</form>
+</section>
+<section id="v-reset" class="card hide">
+<h1>گذرواژه تازه</h1>
+<form id="f-reset" novalidate>
+<label for="p-pass">گذرواژه تازه</label><input id="p-pass" type="password" autocomplete="new-password" placeholder="گذرواژه تازه">
+<p id="p-msg" class="msg" role="alert" aria-live="polite"></p>
+<div class="row"><button id="p-submit" class="btn" type="submit">ذخیره گذرواژه</button><button id="p-back" class="btn ghost" type="button">بازگشت</button></div>
+</form>
+</section>
+<section id="v-onboard" class="card hide">
+<h1>ساخت سایت تازه</h1>
+<form id="f-onboard" novalidate>
+<label for="o-desc">کسب‌وکار شما چه کاری انجام می‌دهد؟</label><textarea id="o-desc" maxlength="500" placeholder="مثلاً: دفتر خدمات فنی برای تعمیر لوازم خانگی"></textarea><p class="err" data-for="description" role="alert"></p>
+<label for="o-name">نام سایت</label><input id="o-name" type="text" maxlength="80" placeholder="مثلاً: دفتر خدمات نمونه"><p class="err" data-for="name" role="alert"></p>
+<label for="o-type">نوع سایت</label><select id="o-type"><option value="corporate">سایت شرکتی</option><option value="catalog">کاتالوگ محصولات</option><option value="shop">فروشگاه ساده</option></select><p class="err" data-for="site_type" role="alert"></p>
+<p id="o-msg" class="msg" role="alert" aria-live="polite"></p>
+<div class="row"><button id="o-submit" class="btn" type="submit">ساخت سایت</button><button id="o-cancel" class="btn ghost" type="button">بازگشت</button></div>
+</form>
+</section>
+<section id="v-sites" class="hide">
+<div class="row between"><h1>سایت‌های من</h1><button id="go-onboard" class="btn" type="button">ساخت سایت</button></div>
+<div id="v-loading" class="card" role="status" aria-live="polite">در حال بارگذاری…</div>
+<p id="s-msg" class="msg" role="alert" aria-live="polite"></p><button id="s-retry" class="btn ghost hide" type="button">تلاش دوباره</button>
+<div id="s-list" class="grid"></div>
+<p id="b-msg" class="msg" role="alert" aria-live="polite"></p><button id="b-retry" class="btn ghost hide" type="button">تلاش دوباره</button>
+<div class="card"><p class="mu">راهنمای بیشتر: <a href="./onboarding.html">صفحه ساخت سایت</a> · <a href="./dashboard.html">داشبورد</a></p></div>
+</section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<script src="./deploy-config.js"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="website-builder-api-base" content="">
+<title>مدیریت سایت — چابک‌ساز</title>
+<link rel="stylesheet" href="../../docs/website-builder-ui/design-system.css">
+<style>.wrap{max-width:1000px}#app{overflow-wrap:anywhere}.list{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}.list li{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}</style>
+</head>
+<body>
+<main class="wrap">
+<nav class="crumb"><a href="./dashboard.html">داشبورد</a><span aria-hidden="true">/</span><span>مدیریت سایت</span></nav>
+<div id="app" aria-live="polite"></div>
+</main>
+<script type="module">
+import {createWorkspaceApi,createWorkspaceController} from './site-workspace.js';
+import {renderShopOrders} from './shop-orders.js';
+import {TEMPLATES} from './site-creation-wizard.js';
+import {buildDelivery} from './site-delivery.js';
+import {readPanelConfig,PANEL_CONFIG_ERROR_MESSAGE} from './config.js';
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const TY={corporate:'سایت شرکتی',catalog:'کاتالوگ محصولات',shop:'فروشگاه ساده'},SS={draft:'پیش‌نویس',active:'فعال',archived:'بایگانی'},PS={published:'منتشرشده',draft:'پیش‌نویس'},RS={working:'در حال ساخت',preview_ready:'آماده پیش‌نمایش',needs_review:'نیازمند بازبینی',approved:'تأییدشده',published:'منتشرشده',superseded:'جایگزین‌شده'};
+const DT=new Intl.DateTimeFormat('fa-IR',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}),fmt=v=>{const d=new Date(v);return isNaN(d)?'':DT.format(d);};
+const cfg=readPanelConfig();
+if(!cfg.configured){
+ $('#app').innerHTML=`<div class="alert danger" role="alert">${PANEL_CONFIG_ERROR_MESSAGE}</div>`;
+} else {
+const q=new URLSearchParams(location.search),sid=q.get('id')||'',rid=q.get('release')||'';
+const apiBase=cfg.apiBase;
+const c=createWorkspaceController({api:createWorkspaceApi({baseUrl:apiBase}),releaseId:rid,onChange:render,confirm:m=>window.confirm(m)});
+const alertMsg=m=>`<div class="alert danger" role="alert">${esc(m)}</div>`;
+function secView(sec,ok,empty,gone){if(!sec)return '';if(sec.state==='error')return alertMsg(sec.message||'بارگذاری نشد.');return sec.state==='unavailable'?`<p class="muted">${gone}</p>`:(ok||`<p class="muted">${empty}</p>`);}
+function render(s){
+ let h='';
+ if(s.phase==='idle'||s.phase==='loading')h=`<section id="loading" aria-busy="true"><h1 class="h1">در حال بارگذاری…</h1><div class="card pad"><div class="skel"></div><div class="skel" style="width:60%"></div></div></section>`;
+ else if(s.phase==='invalid'||s.phase==='error')h=`<section class="card pad" id="error-view"><h1 class="h1" tabindex="-1">سایت باز نشد</h1>${alertMsg(s.error?.message||'مشکلی پیش آمد. دوباره تلاش کنید.')}<div class="row" style="margin-top:12px">${s.phase==='error'&&s.siteId?'<button id="retry" class="btn primary" type="button">تلاش دوباره</button>':''}<a class="btn" href="./dashboard.html">داشبورد</a></div></section>`;
+ else {
+  const site=s.site,ws=s.workspace,tpl=TEMPLATES.find(t=>t.template_id===ws?.settings?.values?.template_id),pg=s.sections.pages;
+  const dl=buildDelivery({site:s.site,tasks:s.tasks||[]});
+  const dis=s.updateBusy?' disabled':'',canActivate=site.status!=='active',canArchive=site.status!=='archived';
+  const manageHtml=s.canEdit?`<section class="card pad" id="manage-section"><h2 class="h2">مدیریت سایت</h2>${s.updateError?alertMsg(s.updateError.message):''}${s.updateNotice?`<p role="status">${esc(s.updateNotice)}</p>`:''}<div class="row" style="margin-top:10px;align-items:flex-end"><label for="site-name">نام سایت</label><input id="site-name" name="site-name" type="text" maxlength="80" value="${esc(site.name)}"${dis}><button id="save-name" class="btn primary" type="button"${dis}>ذخیره نام</button></div><div class="row" style="margin-top:10px">${canActivate?`<button id="activate-site" class="btn primary" type="button"${dis}>فعال‌سازی سایت</button>`:''}${canArchive?`<button id="archive-site" class="btn" type="button"${dis}>بایگانی سایت</button>`:''}</div></section>`:'';
+  const deliveryHtml=`<section class="card pad" id="delivery-section"><h2 class="h2">تحویل سایت</h2><p><span class="badge">${esc(dl.label)}</span>${dl.updated_at?` · آخرین به‌روزرسانی: ${esc(fmt(dl.updated_at))}`:''}</p>${dl.message?`<p class="muted">${esc(dl.message)}</p>`:''}${dl.url?`<div class="card pad" role="status"><p class="muted">نشانی عمومی سایت</p><p dir="ltr" style="overflow-wrap:anywhere"><a href="${esc(dl.url)}" target="_blank" rel="noopener noreferrer">${esc(dl.url)}</a></p><div class="row" style="margin-top:10px"><a class="btn primary" href="${esc(dl.url)}" target="_blank" rel="noopener noreferrer">باز کردن سایت</a><button id="copy-link" class="btn" type="button" data-url="${esc(dl.url)}">کپی لینک</button></div><p id="copy-msg" class="muted" role="status" aria-live="polite"></p></div>`:''}${dl.guide&&dl.guide.length?`<ul class="list">${dl.guide.map(g=>`<li>${esc(g)}</li>`).join('')}</ul>`:''}</section>`;
+  const pages=pg?.state==='ready'&&ws.pages.length?`<ul class="list">${ws.pages.map(p=>`<li><b>${esc(p.title)}</b><span class="badge">${PS[p.status]||'پیش‌نویس'}</span></li>`).join('')}</ul>`:'';
+  let pv='';
+  if(!s.releaseId)pv='<p class="muted">سرویس نسخه‌ها هنوز فعال نیست؛ پس از فعال‌شدن، پیش‌نمایش خصوصی همین‌جا ساخته می‌شود.</p>';
+  else if(s.previewMeta.phase==='loading')pv='<p class="muted">در حال بررسی نسخه…</p>';
+  else if(s.previewMeta.phase!=='ready')pv=alertMsg(s.previewMeta.message||'این نسخه برای پیش‌نمایش در دسترس نیست.');
+  else {const m=s.previewMeta.data;
+   pv=`<p class="muted">نسخه ${esc(m.version_no??'')} — ${RS[m.status]||'نسخه'}</p><div class="stack">${s.previewError?alertMsg(s.previewError):''}${s.preview?`<div class="card pad" role="status"><b>لینک پیش‌نمایش خصوصی آماده است</b><p class="muted">تا ${esc(fmt(s.preview.expires_at))} معتبر است و در جستجو نمایش داده نمی‌شود.</p><div class="row" style="margin-top:10px"><a class="btn primary" href="${esc(s.preview.preview_url)}" target="_blank" rel="noopener noreferrer">باز کردن پیش‌نمایش خصوصی</a></div></div>`:`<div class="row"><button id="preview-btn" class="btn primary" type="button"${s.previewBusy?' disabled':''}>${s.previewBusy?'در حال ساخت لینک…':'ساخت لینک پیش‌نمایش'}</button></div>`}</div>`;}
+  const settingsOk=`<p>تنظیمات پایه این سایت ذخیره شده است.${tpl?` <b>قالب: ${tpl.title}</b>`:''}</p>`;
+  const ordersSection=site.site_type==='shop'?`<section class="card pad" id="orders-section"><h2 class="h2">سفارش‌ها</h2>${renderShopOrders({section:s.sections.orders,orders:s.orders,esc,fmt,alert:alertMsg})}</section>`:'';
+  h=`<header><h1 class="h1 nm" tabindex="-1">${esc(site.name)}</h1><p class="muted">${TY[site.site_type]||'سایت'} · <span class="badge">${SS[site.status]||'پیش‌نویس'}</span>${site.updated_at?` · آخرین به‌روزرسانی: ${esc(fmt(site.updated_at))}`:''}</p></header>
+  <div class="row" style="margin-top:12px"><a class="btn primary" href="./request-center.html?id=${encodeURIComponent(site.id)}">ثبت درخواست تغییر</a><a class="btn" href="./dashboard.html">داشبورد</a></div>
+  ${manageHtml}
+  ${deliveryHtml}
+  ${ordersSection}
+  <div class="grid" style="margin-top:16px">
+   <section class="card pad"><h2 class="h2">پیش‌نمایش خصوصی</h2><div class="stack" style="margin-top:10px">${pv}</div></section>
+   <div class="stack">
+    <section class="card pad" id="pages-section"><h2 class="h2">صفحه‌ها</h2>${pages||secView(pg,'','هنوز صفحه‌ای ثبت نشده است.','فهرست صفحه‌ها هنوز در دسترس نیست.')}</section>
+    <section class="card pad" id="settings-section"><h2 class="h2">تنظیمات پایه</h2>${secView(s.sections.settings,settingsOk,'','تنظیمات سایت هنوز در دسترس نیست.')}</section>
+   </div>
+  </div>`;
+ }
+ $('#app').innerHTML=h;
+}
+$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='retry')c.load(sid,rid);if(b.id==='preview-btn')c.issuePreview();if(b.id==='save-name')c.renameSite($('#site-name')?.value??'');if(b.id==='activate-site')c.changeStatus('active');if(b.id==='archive-site')c.changeStatus('archived');if(b.id==='copy-link'){const msg=$('#copy-msg'),u=b.dataset.url||'';const fail=()=>{if(msg)msg.textContent='کپی ممکن نشد؛ لینک را دستی بردارید.';};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(()=>{if(msg)msg.textContent='لینک کپی شد.';}).catch(fail);}else fail();}});
+render(c.getState());
+c.load(sid,rid);
+}
+</script>
+</body>
+</html>

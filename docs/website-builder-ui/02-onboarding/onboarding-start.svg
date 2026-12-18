@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="مرحله شروع">
+<style>text{font-family:Tahoma,sans-serif;direction:rtl}.m{fill:#5b6b7f;font-size:12px}.w{fill:#fff}.t{fill:#17202b}.e{text-anchor:end}.c{text-anchor:middle}</style>
+<rect width="960" height="600" fill="#f4f6f9"/>
+<rect x="24" y="20" width="912" height="560" rx="14" fill="#fff"/>
+<rect x="24" y="80" width="912" height="50" fill="#0b2545"/>
+<text x="906" y="111" class="w e" font-size="17" font-weight="700">سایت‌ساز نمونه</text>
+<text x="64" y="111" class="w" font-size="11" opacity=".85">نمونه طراحی</text>
+<rect x="230" y="180" width="500" height="300" rx="16" fill="#f7f9fc" stroke="#dbe3ec"/>
+<text x="480" y="245" class="t c" font-size="26" font-weight="700">سایت‌ساز نمونه</text>
+<g class="m c"><text x="480" y="282">در چند مرحله توضیح دهید چه سایتی می‌خواهید</text>
+<text x="480" y="304">و ایجنت نمونه، پیش‌نمایش ساخت را نشان می‌دهد</text></g>
+<rect x="365" y="342" width="230" height="44" rx="10" fill="#0e7c86"/>
+<text x="480" y="369" class="w c" font-size="14" font-weight="700">شروع ساخت سایت</text>
+<text x="480" y="428" class="m c">این صفحه یک نمونه طراحی است و درخواست واقعی نمی‌فرستد</text>
+<style>.q{text-anchor:start;fill:#0f1b2d}.z{text-anchor:start;fill:#55637a}.u{text-anchor:middle;fill:#fff}.n{text-anchor:middle;fill:#0f1b2d}.nm{text-anchor:middle;fill:#55637a}.wh{fill:#fff}.lt{fill:#c7d3e6}.br{fill:#12203a}</style><rect width="960" height="600" fill="#f1f4fa"/><rect width="960" height="66" fill="#0e1a2f"/><rect x="896" y="17" width="32" height="32" rx="9" fill="#2f55d4"/><text x="880" y="39" class="q wh" font-size="15" font-weight="700">چابک‌ساز</text><rect x="722" y="18" width="104" height="30" rx="15" fill="#fff"/><text x="774" y="38" class="u br" font-size="11.5" font-weight="700">ساخت سایت</text><text x="696" y="38" class="q lt" font-size="12.5">داشبورد</text>
+<rect x="130" y="128" width="700" height="344" rx="18" fill="#eef3ff" stroke="#c4d2fb"/><text x="480" y="232" class="n" font-size="27" font-weight="700">سایت‌ساز چابک‌ساز</text><text x="480" y="264" class="nm" font-size="13">در چند مرحله بگویید چه سایتی می‌خواهید.</text>
+<rect x="365" y="300" width="230" height="44" rx="10" fill="#2f55d4"/><text x="480" y="328" class="u" font-size="14" font-weight="700">شروع ساخت سایت</text>
+<rect x="250" y="368" width="460" height="50" rx="12" fill="#fdf1dd" stroke="#f0dcb8"/><text x="480" y="398" class="nm" font-size="12" fill="#8a5300">نمونه طراحی است و درخواست واقعی نمی‌فرستد.</text>
+</svg>

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="فضای مدیریت سایت — نمای دسکتاپ">
+<style>text{font-family:Tahoma,sans-serif;direction:rtl}.m{fill:#5b6b7f;font-size:11px}.w{fill:#fff}.t{fill:#17202b}.e{text-anchor:end}.c{text-anchor:middle}.s{stroke:#dbe3ec;stroke-width:1.2;fill:#fff}</style>
+<rect width="960" height="600" fill="#f4f6f9"/>
+<rect x="20" y="16" width="920" height="568" rx="14" fill="#fff"/>
+<rect x="20" y="16" width="920" height="48" fill="#0b2545"/>
+<text x="922" y="46" class="w e" font-size="16" font-weight="700">سایت نمونه</text>
+<g class="w" font-size="11" opacity=".85"><text x="800" y="45" class="e">نمونه طراحی</text></g>
+<rect x="660" y="28" width="108" height="24" rx="6" fill="#0e7c86"/><text x="714" y="45" class="w c" font-size="10">انتشار (غیرفعال)</text>
+<rect x="548" y="28" width="98" height="24" rx="6" fill="#fff" opacity=".15"/><text x="597" y="45" class="w c" font-size="10">پیش‌نمایش</text>
+<rect x="36" y="78" width="200" height="300" rx="10" class="s"/>
+<text x="222" y="102" class="t e" font-size="13" font-weight="700">صفحات و بخش‌ها</text>
+<g class="m e"><text x="222" y="132">صفحه اصلی</text><text x="222" y="158">درباره ما</text><text x="222" y="184">تماس</text></g>
+<g fill="#eef4fa"><rect x="44" y="112" width="184" height="28" rx="6"/></g>
+<text x="222" y="214" class="t e" font-size="13" font-weight="700">نسخه‌ها</text>
+<g class="m e"><text x="222" y="242">نسخه ۳ — نسخه فعال (نمایشی)</text><text x="222" y="268">نسخه ۲ — قبلی</text><text x="222" y="294">نسخه ۱ — اولیه</text></g>
+<g class="s"><rect x="44" y="318" width="88" height="26" rx="6"/><rect x="138" y="318" width="88" height="26" rx="6"/></g>
+<g class="t c" font-size="10"><text x="88" y="335">مقایسه نسخه‌ها</text><text x="182" y="335">بازگشت (نمایشی)</text></g>
+<rect x="252" y="78" width="652" height="300" rx="10" fill="#f7f9fc" stroke="#dbe3ec"/>
+<g class="c" font-size="10"><text x="760" y="94" class="m">موبایل</text><text x="810" y="94" class="m">تبلت</text><text x="860" y="94" class="t" font-weight="700">دسکتاپ</text></g>
+<rect x="282" y="112" width="592" height="238" rx="8" fill="#fff" stroke="#dbe3ec"/>
+<rect x="282" y="112" width="592" height="40" fill="#eef4fa"/><rect x="790" y="124" width="60" height="14" rx="4" fill="#0b2545"/>
+<g fill="#c9d6e3"><rect x="311" y="128" width="26" height="6" rx="3"/><rect x="345" y="128" width="26" height="6" rx="3"/><rect x="379" y="128" width="26" height="6" rx="3"/></g>
+<rect x="620" y="168" width="220" height="126" rx="8" fill="#d9e8f2"/>
+<g class="e"><text x="836" y="198" class="t" font-size="18" font-weight="700">عنوان نمونه</text><text x="836" y="220" class="m">متن جایگزین پیش‌نمایش طراحی</text></g>
+<rect x="730" y="240" width="90" height="24" rx="6" fill="#0e7c86"/>
+<text x="775" y="256" class="w c" font-size="10">دکمه نمونه</text>
+<g class="s"><rect x="590" y="306" width="180" height="34" rx="6"/><rect x="400" y="306" width="180" height="34" rx="6"/><rect x="210" y="306" width="180" height="34" rx="6"/></g>
+<text x="860" y="410" class="t e" font-size="14" font-weight="700">درخواست تغییر با زبان طبیعی</text>
+<rect x="252" y="424" width="652" height="64" rx="8" class="s"/>
+<text x="888" y="450" class="m e">متن نمونه: عنوان صفحه اصلی را کوتاه‌تر کن (نمونه طراحی)</text>
+<rect x="750" y="500" width="154" height="32" rx="8" fill="#0e7c86"/><text x="827" y="521" class="w c" font-size="11">ثبت درخواست (نمایشی)</text>
+<rect x="252" y="548" width="652" height="22" rx="6" fill="#fff7e0" stroke="#d9a400" stroke-dasharray="4 3"/>
+<text x="888" y="563" class="m e" fill="#6b5200">داده طراحی و غیرواقعی؛ انتشار و بازگشت فقط نمایشی است و هیچ سایت واقعی تغییر نمی‌کند</text>
+</svg>

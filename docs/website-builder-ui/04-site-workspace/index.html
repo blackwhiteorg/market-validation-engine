@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فضای مدیریت سایت — نمونه طراحی</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,system-ui,sans-serif;background:#f4f6f9;color:#17202b;line-height:1.7}
+header{background:#0b2545;color:#fff;position:sticky;top:0;z-index:2}
+.wrap{max-width:1120px;margin:auto;padding:12px 16px}
+header .wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.badge{background:#e7f3f5;color:#0e6670;font-size:12px;padding:2px 8px;border-radius:99px}
+.muted{color:#5b6b7f;font-size:13px}.er{color:#b03030;font-size:12px;margin:6px 0 0}
+button{font:inherit;cursor:pointer;border:1px solid #c9d4e0;background:#fff;color:#17202b;border-radius:8px;padding:7px 12px}
+button:hover{background:#eef4fa}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #0e7c86;outline-offset:2px}
+button:disabled{opacity:.55;cursor:not-allowed}.on,.primary{background:#0e7c86;color:#fff;border-color:#0e7c86}.dark{background:#0b2545;color:#fff;border-color:#0b2545}
+.grid{display:grid;gap:16px;grid-template-columns:1fr;margin-top:16px}
+@media(min-width:860px){.grid{grid-template-columns:1fr 320px}}
+.panel{background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:10px}
+.stage{background:#f7f9fc;border:1px solid #dbe3ec;border-radius:12px;padding:12px;display:flex;justify-content:center;min-height:300px}
+.frame{background:#fff;border:1px solid #dbe3ec;border-radius:10px;overflow:hidden;width:100%;transition:max-width .2s}
+.frame.desktop{max-width:100%}.frame.tablet{max-width:560px}.frame.mobile{max-width:320px}
+.mock-nav{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#eef4fa;font-size:12px}
+.mock-nav b{font-size:13px}.mock{padding:16px}.mock h2{margin:0 0 6px;font-size:18px}
+.mock .art{height:110px;border-radius:10px;background:#d9e8f2;display:grid;place-items:center;color:#5b6b7f;font-size:12px;margin:10px 0}
+.mock .cards{display:grid;gap:10px;grid-template-columns:1fr}
+@media(min-width:600px){.mock .cards{grid-template-columns:repeat(3,1fr)}}
+.mock .box{border:1px solid #dbe3ec;border-radius:10px;padding:10px;font-size:12px}
+textarea{width:100%;font:inherit;border:1px solid #c9d4e0;border-radius:8px;padding:9px 11px;min-height:90px;resize:vertical}
+.list{display:grid;gap:8px;margin-top:10px}
+.item{border:1px solid #dbe3ec;border-radius:10px;padding:9px 11px;font-size:13px;background:#fff}
+.item.pending{border-color:#d9a400;background:#fff7e0}
+.item .st{font-size:11px;color:#6b5200}
+.empty{text-align:center;padding:26px 12px;color:#5b6b7f}
+.empty b{display:block;color:#17202b;margin-bottom:4px}
+.note{background:#fff7e0;border:1px dashed #d9a400;color:#6b5200;border-radius:10px;padding:8px 10px;font-size:12px;margin-top:12px}
+.side h3{margin:0 0 6px;font-size:15px}.side section+section{margin-top:16px;border-top:1px solid #dbe3ec;padding-top:14px}
+.pages button{display:block;width:100%;text-align:right;margin-bottom:6px}.pages button.on{background:#e7f3f5;border-color:#0e7c86;color:#0b2545}
+.diff{font-size:12px;border:1px solid #dbe3ec;border-radius:8px;padding:8px;margin-top:8px;background:#f7f9fc;display:grid;gap:4px}
+.diff .del{color:#b03030}.diff .add{color:#0e7c86}
+#toast{position:fixed;bottom:16px;right:50%;transform:translateX(50%);background:#0b2545;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;max-width:90vw;z-index:3}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div><b>سایت نمونه</b> <span class="badge">پیش‌نویس — نمونه طراحی</span></div></div></header>
+<main class="wrap">
+<div class="panel">
+<div class="bar"><div><h1 style="margin:0;font-size:20px">فضای مدیریت سایت</h1><p class="muted" style="margin:4px 0 0">هنوز منتشر نشده است</p></div><div class="row"><button disabled title="انتشار واقعی در این نمونه غیرفعال است">انتشار (غیرفعال)</button><button data-preview-toggle>شبیه‌سازی قطع پیش‌نمایش</button></div></div>
+<div class="note">داده‌ها طراحی و غیرواقعی‌اند؛ عملیات واقعی انجام نمی‌شود.</div>
+</div>
+<div class="grid">
+<section class="panel">
+<div class="bar"><strong>پیش‌نمایش سایت</strong><div class="row" role="group"><button data-dev="desktop">دسکتاپ</button><button data-dev="tablet">تبلت</button><button data-dev="mobile">موبایل</button></div></div>
+<div id="stage" class="stage"></div>
+</section>
+<aside class="panel side">
+<section><h3>صفحات و بخش‌ها</h3><div class="pages" id="pages"></div></section>
+<section><h3>تنظیمات پایه</h3><label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="showContact" checked> نمایش بخش تماس در پیش‌نمایش</label></section>
+<section><h3>درخواست تغییر</h3><textarea id="req" placeholder="تغییر موردنظر را بنویسید"></textarea><div id="reqErr"></div><div class="row" style="margin-top:8px"><button class="primary" data-send>ثبت درخواست (نمایشی)</button></div><div class="list" id="history"></div></section>
+<section><h3>نسخه‌ها</h3><div id="versions"></div><div id="diff"></div></section>
+</aside>
+</div>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const V=[{n:3,note:'نسخه فعال نمونه'},{n:2,note:'نسخه قبلی نمونه'},{n:1,note:'نسخه اولیه نمونه'}];
+let st={dev:'desktop',previewOk:true,page:'home',version:3,reqs:[{text:'درخواست نمونه قبلی (داده طراحی)',status:'در حال بررسی (نمایشی)'}],contact:true};
+const P={home:'صفحه اصلی',about:'درباره ما',contact:'تماس'};
+const $=s=>document.querySelector(s),toast=$('#toast');
+const say=m=>{toast.textContent=m;toast.classList.add('show');clearTimeout(say.t);say.t=setTimeout(()=>toast.classList.remove('show'),2800)};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function render(){
+document.querySelectorAll('[data-dev]').forEach(b=>b.classList.toggle('on',b.dataset.dev===st.dev));
+$('#stage').innerHTML=st.previewOk?`<div class="frame ${st.dev}"><div class="mock-nav"><b>سایت نمونه</b><span>${P[st.page]} · نسخه ${st.version} (نمایشی)</span></div><div class="mock"><h2>${P[st.page]} — عنوان نمونه</h2><p class="muted">متن جایگزین پیش‌نمایش طراحی؛ داده واقعی ندارد.</p><div class="art">تصویر نمونه</div><div class="cards"><div class="box"><b>بخش نمونه یک</b><p class="muted">توضیح کوتاه جایگزین</p></div><div class="box"><b>بخش نمونه دو</b><p class="muted">توضیح کوتاه جایگزین</p></div><div class="box"><b>بخش نمونه سه</b><p class="muted">توضیح کوتاه جایگزین</p></div></div>${st.page==='contact'&&st.contact?'<div class="note">بخش تماس نمایشی فعال است؛ هیچ شماره یا ارسال واقعی وجود ندارد.</div>':''}</div></div>`:`<div class="empty"><b>پیش‌نمایش در دسترس نیست</b><span>اتصال پیش‌نمایش نمایشی قطع شده است.</span><div class="row" style="justify-content:center;margin-top:10px"><button class="primary" data-preview-toggle>تلاش دوباره</button></div></div>`;
+$('#pages').innerHTML=Object.entries(P).map(([k,v])=>`<button class="${st.page===k?'on':''}" data-page="${k}">${v}</button>`).join('');
+$('#history').innerHTML=st.reqs.map(r=>`<div class="item pending"><div>${esc(r.text)}</div><div class="st">${r.status}</div></div>`).join('');
+$('#versions').innerHTML=V.map(v=>`<div class="item"><div class="row" style="justify-content:space-between"><span>نسخه ${v.n} — ${v.note}${st.version===v.n?' <b>(فعال نمایشی)</b>':''}</span><span class="row"><button data-compare="${v.n}">مقایسه</button><button data-rollback="${v.n}">بازگشت (نمایشی)</button></span></div></div>`).join('');
+}
+document.addEventListener('click',e=>{
+const b=e.target.closest('button');if(!b)return;
+if(b.dataset.dev){st.dev=b.dataset.dev;render()}
+if(b.hasAttribute('data-preview-toggle')){st.previewOk=!st.previewOk;render();if(st.previewOk)say('پیش‌نمایش فعال شد.')}
+if(b.dataset.page){st.page=b.dataset.page;render()}
+if(b.dataset.compare){const n=+b.dataset.compare;$('#diff').innerHTML=`<div class="diff"><b>مقایسه نمایشی نسخه ${n} با نسخه ${st.version}:</b><span class="del">− عنوان قدیمی نمونه</span><span class="add">+ عنوان جدید نمونه</span><span class="muted">داده طراحی؛ مقایسه واقعی وجود ندارد.</span></div>`}
+if(b.dataset.rollback){const n=+b.dataset.rollback;st.version=n;render();say(`بازگشت به نسخه ${n} نمایشی است؛ نسخه واقعی تغییر نکرد.`)}
+if(b.hasAttribute('data-send')){const t=$('#req').value.trim();if(t.length<5){$('#reqErr').innerHTML='<p class="er">متن درخواست را کمی کامل‌تر بنویسید.</p>'}else{$('#reqErr').innerHTML='';st.reqs.unshift({text:t,status:'در حال بررسی (نمایشی)'});$('#req').value='';render();say('درخواست فقط نمایشی ثبت شد؛ ارسال واقعی انجام نشد.')}}
+});
+$('#showContact').addEventListener('change',e=>{st.contact=e.target.checked;render()});
+render();
+</script>
+</body>
+</html>

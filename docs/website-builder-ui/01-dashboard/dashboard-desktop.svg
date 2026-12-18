@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" width="1280" height="620" role="img" aria-labelledby="a b">
+<title id="a">Prototype داشبورد پنل — دسکتاپ</title>
+<desc id="b">نوار بالا، ناوبری راست، کارت اقدام اصلی و حالت خالی سایت‌ها.</desc>
+<style>
+text{font-family:Vazirmatn,IRANSans,"Segoe UI",Tahoma,sans-serif;fill:#15202b}
+.r{direction:rtl;text-anchor:start}.m{text-anchor:middle}
+.g{fill:#5c6b7a}.w{fill:#fff}.b{fill:#2f5bea}.k{font-weight:700}
+.c{fill:#fff;stroke:#e3e8ef}
+</style>
+<rect width="1280" height="620" fill="#f5f7fa"/>
+<rect width="1280" height="64" fill="#fff"/>
+<line x1="0" y1="64.5" x2="1280" y2="64.5" stroke="#e3e8ef"/>
+<rect x="1214" y="16" width="32" height="32" rx="9" class="b"/>
+<text x="1230" y="38" class="m w k" font-size="15">چ</text>
+<text x="1200" y="38" class="r k" font-size="15">چابک‌ساز</text>
+<rect x="40" y="16" width="112" height="32" rx="9" class="b"/>
+<text x="96" y="37" class="m w k" font-size="13">ساخت سایت</text>
+<rect x="1032" y="64" width="248" height="556" fill="#fff"/>
+<line x1="1032.5" y1="64" x2="1032.5" y2="620" stroke="#e3e8ef"/>
+<rect x="1048" y="88" width="216" height="40" rx="9" fill="#eaf0ff"/>
+<text x="1248" y="113" class="r b k" font-size="14">داشبورد</text>
+<text x="1248" y="161" class="r g" font-size="14">سایت‌های من</text>
+<text x="1008" y="116" class="r k" font-size="22">داشبورد</text>
+<rect x="24" y="168" width="984" height="112" rx="14" class="c"/>
+<text x="984" y="206" class="r k" font-size="17">سایت تازه‌ای بسازید</text>
+<rect x="48" y="202" width="120" height="36" rx="10" class="b"/>
+<text x="108" y="225" class="m w k" font-size="13">ساخت سایت</text>
+<text x="1008" y="318" class="r k" font-size="16">سایت‌های شما</text>
+<rect x="24" y="336" width="984" height="188" rx="14" fill="#fbfcfe" stroke="#cfd8e3" stroke-dasharray="6 5"/>
+<text x="516" y="420" class="m k" font-size="16">هنوز سایتی نساخته‌اید</text>
+<text x="516" y="444" class="m g" font-size="13">اولین سایت شما با یک توضیح کوتاه ساخته می‌شود.</text>
+<rect x="456" y="464" width="120" height="34" rx="10" class="b"/>
+<text x="516" y="486" class="m w k" font-size="13">ساخت سایت</text>
+<text x="1008" y="566" class="r k" font-size="16">آخرین فعالیت‌ها</text>
+<rect x="24" y="584" width="984" height="12" rx="6" fill="#eef2f8"/>
+<rect width="1280" height="620" fill="#f1f4fa"/><rect x="1016" width="264" height="620" fill="#0e1a2f"/>
+<rect x="1222" y="22" width="34" height="34" rx="10" fill="#2f55d4"/><text x="1208" y="44" class="r w k" font-size="15">چابک‌ساز</text>
+<rect x="1030" y="92" width="236" height="42" rx="10" fill="#e9efff"/><text x="1250" y="119" class="r k" font-size="14" fill="#2f55d4">داشبورد</text><text x="1250" y="164" class="r" font-size="14" fill="#c7d3e6">سایت‌های من</text><text x="1250" y="206" class="r" font-size="14" fill="#c7d3e6">ساخت سایت</text>
+<rect width="1016" height="60" fill="#fff"/><circle cx="38" cy="30" r="18" fill="#e9efff"/><rect x="76" y="12" width="122" height="36" rx="10" fill="#2f55d4"/><text x="137" y="35" class="m w k" font-size="13">ساخت سایت</text>
+<rect x="24" y="84" width="968" height="146" rx="18" fill="#eef3ff"/><text x="972" y="134" class="r k" font-size="28" fill="#0f1b2d">داشبورد</text>
+<rect x="856" y="180" width="116" height="34" rx="10" fill="#2f55d4"/><text x="914" y="202" class="m w k" font-size="13">ساخت سایت</text>
+<text x="992" y="270" class="r k" font-size="16" fill="#0f1b2d">سایت‌های شما</text><rect x="24" y="290" width="968" height="180" rx="18" fill="#fff" stroke="#c7d2e2" stroke-dasharray="6 5"/>
+<text x="508" y="382" class="m k" font-size="16" fill="#0f1b2d">هنوز سایتی نساخته‌اید</text>
+</svg>

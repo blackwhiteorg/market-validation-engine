@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" direction="rtl">
+<style>text{font-family:Tahoma,sans-serif;fill:#0f172a}.m{fill:#64748b}.w{fill:#fff;stroke:#e2e8f0}.b{font-weight:bold}.e{text-anchor:end}.c{text-anchor:middle}.s{font-size:12px}.l{font-size:13px;text-anchor:end}.h{font-size:14px;font-weight:bold;text-anchor:end}</style>
+<rect width="1200" height="700" fill="#f5f7fb"/><rect width="1200" height="40" fill="#0f172a"/><text x="1176" y="26" fill="#fde68a" class="b e" style="font-size:12px">نمونه نمایشی — داده طراحی و غیرواقعی</text>
+<rect y="40" width="220" height="660" fill="#fff"/><line x1="220" y1="40" x2="220" y2="700" stroke="#e2e8f0"/>
+<rect x="172" y="64" width="30" height="30" rx="9" fill="#2456e6"/><text x="187" y="85" fill="#fff" class="b c" style="font-size:15px">چ</text><text x="122" y="86" class="b e" style="font-size:16px">چابک‌ساز</text>
+<rect x="20" y="120" width="180" height="34" rx="9" fill="#eaf0ff"/><text x="188" y="143" fill="#2456e6" class="b l">ثبت درخواست و پیگیری</text>
+<g class="l"><text x="188" y="188">داشبورد</text><text x="188" y="224">سایت‌های من</text><text x="188" y="260">پیش‌نمایش</text><text x="188" y="296">تنظیمات</text></g>
+<rect x="20" y="612" width="180" height="62" rx="11" fill="#f8fafc" stroke="#e2e8f0" stroke-dasharray="5 4"/><text x="188" y="638" class="m s e">این صفحه نمونه طراحی است؛</text><text x="188" y="658" class="m s e">وضعیت‌ها قابل انتخاب‌اند.</text>
+<text x="1164" y="84" fill="#2456e6" class="s e">نمونه نمایشی</text><text x="1164" y="120" class="b e" style="font-size:23px">ثبت درخواست و پیگیری</text><text x="1164" y="146" class="m s e">درخواست ساخت یا اصلاح را بنویسید و پیشرفت کار را پیگیری کنید.</text>
+<rect x="260" y="164" width="904" height="136" rx="15" class="w"/><text x="1142" y="192" class="h">درخواست جدید</text>
+<rect x="280" y="208" width="864" height="46" rx="10" fill="#f8fafc" stroke="#e2e8f0"/><text x="1128" y="237" fill="#94a3b8" class="s e">مثلاً: صفحه اصلی را ساده‌تر کن و بخش تماس را به پایین منتقل کن.</text>
+<rect x="1008" y="264" width="156" height="30" rx="8" fill="#eaf0ff"/><text x="1086" y="284" fill="#2456e6" class="b c" style="font-size:12px">ثبت درخواست (نمایشی)</text><text x="992" y="284" class="m e" style="font-size:11px">ارسال واقعی غیرفعال است؛ حداکثر ۲۰۰۰ کاراکتر</text>
+<rect x="260" y="314" width="904" height="356" rx="15" class="w"/><text x="1142" y="344" class="h">درخواست فعال</text><rect x="1006" y="358" width="120" height="24" rx="12" fill="#eaf0ff"/><text x="1066" y="374" fill="#2456e6" class="b c" style="font-size:11px">در حال انجام</text>
+<circle cx="816" cy="398" r="15" fill="#e0e7ff"/><text x="816" y="403" fill="#3730a3" class="b c" style="font-size:11px">درخواست</text>
+<rect x="540" y="382" width="260" height="44" rx="12" fill="#f1f5ff" stroke="#dbe5ff"/><text x="786" y="401" class="s e">صفحه اصلی را ساده‌تر کن و بخش تماس</text><text x="786" y="417" class="s e">را به پایین منتقل کن. (داده طراحی)</text>
+<circle cx="816" cy="458" r="15" fill="#dcfce7"/><text x="816" y="463" fill="#166534" class="b c" style="font-size:11px">وضعیت</text>
+<rect x="594" y="444" width="206" height="40" rx="12" fill="#f8fafc" stroke="#e2e8f0"/><text x="786" y="461" class="s e">درخواست در مرحله آماده‌سازی تغییر است؛</text><text x="786" y="476" class="s e">زمان تقریبی: نامشخص</text>
+<g class="s e"><line x1="284" y1="518" x2="1140" y2="518" stroke="#e2e8f0" stroke-dasharray="4 4"/><circle cx="1128" cy="518" r="7" fill="#0f766e"/><text x="600" y="523">ثبت درخواست</text><text x="284" y="523" class="m">—</text>
+<line x1="284" y1="556" x2="1140" y2="556" stroke="#e2e8f0" stroke-dasharray="4 4"/><circle cx="1128" cy="556" r="7" fill="#0f766e"/><text x="600" y="561">بررسی درخواست</text><text x="284" y="561" class="m">—</text>
+<line x1="284" y1="594" x2="1140" y2="594" stroke="#e2e8f0" stroke-dasharray="4 4"/><circle cx="1128" cy="594" r="7" fill="#2456e6"/><text x="600" y="599" class="b">آماده‌سازی تغییر</text><text x="284" y="599" class="m">زمان نامشخص</text>
+<line x1="284" y1="632" x2="1140" y2="632" stroke="#e2e8f0" stroke-dasharray="4 4"/><circle cx="1128" cy="632" r="7" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><text x="600" y="637" class="m">بازبینی نتیجه</text><text x="284" y="637" class="m">زمان نامشخص</text></g>
+<text x="1142" y="660" class="m e" style="font-size:11px">پیش‌نمایش نتیجه نمایشی است؛ هیچ سایتی منتشر نمی‌شود و تاریخچه فقط نمونه طراحی است.</text>
+<style>text{font-family:Vazirmatn,Tahoma,sans-serif;fill:#0f1b2d}.m{fill:#55637a}.l{fill:#c7d3e6}.w{fill:#fff}.b{font-weight:700}.e{text-anchor:end}.c{text-anchor:middle}.t{text-anchor:start}.s{font-size:12px}.h{font-size:14px;font-weight:700}.p{font-size:11px;font-weight:700}</style>
+<rect width="1200" height="700" fill="#f1f4fa"/>
+<rect x="940" width="260" height="700" fill="#0e1a2f"/>
+<rect x="1140" y="24" width="34" height="34" rx="10" fill="#2f55d4"/><text x="1157" y="47" class="w b c" font-size="16">چ</text><text x="1128" y="47" class="w b e" font-size="16">چابک‌ساز</text>
+<rect x="954" y="88" width="232" height="40" rx="10" fill="#e9efff"/><text x="1174" y="113" fill="#2f55d4" class="b e">ثبت درخواست و پیگیری</text>
+<text x="1174" y="160" class="l e">داشبورد</text><text x="1174" y="196" class="l e">ساخت سایت</text>
+<rect x="0" y="0" width="940" height="56" fill="#fff"/><line x1="0" y1="56" x2="940" y2="56" stroke="#dfe6f0"/>
+<text x="916" y="35" class="m e s">داشبورد / ثبت درخواست و پیگیری</text>
+<rect x="24" y="12" width="118" height="34" rx="9" fill="#2f55d4"/><text x="83" y="34" class="w b c s">درخواست جدید</text>
+<rect x="0" y="56" width="940" height="38" fill="#16233a"/>
+<rect x="822" y="65" width="52" height="20" rx="10" fill="#2f55d4"/><text x="848" y="79" class="w p c">نمونه</text><text x="812" y="80" fill="#c9d5e8" class="e s">داده طراحی و غیرواقعی؛ درخواستی ارسال نمی‌شود.</text>
+<rect x="24" y="63" width="132" height="24" rx="8" fill="#22324d" stroke="#3a4d6b"/><text x="146" y="79" class="w e s">وضعیت: در صف</text>
+<text x="908" y="124" fill="#2f55d4" class="b e s">پشتیبانی ساخت سایت</text><text x="908" y="158" class="b e" font-size="22">ثبت درخواست و پیگیری</text>
+<rect x="32" y="202" width="876" height="142" rx="18" fill="#fff" stroke="#dfe6f0"/><text x="884" y="234" class="h e">درخواست جدید</text>
+<rect x="56" y="248" width="828" height="44" rx="10" fill="#fff" stroke="#c7d2e2"/><text x="868" y="275" class="m e s">مثلاً: صفحه اصلی را ساده‌تر کن...</text>
+<rect x="56" y="302" width="168" height="32" rx="9" fill="#2f55d4"/><text x="140" y="323" class="w b c s">ثبت درخواست (نمایشی)</text>
+<rect x="32" y="362" width="876" height="294" rx="18" fill="#fff" stroke="#dfe6f0"/><text x="884" y="396" class="h e">درخواست فعال</text>
+<rect x="56" y="378" width="74" height="24" rx="12" fill="#fdf1dd"/><text x="93" y="395" fill="#8a5300" class="p c">در صف</text>
+<rect x="56" y="412" width="828" height="54" rx="12" fill="#f8fafd" stroke="#dfe6f0"/><text x="868" y="436" class="b e s">شرح درخواست ثبت‌شده — داده طراحی</text>
+<rect x="56" y="476" width="828" height="32" rx="10" fill="#f8fafd" stroke="#dfe6f0"/><text x="868" y="497" class="m e s">درخواست ثبت شد و در نوبت بررسی است.</text>
+<circle cx="868" cy="532" r="6" fill="#0e7a55"/><text x="852" y="537" class="b e s">ثبت درخواست</text><text x="56" y="537" class="m t s">—</text>
+<circle cx="868" cy="562" r="6" fill="#2f55d4"/><text x="852" y="567" class="b e s">بررسی درخواست</text><text x="56" y="567" class="m t s">زمان نامشخص</text>
+<circle cx="868" cy="592" r="6" fill="#fff" stroke="#c7d2e2" stroke-width="2"/><text x="852" y="597" class="m e s">آماده‌سازی تغییر</text><text x="56" y="597" class="m t s">زمان نامشخص</text>
+<circle cx="868" cy="622" r="6" fill="#fff" stroke="#c7d2e2" stroke-width="2"/><text x="852" y="627" class="m e s">بازبینی نتیجه</text><text x="56" y="627" class="m t s">زمان نامشخص</text>
+</svg>

@@ -1,0 +1,2 @@
+// Generated at deploy time; never committed to main.
+window.MVE_CONFIG = {"supabaseUrl": "https://hypvkvewzzbwnqoqokdx.supabase.co", "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh5cHZrdmV3enpid25xb3Fva2R4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NDA1OTAsImV4cCI6MjExMjQxNjU5MH0.AClGDXRQ4yE-P0LBoiWUSoQb-9_XZ8vXBjU5jT-SfCY", "websiteBuilderApiBase": "https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/website-builder-api"};

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<script src="./deploy-config.js"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="website-builder-api-base" content="">
+<title>مرکز درخواست‌ها — چابک‌ساز</title>
+<link rel="stylesheet" href="../../docs/website-builder-ui/design-system.css">
+<style>.wrap{max-width:920px}#app{overflow-wrap:anywhere}.choice{padding:8px;cursor:pointer}</style>
+</head>
+<body>
+<main class="wrap"><header><h1 class="h1">مرکز درخواست‌ها</h1></header><div id="app"></div></main>
+<script type="module">
+import {TASK_TYPES,statusView,eventLabel,createRequestCenterApi,createRequestCenter} from './request-center.js';
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const c=createRequestCenter({api:createRequestCenterApi({}),onChange:render});
+const typeLabel=k=>(TASK_TYPES.find(([x])=>x===k)||[k,'درخواست'])[1],msg=e=>e?`<p class="alert danger" role="alert">${esc(e.message)}</p>`:'';
+function render(s){
+ let h='';
+ if(s.loading&&!s.sites.length)h='<p class="card pad">بارگذاری…</p>';
+ else if(!s.sites.length&&s.error)h=`<div class="card pad">${msg(s.error)}<button data-act="retry" class="btn primary">تلاش دوباره</button></div>`;
+ else if(!s.sites.length)h='<div class="card pad">هنوز سایتی نساخته‌اید.</div>';
+ else{
+  h+=`<label for="site">سایت</label><select id="site" class="input">${s.sites.map(x=>`<option value="${esc(x.id)}"${x.id===s.siteId?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
+  if(s.error&&s.view!=='new')h+=msg(s.error);
+  if(s.view==='list'){
+   h+='<div class="row between"><h2 class="h2">درخواست‌های این سایت</h2><button data-act="new" class="btn primary">ثبت درخواست جدید</button></div>';
+   if(s.loading)h+='<p>بارگذاری…</p>';
+   else if(!s.tasks.length&&!s.error)h+='<p>درخواستی ثبت نشده است.</p>';
+   else h+=s.tasks.map(t=>`<article class="card pad"><div class="row between"><b>${typeLabel(t.task_type)}</b><span class="badge">${statusView(t.status).label}</span></div><button class="btn" data-open="${esc(t.id)}">جزئیات</button></article>`).join('');
+  }
+  if(s.view==='new')h+=`<section class="card pad"><h2 class="h2">ثبت درخواست جدید</h2>${s.correcting?'<p>درخواست اصلاح تازه است.</p>':''}<p>این فرم گفت‌وگوی مستقیم نیست.</p><label for="text">چه چیزی عوض شود؟</label><textarea id="text" class="input" rows="4" maxlength="8000" aria-required="true" aria-invalid="${!!s.errors.request_text}" aria-describedby="${s.errors.request_text?'text-err':''}">${esc(s.draft.request_text)}</textarea>${s.errors.request_text?`<p id="text-err" class="err" role="alert">${esc(s.errors.request_text)}</p>`:''}<p id="type-label">نوع درخواست</p><div role="group" aria-labelledby="type-label">${TASK_TYPES.map(([k,l])=>`<button aria-pressed="${s.draft.task_type===k}" class="choice${s.draft.task_type===k?' on':''}" data-type="${k}">${l}</button>`).join(' ')}</div>${msg(s.error)}<div class="row"><button data-act="submit" class="btn primary"${s.pending?' disabled':''}>${s.pending?'در حال ثبت…':'ثبت درخواست'}</button><button data-act="cancel" class="btn"${s.pending?' disabled':''}>انصراف</button></div></section>`;
+  if(s.view==='detail'){
+   h+='<button data-act="back" class="btn">بازگشت</button>';
+   if(s.loading)h+='<p>بارگذاری…</p>';
+   else if(s.task)h+=`<div class="card pad"><div class="row between"><b>${typeLabel(s.task.task_type)}</b><span class="badge">${statusView(s.task.status).label}</span></div><p style="white-space:pre-wrap">${esc(s.task.request_text||'متن درخواست در این نما در دسترس نیست.')}</p><p>لغو درخواست ثبت‌شده ممکن نیست؛ درخواست اصلاح ثبت کنید.</p><button data-act="correct" class="btn primary">درخواست اصلاح</button></div><div class="card pad"><h2 class="h2">تاریخچه وضعیت</h2>${s.events.length?s.events.map(e=>`<div class="ev">${eventLabel(e)}</div>`).join(''):'<p>رویدادی ثبت نشده است.</p>'}</div>`;
+  }
+ }
+ $('#app').innerHTML=h;
+}
+$('#app').addEventListener('input',e=>{if(e.target.id==='text')c.setText(e.target.value,false);});
+$('#app').addEventListener('change',e=>{if(e.target.id==='site')c.selectSite(e.target.value);});
+$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.act;if(a==='retry')c.loadSites();if(a==='new')c.newRequest();if(b.dataset.open)c.openTask(b.dataset.open);if(a==='back')c.cancelDraft();if(b.dataset.type)c.setType(b.dataset.type);if(a==='submit')c.submit();if(a==='cancel')c.cancelDraft();if(a==='correct')c.newRequest(true);});
+const wanted=new URLSearchParams(location.search).get('id')||'';
+render(c.getState());
+c.loadSites().then(()=>{const s=c.getState();if(wanted&&s.sites.some(x=>x.id===wanted)&&s.siteId!==wanted)return c.selectSite(wanted);}).then(()=>render(c.getState()));
+</script>
+</body>
+</html>

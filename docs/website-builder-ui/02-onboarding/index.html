@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شروع و ساخت سایت — چابک‌ساز</title>
+<link rel="stylesheet" href="../design-system.css">
+<style>
+.main{min-width:0}.type{width:100%;text-align:start;align-items:flex-start;cursor:pointer;font:inherit;color:inherit}.type.on{border-color:var(--br);background:var(--bs);box-shadow:0 0 0 1px var(--br)}
+label{display:block;font-weight:700;margin:14px 0 6px;font-size:14px}textarea.input{min-height:120px;resize:vertical}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.chips .btn{min-height:32px;padding:4px 12px;font-size:12.5px}.req{display:inline-flex;gap:4px;align-items:center}.req button{border:0;background:none;color:var(--dg);font-weight:700;cursor:pointer;padding:0 2px}
+.sum>div{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--ln)}.sum>div:last-child{border:0}.sum span{color:var(--mu);font-size:13px}.sum b{font-weight:600;overflow-wrap:anywhere}
+.okmark{width:54px;height:54px;border-radius:50%;background:var(--oks);color:var(--ok);display:grid;place-items:center;font-size:26px;margin:0 auto 10px}
+.hero.cta{text-align:center;padding:34px 20px}.hero.cta .lead{margin-inline:auto}.hero.cta .row{justify-content:center}
+@media(max-width:480px){.crumb{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+<a class="brand" href="../01-dashboard/index.html"><span class="logo" aria-hidden="true">چ</span><span>چابک‌ساز</span></a>
+<nav class="snav" aria-label="ناوبری اصلی"><a href="../01-dashboard/index.html">داشبورد</a><a href="#start" aria-current="page">ساخت سایت</a></nav>
+<div class="sfoot">نمونه رابط کاربری<br>بدون اتصال به سرور</div>
+</aside>
+<div class="main">
+<header class="top"><nav class="crumb" aria-label="مسیر صفحه"><a href="../01-dashboard/index.html">داشبورد</a><span aria-hidden="true">/</span><b>ساخت سایت</b></nav><div class="topact"><span class="badge">نمونه طراحی</span></div></header>
+<div class="demo" role="note"><span class="tag">نمونه</span><span>بدون ارسال واقعی و داده واقعی.</span></div>
+<main class="wrap" id="app" tabindex="-1"></main>
+<p class="muted" style="text-align:center">اطلاعات فقط در همین صفحه می‌ماند.</p>
+</div>
+</div>
+<script>
+let step=0,err='',d={type:'',name:'',field:'',desc:'',reqs:[]};
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const T={corporate:['قالب شرکتی','معرفی خدمات و شرکت'],catalog:['قالب کاتالوگ','معرفی و دسته‌بندی محصولات'],store:['فروشگاه ساده','صفحه محصول و سبد خرید']};
+const H=['صفحه تماس','گالری تصاویر','فرم سفارش'];
+const HEAD=(e,t,l)=>`<div><p class="eyebrow">${e}</p><h1 class="h1" style="margin:6px 0 4px">${t}</h1>${l?`<p class="lead">${l}</p>`:''}</div>`;
+const ERR=()=>err?`<div class="alert danger" role="alert"><span>${err}</span></div>`:'';
+const NAV=(next,back,label='ادامه')=>`<div class="row">${back?`<button class="btn" data-back="${back}">بازگشت</button>`:''}<button class="btn primary" data-${next}>${label}</button></div>`;
+function save(){
+const n=$('#name'),f=$('#field'),t=$('#desc'),r=$('#reqin');
+if(n)d.name=n.value.trim();if(f)d.field=f.value.trim();if(t)d.desc=t.value.trim();
+if(r&&r.value.trim()&&!d.reqs.includes(r.value.trim()))d.reqs.push(r.value.trim());
+}
+function render(){
+let h='';
+if(step===0)h=`<section class="hero cta"><span class="badge">مرحله شروع</span><h1 class="h1" style="margin:10px 0 6px">سایت‌ساز چابک‌ساز</h1><p class="lead">در چند مرحله بگویید چه سایتی می‌خواهید.</p><div class="row" style="margin-top:18px"><button class="btn primary" data-start>شروع ساخت سایت</button></div><div class="alert" style="text-align:start;margin-top:18px"><span class="badge warn">نمونه طراحی</span><span>این صفحه نمونه است و درخواست واقعی نمی‌فرستد.</span></div></section>`;
+if(step===1)h=`<div class="stack">${HEAD('مرحله ۱ از ۳','نوع سایت را انتخاب کنید','یک قالب پایه انتخاب کنید؛ همه گزینه‌ها نمایشی‌اند.')}<div class="grid">${Object.entries(T).map(([k,v])=>`<button class="card site type${d.type===k?' on':''}" data-type="${k}" aria-pressed="${d.type===k}"><b class="nm">${v[0]}</b><span class="muted">${v[1]}</span><span class="badge${d.type===k?'':' warn'}">${d.type===k?'انتخاب‌شده':'انتخاب'}</span></button>`).join('')}</div>${ERR()}${NAV('next-type','', 'مرحله بعد')}</div>`;
+if(step===2)h=`<div class="stack">${HEAD('مرحله ۲ از ۳','اطلاعات کسب‌وکار و درخواست','فقط اطلاعات ضروری را وارد کنید.')}<div class="card pad">
+<label for="name">نام کسب‌وکار *</label><input class="input" id="name" value="${esc(d.name)}" placeholder="مثال: نام کسب‌وکار شما">
+<label for="field">حوزه فعالیت</label><input class="input" id="field" value="${esc(d.field)}" placeholder="مثال: خدمات، آموزش یا محصول">
+<label for="desc">شرح درخواست *</label><textarea class="input" id="desc" placeholder="هدف سایت، صفحات اصلی و نیازهای خاص را بنویسید">${esc(d.desc)}</textarea>
+<div class="chips">${H.map(x=>`<button class="btn subtle" data-hint="${x}">${x}</button>`).join('')}</div>
+<label for="reqin">افزودن نیازمندی</label><input class="input" id="reqin" placeholder="نیازمندی جدید و Enter">
+<div class="chips">${d.reqs.map((x,i)=>`<span class="badge req">${esc(x)} <button type="button" data-del="${i}" aria-label="حذف نیازمندی">×</button></span>`).join('')}</div>
+</div>${ERR()}${NAV('next-form','1')}</div>`;
+if(step===3)h=`<div class="stack">${HEAD('مرحله ۳ از ۳','مرور درخواست','')}<div class="card pad sum">
+<div><span>نوع سایت</span><b>${T[d.type]?T[d.type][0]:'انتخاب نشده'}</b></div>
+<div><span>نام کسب‌وکار</span><b>${esc(d.name)||'وارد نشده'}</b></div>
+<div><span>حوزه فعالیت</span><b>${esc(d.field)||'وارد نشده'}</b></div>
+<div><span>شرح درخواست</span><b>${esc(d.desc)||'وارد نشده'}</b></div>
+<div><span>نیازمندی‌ها</span><b>${d.reqs.length?d.reqs.map(esc).join('، '):'نیازمندی اضافه نشده'}</b></div></div>
+<div class="alert"><span class="badge warn">تأیید نمایشی</span><span>این فقط تأیید نمایشی است؛ هیچ درخواست واقعی برای ایجنت ارسال نمی‌شود.</span></div>${NAV('submit','2','تأیید نمایشی')}</div>`;
+if(step===4)h=`<div class="card empty"><div class="okmark" aria-hidden="true">✓</div><h2 class="h2">درخواست نمایشی ثبت شد</h2><p>این نتیجه فقط در همین نمونه نمایش داده می‌شود. هیچ درخواست واقعی ارسال نشد و هیچ سایتی ساخته نشد.</p><button class="btn primary" data-reset>شروع دوباره</button></div>`;
+$('#app').innerHTML=h;
+}
+document.addEventListener('click',e=>{
+const b=e.target.closest('button');if(!b)return;
+if(b.dataset.start){step=1;err='';render()}
+if(b.dataset.type){save();d.type=b.dataset.type;err='';render()}
+if(b.dataset.nextType){save();if(!d.type){err='یک نوع سایت را انتخاب کنید.';render()}else{step=2;err='';render()}}
+if(b.dataset.hint){save();if(!d.reqs.includes(b.dataset.hint))d.reqs.push(b.dataset.hint);render()}
+if(b.dataset.del){save();d.reqs.splice(+b.dataset.del,1);render()}
+if(b.dataset.nextForm){save();if(!d.name){err='نام کسب‌وکار را وارد کنید.'}else if(d.desc.length<5){err='شرح درخواست را کمی کامل‌تر بنویسید.'}else{err='';step=3}render()}
+if(b.dataset.back){save();step=+b.dataset.back;err='';render()}
+if(b.dataset.submit){save();step=4;render()}
+if(b.dataset.reset){step=0;err='';d={type:'',name:'',field:'',desc:'',reqs:[]};render()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='reqin'){e.preventDefault();save();const r=$('#reqin');if(r)r.value='';render()}});
+render();
+</script>
+</body>
+</html>

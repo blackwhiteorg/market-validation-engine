@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 720" role="img" aria-label="فضای مدیریت سایت — نمای موبایل">
+<style>text{font-family:Tahoma,sans-serif;direction:rtl}.m{fill:#5b6b7f;font-size:11px}.w{fill:#fff}.t{fill:#17202b}.e{text-anchor:end}.c{text-anchor:middle}.s{stroke:#dbe3ec;stroke-width:1.2;fill:#fff}</style>
+<rect width="420" height="720" fill="#f4f6f9"/>
+<rect x="12" y="12" width="396" height="696" rx="16" fill="#fff"/>
+<rect x="12" y="12" width="396" height="54" rx="16" fill="#0b2545"/>
+<text x="390" y="44" class="w e" font-size="15" font-weight="700">سایت نمونه</text>
+<text x="30" y="43" class="w" font-size="10" opacity=".85">نمونه طراحی</text>
+<rect x="28" y="80" width="364" height="176" rx="10" fill="#f7f9fc" stroke="#dbe3ec"/>
+<g class="c" font-size="10"><text x="120" y="98" class="m">موبایل</text><text x="180" y="98" class="m">تبلت</text><text x="240" y="98" class="t" font-weight="700">دسکتاپ</text></g>
+<rect x="52" y="112" width="316" height="126" rx="8" fill="#fff" stroke="#dbe3ec"/>
+<rect x="52" y="112" width="316" height="28" fill="#eef4fa"/><rect x="336" y="120" width="20" height="10" rx="3" fill="#0b2545"/>
+<rect x="232" y="156" width="112" height="66" rx="6" fill="#d9e8f2"/>
+<g class="e"><text x="332" y="174" class="t" font-size="12" font-weight="700">عنوان نمونه</text><text x="332" y="190" class="m" font-size="9">متن جایگزین</text></g>
+<text x="390" y="284" class="t e" font-size="13" font-weight="700">درخواست تغییر</text>
+<rect x="28" y="296" width="364" height="72" rx="8" class="s"/>
+<text x="380" y="322" class="m e">متن درخواست نمونه طراحی را اینجا بنویسید</text>
+<rect x="272" y="378" width="120" height="30" rx="7" fill="#0e7c86"/><text x="332" y="398" class="w c" font-size="10">ثبت درخواست (نمایشی)</text>
+<text x="390" y="442" class="t e" font-size="13" font-weight="700">صفحات و بخش‌ها</text>
+<g class="s"><rect x="28" y="454" width="364" height="38" rx="8"/><rect x="28" y="500" width="364" height="38" rx="8"/><rect x="28" y="546" width="364" height="38" rx="8"/></g>
+<g class="t e" font-size="12"><text x="378" y="478">صفحه اصلی</text><text x="378" y="524">درباره ما</text><text x="378" y="570">تماس</text></g>
+<text x="390" y="614" class="t e" font-size="13" font-weight="700">نسخه‌ها</text>
+<g class="m e"><text x="378" y="640">نسخه ۳ — فعال (نمایشی)</text><text x="378" y="662">نسخه ۲ — قبلی</text></g>
+<rect x="28" y="676" width="170" height="24" rx="6" fill="#fff7e0" stroke="#d9a400" stroke-dasharray="4 3"/>
+<text x="110" y="692" class="e" fill="#6b5200" font-size="9">داده طراحی؛ انتشار واقعی غیرفعال</text>
+</svg>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>داشبورد — چابک‌ساز</title>
+<link rel="stylesheet" href="../design-system.css">
+<style>
+.main{min-width:0}.dm{display:none}body:has(#dm:checked) .dm{display:block}body:has(#dm:checked) .nd{display:none}
+.menu{inset-inline-start:auto;inset-inline-end:0}.toolbar select{width:auto;flex:0 0 auto}
+@media(max-width:480px){.crumb{display:none}.demo{padding:7px 12px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+<a class="brand" href="#dashboard"><span class="logo" aria-hidden="true">چ</span><span>چابک‌ساز</span></a>
+<nav class="snav" aria-label="ناوبری اصلی"><a href="#dashboard" data-nav="dashboard">داشبورد</a><a href="#sites" data-nav="sites">سایت‌های من</a><a href="#new" data-nav="new">ساخت سایت</a></nav>
+<div class="sfoot">نمونه رابط کاربری<br>بدون اتصال به سرور</div>
+</aside>
+<div class="main">
+<header class="top">
+<nav class="crumb" id="bc" aria-label="مسیر صفحه"></nav>
+<div class="topact"><a class="btn primary" href="#new">ساخت سایت</a><div class="mw"><button class="avatar" id="ab" aria-expanded="false" aria-haspopup="true" aria-label="منوی حساب">م</button><div class="menu" id="am" hidden><button disabled>پروفایل</button><button disabled>تنظیمات</button><button disabled>خروج</button><p class="hint">در نمونه غیرفعال است.</p></div></div></div>
+</header>
+<div class="demo" role="note"><span class="tag">نمونه</span><span>بدون داده واقعی.</span><label><input type="checkbox" id="dm"> داده طراحی</label><nav aria-label="نماها"><a href="#dashboard">داشبورد</a><a href="#new">ساخت سایت</a><a href="#loading">بارگذاری</a><a href="#error">خطا</a></nav></div>
+<main class="wrap" id="v" tabindex="-1"></main>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id),V=$('v'),BC=$('bc');
+const NEW='<a class="btn primary" href="#new">ساخت سایت</a>';
+const BANNER='<div class="alert"><span class="badge warn">داده طراحی</span><span>داده غیرواقعی برای بازبینی ظاهر.</span></div>';
+const CARD='<article class="card site" data-st="draft"><div class="row between"><h3 class="nm">سایت نمونه (داده طراحی)</h3><span class="badge warn">پیش‌نویس</span></div><p class="muted">سایت شرکتی · ۲ روز پیش</p><div class="row"><button class="btn" disabled>باز کردن</button><button class="btn" disabled>پیش‌نمایش</button></div></article>';
+const EMPTY=(t,p)=>'<div class="card empty"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="4" y="6" width="28" height="24" rx="7" fill="#e9efff"/></svg><h3 class="h2">'+t+'</h3><p>'+p+'</p>'+NEW+'</div>';
+const H=(e,t,l)=>'<div><p class="eyebrow">'+e+'</p><h1 class="h1" style="margin:6px 0 4px">'+t+'</h1><p class="lead">'+l+'</p></div>';
+function dash(){
+return '<div class="stack"><section class="hero"><p class="eyebrow">مرکز کنترل</p><h1 class="h1" style="margin:6px 0 4px">داشبورد</h1><p class="lead">وضعیت سایت‌ها.</p><div class="row" style="margin-top:16px">'+NEW+'<a class="btn" href="#sites">سایت‌های من</a></div></section><section><h2 class="h2" style="margin-bottom:12px">سایت‌های شما</h2><div class="dm">'+BANNER+'<div class="grid">'+CARD+'</div></div><div class="nd">'+EMPTY('هنوز سایتی نساخته‌اید','با یک توضیح کوتاه از کسب‌وکارتان شروع کنید.')+'</div></section><section><h2 class="h2" style="margin-bottom:12px">فعالیت‌ها</h2><div class="card activity"><span class="dot" aria-hidden="true"></span><p class="muted">فعالیتی ثبت نشده است.</p></div></section></div>';
+}
+function sites(){
+return '<div class="stack">'+H('مدیریت','سایت‌های من','جست‌وجو و فیلتر نمایشی.')+'<div class="toolbar"><input class="input search" type="search" id="q" placeholder="جست‌وجو" aria-label="جست‌وجوی نام سایت"><select class="input" id="fl" aria-label="فیلتر وضعیت"><option value="all">همه وضعیت‌ها</option><option value="draft">پیش‌نویس</option><option value="review">آماده بازبینی</option><option value="live">منتشرشده</option></select></div><div class="dm">'+BANNER+'<div class="grid">'+CARD+'</div><div class="card empty" id="nr" hidden><h3 class="h2">نتیجه‌ای پیدا نشد</h3><p>عبارت جست‌وجو یا فیلتر را تغییر دهید.</p></div></div><div class="nd">'+EMPTY('هنوز سایتی نساخته‌اید','فهرست سایت‌ها اینجا نمایش داده می‌شود.')+'</div></div>';
+}
+function nw(){
+return '<div class="stack">'+H('شروع','ساخت سایت','در نمونه رابط غیرفعال است.')+'<div class="card pad"><div class="alert"><span class="badge warn">غیرفعال</span><span>در محصول واقعی: انتخاب نوع سایت، نوشتن نیاز، سپس ساخت سایت.</span></div><div class="row" style="margin-top:16px"><button class="btn primary" disabled>شروع ساخت</button><a class="btn" href="#dashboard">بازگشت به داشبورد</a></div></div></div>';
+}
+function load(){
+return '<div class="stack"><h1 class="h1">داشبورد</h1><div class="card pad" aria-busy="true" aria-live="polite"><div class="skel" style="width:38%"></div><div class="skel" style="width:64%"></div><div class="skel skbox"></div></div></div>';
+}
+function err(){
+return '<div class="stack"><h1 class="h1">داشبورد</h1><div class="alert danger" role="alert"><div><h2 class="h2">بارگذاری ناموفق بود</h2><p>اتصال برقرار نشد.</p><button class="btn" data-go="dashboard" style="margin-top:12px">تلاش دوباره</button></div></div></div>';
+}
+const R={dashboard:dash,sites:sites,new:nw,loading:load,error:err};
+function bind(){
+const q=$('q'),f=$('fl'),nr=$('nr');
+if(!q)return;
+const run=()=>{const t=q.value.trim(),v=f.value;let n=0;document.querySelectorAll('.site').forEach(c=>{const ok=(!t||c.textContent.includes(t))&&(v=='all'||c.dataset.st==v);c.hidden=!ok;if(ok)n++});nr.hidden=n>0};
+q.addEventListener('input',run);f.addEventListener('change',run);
+}
+function render(){
+const k=(location.hash||'#dashboard').slice(1),L={dashboard:'داشبورد',sites:'سایت‌های من',new:'ساخت سایت',loading:'بارگذاری',error:'خطا'},t=L[k]||L.dashboard;
+V.innerHTML=(R[k]||dash)();
+BC.innerHTML=k=='dashboard'?'<b>'+t+'</b>':'<a href="#dashboard">'+L.dashboard+'</a> / <b>'+t+'</b>';
+document.querySelectorAll('.snav a').forEach(a=>{if(a.dataset.nav==k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+document.querySelectorAll('.demo nav a').forEach(a=>{if(a.getAttribute('href')=='#'+k)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+bind();
+}
+const ab=$('ab'),am=$('am');
+ab.addEventListener('click',()=>{const o=am.hidden;am.hidden=!o;ab.setAttribute('aria-expanded',String(o))});
+document.addEventListener('click',e=>{
+const g=e.target.closest('[data-go]');
+if(g){location.hash='#'+g.dataset.go;return}
+if(!e.target.closest('.mw')){am.hidden=true;ab.setAttribute('aria-expanded','false')}
+});
+window.addEventListener('hashchange',render);
+render();
+</script>
+</body>
+</html>
