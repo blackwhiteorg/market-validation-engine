@@ -1,6 +1,6 @@
 # وضعیت اجرایی سایت‌ساز
 
-آخرین به‌روزرسانی: 2026-12-17
+آخرین به‌روزرسانی: 2026-12-18 (به‌هنگام‌سازی وضعیت با شواهد ممیزی #823؛ GitHub Issues مرجع نهایی وضعیت است)
 
 ## وضعیت کلان واقعی
 
@@ -10,16 +10,16 @@
 | مسیر توسعه کد BUILDER | خودادغام پس از تست | `.github/agent-apply-allowlist.json` مسیر `website-builder/**` را در `auto` قرار داده است؛ تغییرات فقط پس از اعتبارسنجی فایل‌ها و تست‌ها خودکار Merge می‌شوند. مسیرهای Gateway، Migration، Skill و Workflow همچنان محافظت‌شده‌اند. |
 | UI Prototype | موجود؛ چند بخش بازطراحی شده | پنج صفحه ایستا در `docs/website-builder-ui/`; Prototypeهای ایستا موجودند؛ وضعیت هر بهبود بصری فقط بر اساس Issue مربوط بررسی شود |
 | API اولیه | ادغام‌شده؛ هنوز ناقص | PR #320 در 2026-12-16 ساعت 09:42 UTC در `main` ادغام شد؛ این فقط برش اولیه API است و به معنی تکمیل کل API یا اتصال Production نیست. |
-| وضعیت PR #320 | ادغام‌شده | تغییرات اولیه API در `main` موجود است؛ Store همچنان memory-only است و باید با D1 پایدار جایگزین/متصل شود. |
-| ذخیره‌سازی پایدار سایت‌ها | انجام‌نشده | `website-builder/src/store.mjs` هنوز adapter حافظه‌ای دارد؛ Issue #340 برای D1 و persistence پس از رفع پیش‌نیازها آماده Claim شده است. دیتابیس واقعی سایت‌ساز هنوز ساخته یا متصل نشده است. |
-| Auth و ownership واقعی | بخشی از کد موجود؛ اتصال کامل تأییدنشده | Issue #413 برای adapter HTTP/Worker و D1 احراز هویت آماده Claim است؛ وجود adapter به معنی اتصال Worker اجرایی یا آزمون واقعی چندمستاجری نیست. |
-| Renderer و سه قالب | ناقص | schema/registry پایه موجود است؛ قالب‌های تولیدی شرکتی و کاتالوگ در #348 آزاد شده‌اند. قالب فروشگاه و آزمون پذیرش هنوز تکمیل نشده‌اند. |
-| پنل واقعی متصل به API | هنوز پیاده‌سازی و پذیرش نشده | Prototype ایستا با پنل تولیدی متصل به API متفاوت است |
-| Gateway/Skill bridge | بخش‌هایی آماده؛ یکپارچه‌سازی نهایی باز | adapter خصوصی و publisherهای مرتبط موجودند؛ #359 برای اتصال واقعی BUILDER به همان Gateway/Skill آزاد شده است. هیچ Gateway یا Skill دومی ساخته نمی‌شود. |
-| Preview، approval، publish و rollback | طراحی‌شده؛ پیاده‌سازی تأییدنشده | تست واقعی release هنوز لازم است |
-| Export، backup و restore | قرارداد طراحی‌شده؛ اجرای واقعی تأییدنشده | تست round-trip و restore آزمایشگاهی لازم است |
+| وضعیت PR #320 | ادغام‌شده | تغییرات اولیه API در `main` موجود است؛ `src/store.mjs` پیاده‌سازی حافظه‌ای برای تست/دمو است و مسیر D1 در Worker از `src/d1-hybrid-store.mjs` استفاده می‌کند. |
+| ذخیره‌سازی پایدار سایت‌ها | کد D1 موجود؛ استقرار واقعی انجام‌نشده | Issue #340 بسته شده (`status:done`)؛ adapterهای `website-builder/src/d1-store.mjs`، `d1-hybrid-store.mjs` و `d1-release-store.mjs` و Migrationهای `website-builder/migrations/` در `main` هستند و تست‌های `d1-store.test.mjs`، `d1-release-pipeline.test.mjs` و `worker-d1-serving.test.mjs` پاس می‌شوند. دیتابیس D1 واقعی در Cloudflare ساخته/متصل نشده است. |
+| Auth و ownership واقعی | کد adapter موجود؛ پذیرش واقعی تأییدنشده | Issue #413 بسته شده با `status:unverified`؛ `website-builder/src/auth-http-adapter.mjs` و تست‌های آن موجودند، اما اتصال Worker اجرایی و آزمون چندمستاجری واقعی تأیید نشده است. |
+| Renderer و سه قالب | کد هر سه archetype موجود؛ پذیرش زنده انجام‌نشده | Issue #348 بسته شده (`status:done`)؛ `website-builder/renderer/templates.py` هر سه archetype شرکتی، کاتالوگ و فروشگاه را پشتیبانی می‌کند و تست `renderer-multi-site-acceptance.test.mjs` پاس می‌شود؛ پذیرش روی محیط مستقر انجام نشده است. |
+| پنل واقعی متصل به API | کد پنل موجود؛ اتصال و پذیرش زنده تأییدنشده | فایل‌های `website-builder/panel/` در `main` موجودند، اما Edge Function `website-builder-api` در محیط زنده 404 است و اتصال پنل به API مستقر تأیید نشده است. |
+| Gateway/Skill bridge | کد bridge موجود؛ اتصال زنده تأییدنشده | adapter خصوصی و publisherهای مرتبط موجودند؛ #359 بسته شده (`status:done`) و `website-builder/src/gateway-bridge.mjs` در `main` است؛ اتصال سرتاسری زنده در محیط مستقر هنوز تأیید نشده است. هیچ Gateway یا Skill دومی ساخته نمی‌شود. |
+| Preview، approval، publish و rollback | کد سرویس‌ها و تست آفلاین موجود؛ اجرای واقعی تأییدنشده | سرویس‌های `release-service.mjs`، `publish-service.mjs` و `rollback-service.mjs` و تست‌های آفلاین مانند `d1-release-pipeline.test.mjs` پاس می‌شوند؛ تست واقعی release روی محیط مستقر انجام نشده است. |
+| Export، backup و restore | کد و تست آفلاین موجود؛ بازیابی واقعی تأییدنشده | اسکریپت‌های `website-builder/export/` و `website-builder/backup/` و تست‌های `test_site_export.py`، `test_backup*.py` موجودند؛ اجرای round-trip و restore روی داده واقعی انجام نشده است. |
 | E2E و pilot واقعی | انجام‌نشده | نیازمند تکمیل فازها و رضایت داوطلب |
-| Worker اجرایی و پیکربندی Deploy | هنوز وجود ندارد | در شاخه اصلی `wrangler.toml`/Worker entrypoint و Workflow استقرار سایت‌ساز مشاهده نشده است؛ کد API به runtime اجرایی متصل نیست. |
+| Worker اجرایی و پیکربندی Deploy | کد Worker موجود؛ Deploy انجام‌نشده | `website-builder/src/worker.mjs` و `website-builder/wrangler.toml.example` در `main` موجودند و تست `worker-entrypoint.test.mjs` پاس می‌شود؛ `wrangler.toml` واقعی، D1 ساخته‌شده و Workflow استقرار وجود ندارند و API به runtime واقعی متصل نیست. |
 | Cloudflare | فقط دسترسی خواندنی قبلی تأیید شده | Workers Scripts و D1 Metadata در preflight قبلی HTTP 200؛ این دسترسی مجوز ساخت منابع یا DNS نیست |
 | هزینه و زیرساخت | بدون هزینه/منبع جدید | Worker، D1، Storage، DNS، سرویس پولی یا production deployment جدید در این عملیات ساخته/تغییر نشده است |
 
