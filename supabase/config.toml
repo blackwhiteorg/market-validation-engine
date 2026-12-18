@@ -1,5 +1,12 @@
 project_id = "hypvkvewzzbwnqoqokdx"
 
+[auth]
+site_url = "https://blackwhiteorg.github.io/market-validation-engine/website-builder/panel/"
+additional_redirect_urls = [
+  "https://blackwhiteorg.github.io/market-validation-engine/website-builder/panel/**",
+  "http://localhost:3000/**"
+]
+
 [functions.agent-gateway]
 verify_jwt = false
 
