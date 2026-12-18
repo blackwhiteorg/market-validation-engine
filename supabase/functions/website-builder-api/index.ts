@@ -263,7 +263,7 @@ Deno.serve(async (req) => {
   const site = Array.isArray(siteRes.data) ? siteRes.data[0] : null;
   if (!site) return err(req, 404, "not_found", "not found");
   if (parts.length === 2) {
-    if (method === "GET") return json(req, 200, { ok: true, site });
+    if (method === "GET") return json(req, 200, { ok: true, site: { ...site, role } });
     if (method === "PATCH") {
       if (role !== "owner" && role !== "editor") return err(req, 403, "forbidden", "forbidden");
       return handleSitePatch(req, siteId, token);

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
+import { createWorkspaceApi, createWorkspaceController } from '../website-builder/panel/site-workspace.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API_PATH = path.join(ROOT, 'supabase/functions/website-builder-api/index.ts');
@@ -50,7 +51,11 @@ globalThis.fetch = async (url, init = {}) => {
     const q = new URL(u);
     const sid = (q.searchParams.get('id') || '').replace(/^eq\./, '');
     const site = state.sites[sid];
-    if (method === 'GET') return rep(200, site ? [site] : []);
+    if (method === 'GET') {
+      const sel = q.searchParams.get('select');
+      const row = site && sel ? Object.fromEntries(sel.split(',').filter((k) => k in site).map((k) => [k, site[k]])) : site;
+      return rep(200, row ? [row] : []);
+    }
     if (method === 'PATCH') {
       const body = JSON.parse(String(init.body || '{}'));
       state.patches.push({ sid, body, headers });
@@ -143,6 +148,54 @@ test('missing or invalid token gets 401 and sensitive values do not leak', async
   }
   assert.equal(state.patches.length, 0);
   assert.equal(state.sites[SITE_A].status, 'draft');
+});
+
+test('GET /sites/:id returns active member role for owner, editor and viewer', async () => {
+  reset();
+  for (const [token, role] of [['tok-a', 'owner'], ['tok-editor', 'editor'], ['tok-viewer', 'viewer']]) {
+    const res = await call('GET', `/sites/${SITE_A}`, token);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.site.id, SITE_A);
+    assert.equal(data.site.role, role);
+    assert.equal(data.site.owner_id, undefined);
+    assert.equal(data.site.public_slug, 'site-a-test');
+    assert.equal(Object.keys(data.site).sort().join(','), 'created_at,id,name,public_slug,role,site_type,status,updated_at');
+  }
+  for (const token of ['tok-b', null, 'bad-token']) {
+    const res = await call('GET', `/sites/${SITE_A}`, token);
+    assert.equal(res.status, token === 'tok-b' ? 404 : 401);
+    const text = await res.text();
+    assert.equal(text.includes('anon-test-key'), false);
+    assert.equal(text.includes('site-a-test'), false);
+  }
+  const missing = await call('GET', `/sites/${SITE_MISSING}`, 'tok-a');
+  assert.equal(missing.status, 404);
+});
+
+test('site-workspace canEdit follows the real GET /sites/:id role response', async () => {
+  reset();
+  const apiFor = (token) => createWorkspaceApi({
+    baseUrl: 'https://edge.test',
+    auth: { apiHeaders: () => ({ Authorization: 'Bearer ' + token }) },
+    fetchImpl: async (url, init = {}) => {
+      const u = new URL(String(url));
+      if (u.pathname === `/sites/${SITE_A}` && (init.method || 'GET') === 'GET') {
+        return handler(new Request('https://edge.test' + u.pathname, { method: 'GET', headers: init.headers }));
+      }
+      if (u.pathname.endsWith('/settings')) return Response.json({ ok: true, settings: { settings_json: {}, version: 1 } });
+      if (u.pathname.endsWith('/pages') || u.pathname.endsWith('/tasks')) return Response.json({ ok: true, data: [], page: { has_more: false } });
+      return Response.json({}, { status: 404 });
+    },
+  });
+  for (const [token, role, canEdit] of [['tok-a', 'owner', true], ['tok-editor', 'editor', true], ['tok-viewer', 'viewer', false]]) {
+    const controller = createWorkspaceController({ api: apiFor(token) });
+    const st = await controller.load(SITE_A);
+    assert.equal(st.phase, 'ready');
+    assert.equal(st.site.role, role);
+    assert.equal(st.canEdit, canEdit);
+  }
 });
 
 test('invalid payload or immutable fields get 422 and never change ownership or slug', async () => {
