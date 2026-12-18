@@ -22,7 +22,7 @@ const TY={corporate:'سایت شرکتی',catalog:'کاتالوگ محصولات
 const DT=new Intl.DateTimeFormat('fa-IR',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}),fmt=v=>{const d=new Date(v);return isNaN(d)?'':DT.format(d);};
 const q=new URLSearchParams(location.search),sid=q.get('id')||'',rid=q.get('release')||'';
 const apiBase=$('meta[name="website-builder-api-base"]')?.content?.trim()||'/functions/v1/website-builder-api';
-const c=createWorkspaceController({api:createWorkspaceApi({baseUrl:apiBase}),releaseId:rid,onChange:render});
+const c=createWorkspaceController({api:createWorkspaceApi({baseUrl:apiBase}),releaseId:rid,onChange:render,confirm:m=>window.confirm(m)});
 const alertMsg=m=>`<div class="alert danger" role="alert">${esc(m)}</div>`;
 function secView(sec,ok,empty,gone){if(!sec)return '';if(sec.state==='error')return alertMsg(sec.message||'بارگذاری نشد.');return sec.state==='unavailable'?`<p class="muted">${gone}</p>`:(ok||`<p class="muted">${empty}</p>`);}
 function render(s){
@@ -32,6 +32,8 @@ function render(s){
  else {
   const site=s.site,ws=s.workspace,tpl=TEMPLATES.find(t=>t.template_id===ws?.settings?.values?.template_id),pg=s.sections.pages;
   const dl=buildDelivery({site:s.site,tasks:s.tasks||[]});
+  const dis=s.updateBusy?' disabled':'',canActivate=site.status!=='active',canArchive=site.status!=='archived';
+  const manageHtml=s.canEdit?`<section class="card pad" id="manage-section"><h2 class="h2">مدیریت سایت</h2>${s.updateError?alertMsg(s.updateError.message):''}${s.updateNotice?`<p role="status">${esc(s.updateNotice)}</p>`:''}<div class="row" style="margin-top:10px;align-items:flex-end"><label for="site-name">نام سایت</label><input id="site-name" name="site-name" type="text" maxlength="80" value="${esc(site.name)}"${dis}><button id="save-name" class="btn primary" type="button"${dis}>ذخیره نام</button></div><div class="row" style="margin-top:10px">${canActivate?`<button id="activate-site" class="btn primary" type="button"${dis}>فعال‌سازی سایت</button>`:''}${canArchive?`<button id="archive-site" class="btn" type="button"${dis}>بایگانی سایت</button>`:''}</div></section>`:'';
   const deliveryHtml=`<section class="card pad" id="delivery-section"><h2 class="h2">تحویل سایت</h2><p><span class="badge">${esc(dl.label)}</span>${dl.updated_at?` · آخرین به‌روزرسانی: ${esc(fmt(dl.updated_at))}`:''}</p>${dl.message?`<p class="muted">${esc(dl.message)}</p>`:''}${dl.url?`<div class="card pad" role="status"><p class="muted">نشانی عمومی سایت</p><p dir="ltr" style="overflow-wrap:anywhere"><a href="${esc(dl.url)}" target="_blank" rel="noopener noreferrer">${esc(dl.url)}</a></p><div class="row" style="margin-top:10px"><a class="btn primary" href="${esc(dl.url)}" target="_blank" rel="noopener noreferrer">باز کردن سایت</a><button id="copy-link" class="btn" type="button" data-url="${esc(dl.url)}">کپی لینک</button></div><p id="copy-msg" class="muted" role="status" aria-live="polite"></p></div>`:''}${dl.guide&&dl.guide.length?`<ul class="list">${dl.guide.map(g=>`<li>${esc(g)}</li>`).join('')}</ul>`:''}</section>`;
   const pages=pg?.state==='ready'&&ws.pages.length?`<ul class="list">${ws.pages.map(p=>`<li><b>${esc(p.title)}</b><span class="badge">${PS[p.status]||'پیش‌نویس'}</span></li>`).join('')}</ul>`:'';
   let pv='';
@@ -44,6 +46,7 @@ function render(s){
   const ordersSection=site.site_type==='shop'?`<section class="card pad" id="orders-section"><h2 class="h2">سفارش‌ها</h2>${renderShopOrders({section:s.sections.orders,orders:s.orders,esc,fmt,alert:alertMsg})}</section>`:'';
   h=`<header><h1 class="h1 nm" tabindex="-1">${esc(site.name)}</h1><p class="muted">${TY[site.site_type]||'سایت'} · <span class="badge">${SS[site.status]||'پیش‌نویس'}</span>${site.updated_at?` · آخرین به‌روزرسانی: ${esc(fmt(site.updated_at))}`:''}</p></header>
   <div class="row" style="margin-top:12px"><a class="btn primary" href="./request-center.html?id=${encodeURIComponent(site.id)}">ثبت درخواست تغییر</a><a class="btn" href="./dashboard.html">داشبورد</a></div>
+  ${manageHtml}
   ${deliveryHtml}
   ${ordersSection}
   <div class="grid" style="margin-top:16px">
@@ -56,7 +59,7 @@ function render(s){
  }
  $('#app').innerHTML=h;
 }
-$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='retry')c.load(sid,rid);if(b.id==='preview-btn')c.issuePreview();if(b.id==='copy-link'){const msg=$('#copy-msg'),u=b.dataset.url||'';const fail=()=>{if(msg)msg.textContent='کپی ممکن نشد؛ لینک را دستی بردارید.';};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(()=>{if(msg)msg.textContent='لینک کپی شد.';}).catch(fail);}else fail();}});
+$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='retry')c.load(sid,rid);if(b.id==='preview-btn')c.issuePreview();if(b.id==='save-name')c.renameSite($('#site-name')?.value??'');if(b.id==='activate-site')c.changeStatus('active');if(b.id==='archive-site')c.changeStatus('archived');if(b.id==='copy-link'){const msg=$('#copy-msg'),u=b.dataset.url||'';const fail=()=>{if(msg)msg.textContent='کپی ممکن نشد؛ لینک را دستی بردارید.';};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(()=>{if(msg)msg.textContent='لینک کپی شد.';}).catch(fail);}else fail();}});
 render(c.getState());
 c.load(sid,rid);
 </script>

@@ -28,6 +28,31 @@ function httpError(s, pv) {
   if (s === 429) return fail('rate_limited', 'درخواست زیاد است؛ کمی بعد تلاش کنید.', 1, s);
   return s >= 500 ? fail('server_error', 'سرور موقتاً در دسترس نیست.', 1, s) : fail('request_failed', 'درخواست انجام نشد.', 0, s);
 }
+function siteUpdateError(s) {
+  if (s === 422) return fail('validation_failed', 'اطلاعات واردشده معتبر نیست.', 0, s);
+  if (s === 409) return fail('conflict', 'وضعیت سایت هم‌زمان تغییر کرده است؛ دوباره تلاش کنید.', 1, s);
+  return httpError(s);
+}
+const SITE_STATUSES = new Set(['draft', 'active', 'archived']);
+export const canEditSite = (role) => !role || role === 'owner' || role === 'editor';
+export function parseSitePatch(patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw fail('invalid_patch', 'تغییرات سایت معتبر نیست.');
+  const keys = Object.keys(patch), out = {};
+  if (!keys.length) throw fail('invalid_patch', 'دست‌کم یک مورد برای تغییر وارد کنید.');
+  if (keys.some((k) => k !== 'name' && k !== 'status')) throw fail('invalid_patch', 'فقط نام و وضعیت سایت قابل تغییر است.');
+  if ('name' in patch) {
+    if (typeof patch.name !== 'string') throw fail('invalid_name', 'نام سایت لازم است.');
+    const name = patch.name.trim();
+    if (!name) throw fail('invalid_name', 'نام سایت لازم است.');
+    if (name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) throw fail('invalid_name', 'نام سایت معتبر نیست.');
+    out.name = name;
+  }
+  if ('status' in patch) {
+    if (typeof patch.status !== 'string' || !SITE_STATUSES.has(patch.status)) throw fail('invalid_status', 'وضعیت سایت معتبر نیست.');
+    out.status = patch.status;
+  }
+  return out;
+}
 const bad = (m) => fail('invalid_response', m, 1);
 const webUrl = (raw) => { try { const u = new URL(raw); return /^https?:$/.test(u.protocol) ? u.href : null; } catch { return null; } };
 const str = (v) => typeof v === 'string' ? v : '';
@@ -66,12 +91,13 @@ function resolveBaseUrl(baseUrl, fallback = LIVE_API_BASE) {
 export function createWorkspaceApi({ baseUrl, fetchImpl = globalThis.fetch, auth = null, getAccessToken } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl is required');
   const root = resolveBaseUrl(baseUrl, (auth || typeof getAccessToken === 'function') ? LIVE_API_BASE : '/api/v1');
-  async function req(method, path, pv) {
+  async function req(method, path, pv, opts = {}) {
     const headers = { Accept: 'application/json', ...authHeaders(auth, await resolveLegacyToken(getAccessToken)) }, init = { method, credentials: 'omit', headers };
+    if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
     let res, data = null;
     try { res = await fetchImpl(root + path, init); } catch { throw fail('network_error', 'ارتباط برقرار نشد.', 1); }
     try { data = await res.json(); } catch {}
-    if (!res.ok) throw httpError(res.status, pv);
+    if (!res.ok) throw opts.errorMode === 'site_update' ? siteUpdateError(res.status) : httpError(res.status, pv);
     return data;
   }
   const sp = (id) => `/sites/${encodeURIComponent(cleanId(id))}`;
@@ -80,6 +106,15 @@ export function createWorkspaceApi({ baseUrl, fetchImpl = globalThis.fetch, auth
     async getSite(id) {
       const s = (await req('GET', sp(id)))?.site;
       if (!s || s.id !== cleanId(id) || typeof s.name !== 'string' || typeof s.site_type !== 'string' || typeof s.status !== 'string') throw bad('پاسخ سایت ناقص بود.');
+      const out = { id: s.id, name: s.name, site_type: s.site_type, status: s.status, public_slug: typeof s.public_slug === 'string' ? s.public_slug : null, updated_at: typeof s.updated_at === 'string' ? s.updated_at : null };
+      if (typeof s.role === 'string' && s.role) out.role = s.role;
+      return out;
+    },
+    async updateSite(id, patch) {
+      const sid = cleanId(id);
+      const body = parseSitePatch(patch);
+      const s = (await req('PATCH', sp(sid), 0, { body, errorMode: 'site_update' }))?.site;
+      if (!s || s.id !== sid || typeof s.name !== 'string' || typeof s.site_type !== 'string' || !SITE_STATUSES.has(s.status)) throw bad('پاسخ سایت ناقص بود.');
       return { id: s.id, name: s.name, site_type: s.site_type, status: s.status, public_slug: typeof s.public_slug === 'string' ? s.public_slug : null, updated_at: typeof s.updated_at === 'string' ? s.updated_at : null };
     },
     async getSettings(id) {
@@ -128,10 +163,12 @@ export function createWorkspaceApi({ baseUrl, fetchImpl = globalThis.fetch, auth
   };
 }
 
-export function createWorkspaceController({ api, releaseId = '', onChange = () => {} } = {}) {
+export function createWorkspaceController({ api, releaseId = '', onChange = () => {}, role = '', confirm = null } = {}) {
   const GONE = new Set([403, 404, 405, 501]);
+  const fixedRole = typeof role === 'string' ? role.trim() : '';
+  const confirmFn = typeof confirm === 'function' ? confirm : typeof globalThis.confirm === 'function' ? globalThis.confirm : null;
   let st;
-  const init = (x = {}) => { st = { phase: 'idle', siteId: '', site: null, tasks: [], orders: [], workspace: null, sections: {}, releaseId: '', previewMeta: { phase: 'idle' }, preview: null, previewError: null, previewBusy: false, error: null, ...x }; };
+  const init = (x = {}) => { st = { phase: 'idle', siteId: '', site: null, role: fixedRole, canEdit: canEditSite(fixedRole), tasks: [], orders: [], workspace: null, sections: {}, releaseId: '', previewMeta: { phase: 'idle' }, preview: null, previewError: null, previewBusy: false, updateBusy: false, updateError: null, updateNotice: null, error: null, ...x }; };
   init();
   const snap = () => JSON.parse(JSON.stringify(st)), emit = () => onChange(snap());
   const opt = async (fn) => { try { return { state: 'ready', value: await fn() }; } catch (e) { return { state: GONE.has(e.status) ? 'unavailable' : 'error', message: e.message }; } };
@@ -144,11 +181,12 @@ export function createWorkspaceController({ api, releaseId = '', onChange = () =
     let site;
     try { site = await api.getSite(siteId); }
     catch (e) { init({ ...st, phase: 'error', error: { code: e.code || 'error', message: e.message || 'مشکلی پیش آمد.', retryable: e.retryable === true } }); emit(); return snap(); }
+    const effectiveRole = fixedRole || (typeof site.role === 'string' ? site.role.trim() : '');
     const loadOrders = site.site_type === 'shop' && typeof api.getOrders === 'function';
     const [s, p, t, o] = await Promise.all([opt(() => api.getSettings(siteId)), opt(() => api.getPages(siteId)), opt(() => api.getTasks(siteId)), loadOrders ? opt(() => api.getOrders(siteId)) : Promise.resolve({ state: 'not_applicable' })]);
     const store = createMemoryWorkspaceStore({ sites: [site], memberships: { [`${site.id}|panel`]: 'viewer' }, settings: s.state === 'ready' ? { [site.id]: s.value.values } : {}, pages: p.state === 'ready' ? { [site.id]: p.value } : {} });
     const orderList = o.state === 'ready' && Array.isArray(o.value?.orders) ? o.value.orders : [];
-    st = { ...st, phase: 'ready', site, tasks: t.state === 'ready' ? t.value : [], orders: orderList, workspace: await createWorkspaceService({ store }).getWorkspace({ userId: 'panel', siteId }), sections: { settings: s.state === 'ready' ? { state: 'ready', version: s.value.version } : s, pages: p, tasks: t, orders: o } }; emit();
+    st = { ...st, phase: 'ready', site, role: effectiveRole, canEdit: canEditSite(effectiveRole), tasks: t.state === 'ready' ? t.value : [], orders: orderList, workspace: await createWorkspaceService({ store }).getWorkspace({ userId: 'panel', siteId }), sections: { settings: s.state === 'ready' ? { state: 'ready', version: s.value.version } : s, pages: p, tasks: t, orders: o } }; emit();
     if (rid && typeof api.getPreview === 'function') {
       st = { ...st, previewMeta: { phase: 'loading' } }; emit();
       try { st = { ...st, previewMeta: { phase: 'ready', data: await api.getPreview(siteId, rid) } }; }
@@ -163,5 +201,46 @@ export function createWorkspaceController({ api, releaseId = '', onChange = () =
     try { const preview = await api.issuePreviewToken(st.siteId, st.releaseId); st = { ...st, previewBusy: false, preview }; emit(); return preview; }
     catch (e) { st = { ...st, previewBusy: false, previewError: e.message || 'لینک پیش‌نمایش ساخته نشد.' }; emit(); return null; }
   }
-  return { getState: snap, load, issuePreview };
+  const setUpdateError = (e) => {
+    st = { ...st, updateBusy: false, updateNotice: null, updateError: { code: e?.code || 'error', message: e?.message || 'به‌روزرسانی انجام نشد.' } };
+    emit();
+  };
+  const replaceSite = (updated) => {
+    const next = { ...(st.site || {}), ...updated };
+    const ws = st.workspace ? { ...st.workspace, site: { ...(st.workspace.site || {}), ...updated } } : st.workspace;
+    st = { ...st, site: next, workspace: ws };
+  };
+  const STATUS_CONFIRM = {
+    active: 'سایت فعال شود و لینک عمومی آن نمایش داده شود؟',
+    archived: 'سایت بایگانی شود؟',
+    draft: 'سایت به پیش‌نویس برگردد؟'
+  };
+  async function sendPatch(body, notice) {
+    st = { ...st, updateBusy: true, updateError: null, updateNotice: null }; emit();
+    try {
+      const updated = await api.updateSite(st.siteId, body);
+      replaceSite(updated);
+      st = { ...st, updateBusy: false, updateNotice: notice }; emit();
+      return updated;
+    } catch (e) { setUpdateError(e); return null; }
+  }
+  const canStart = () => st.phase === 'ready' && !st.updateBusy && !!st.site && canEditSite(st.role);
+  async function renameSite(name) {
+    if (!canStart()) { if (!!st.site && !canEditSite(st.role)) setUpdateError(fail('forbidden', 'دسترسی ندارید.', 0, 403)); return null; }
+    let body;
+    try { body = parseSitePatch({ name }); } catch (e) { setUpdateError(e); return null; }
+    return sendPatch(body, 'نام سایت ذخیره شد.');
+  }
+  async function changeStatus(status, opts = {}) {
+    if (!canStart()) { if (!!st.site && !canEditSite(st.role)) setUpdateError(fail('forbidden', 'دسترسی ندارید.', 0, 403)); return null; }
+    let body;
+    try { body = parseSitePatch({ status }); } catch (e) { setUpdateError(e); return null; }
+    const message = STATUS_CONFIRM[body.status], fn = typeof opts.confirm === 'function' ? opts.confirm : confirmFn;
+    let ok = false;
+    if (fn) { try { ok = fn(message) === true; } catch { ok = false; } }
+    if (!ok) return null;
+    const notice = body.status === 'active' ? 'سایت فعال شد و لینک عمومی آن آماده است.' : body.status === 'archived' ? 'سایت بایگانی شد.' : 'سایت به پیش‌نویس برگشت.';
+    return sendPatch(body, notice);
+  }
+  return { getState: snap, load, issuePreview, renameSite, changeStatus };
 }
