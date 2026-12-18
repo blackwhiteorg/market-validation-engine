@@ -33,7 +33,7 @@ function makeEl(tag, copied = {}) {
   return el;
 }
 
-async function mount(sites, { withLib = true } = {}) {
+async function mount(sites, { withLib = true, configured = true } = {}) {
   const ids = ['loading', 'empty', 'list-wrap', 'list', 'pageinfo', 'prev', 'next', 'cd', 'cd-msg', 'cd-retry', 'logout'];
   const elements = Object.fromEntries(ids.map((id) => [id, makeEl('div')]));
   const copied = { text: '' };
@@ -48,6 +48,7 @@ async function mount(sites, { withLib = true } = {}) {
     location: { href: '' }
   };
   if (withLib) win.MVEDelivery = { buildDelivery };
+  win.MVE_PANEL_CONFIG = { configured, apiBase: '/functions/v1/website-builder-api' };
   const calls = [];
   const fetch = async (url, init) => {
     calls.push({ url, method: init.method });
@@ -243,3 +244,66 @@ test('login/onboarding page maps live 403, 409, 422, 429 and 401 responses to Pe
   assert.equal(appNodes['auth-msg'].textContent, 'دوباره وارد شوید.');
 });
 }
+
+
+test('public config: single source priority, safe install and empty example', async () => {
+  const { readPanelConfig, installPanelConfig, PANEL_PUBLIC_CONFIG_EXAMPLE, LIVE_WEBSITE_BUILDER_API_BASE } = await import('../website-builder/panel/config.js');
+  const meta = { content: '' };
+  const fakeWin = {
+    MVE_SUPABASE_URL: 'https://demo.supabase.co/',
+    MVE_SUPABASE_ANON_KEY: 'demo-anon-key',
+    MVE_CONFIG: { supabaseUrl: 'https://ignored.supabase.co' },
+    document: { querySelector: () => meta },
+  };
+  const cfg = readPanelConfig(fakeWin);
+  assert.equal(cfg.supabaseUrl, 'https://demo.supabase.co');
+  assert.equal(cfg.supabaseAnonKey, 'demo-anon-key');
+  assert.equal(cfg.apiBase, LIVE_WEBSITE_BUILDER_API_BASE);
+  assert.equal(cfg.configured, true);
+  assert.equal(readPanelConfig({ MVE_CONFIG: { websiteBuilderApiBase: '/custom/' } }).apiBase, '/custom');
+  assert.equal(readPanelConfig({ MVE_API_BASE: '/legacy', document: { querySelector: () => ({ content: '/meta' }) } }).apiBase, '/meta');
+  assert.equal(installPanelConfig(fakeWin).apiBase, LIVE_WEBSITE_BUILDER_API_BASE);
+  assert.equal(meta.content, LIVE_WEBSITE_BUILDER_API_BASE);
+  const empty = readPanelConfig({ MVE_CONFIG: {}, document: { querySelector: () => null } });
+  assert.equal(empty.configured, false);
+  assert.equal(empty.apiBase, LIVE_WEBSITE_BUILDER_API_BASE);
+  assert.equal(PANEL_PUBLIC_CONFIG_EXAMPLE.supabaseUrl, '');
+  assert.equal(PANEL_PUBLIC_CONFIG_EXAMPLE.supabaseAnonKey, '');
+  assert.equal(PANEL_PUBLIC_CONFIG_EXAMPLE.websiteBuilderApiBase, LIVE_WEBSITE_BUILDER_API_BASE);
+  assert.match(fs.readFileSync(new URL('config.example.js', new URL('../website-builder/panel/', import.meta.url)), 'utf8'), /supabaseUrl:\s*''/);
+});
+
+test('panel sources use the live API base and contain no legacy default or real secret', async () => {
+  await import('../website-builder/panel/config.js');
+  const dir = new URL('../website-builder/panel/', import.meta.url);
+  const files = fs.readdirSync(dir).filter((f) => /\.(js|mjs|html)$/.test(f));
+  for (const f of files) {
+    const src = fs.readFileSync(new URL(f, dir), 'utf8');
+    assert.doesNotMatch(src, /\/api\/v1/, f);
+    assert.doesNotMatch(src, /service_role|SUPABASE_SERVICE|eyJ[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9]{16,}/, f);
+  }
+  assert.ok(files.includes('config.js'));
+  assert.ok(files.includes('config.example.js'));
+  assert.match(fs.readFileSync(new URL('config.example.js', dir), 'utf8'), /supabaseUrl:\s*''/);
+});
+
+test('unconfigured panel shows Persian message and stops before any request', async () => {
+  const { PANEL_CONFIG_ERROR_MESSAGE, LIVE_WEBSITE_BUILDER_API_BASE } = await import('../website-builder/panel/config.js');
+  const { createRequestCenterApi } = await import('../website-builder/panel/request-center.js');
+  const { createWorkspaceApi } = await import('../website-builder/panel/site-workspace.js');
+  const { createSitesApi } = await import('../website-builder/panel/site-creation-wizard.js');
+  const { elements, calls } = await mount([active('s1', 'سایت', 'demo')], { configured: false });
+  assert.equal(calls.length, 0);
+  assert.equal(elements['cd-msg'].textContent, PANEL_CONFIG_ERROR_MESSAGE);
+  assert.equal(elements['cd'].classList.contains('hide'), false);
+  let fetched = 0;
+  const prevFetch = globalThis.fetch, prevPanelConfig = globalThis.MVE_PANEL_CONFIG;
+  globalThis.fetch = async () => { fetched++; return { ok: true, status: 200, json: async () => ({}) }; };
+  globalThis.MVE_PANEL_CONFIG = { configured: false, apiBase: LIVE_WEBSITE_BUILDER_API_BASE };
+  try {
+    await assert.rejects(() => createRequestCenterApi({}).listSites(), (e) => e.code === 'config_missing');
+    await assert.rejects(() => createWorkspaceApi({}).getSite('site-1'), (e) => e.code === 'config_missing');
+    await assert.rejects(() => createSitesApi({}).createSite({ name: 'سایت آزمایشی', site_type: 'corporate', template_id: 'corporate-v1' }, 'idem-key-12345678'), (e) => e.code === 'config_missing');
+    assert.equal(fetched, 0);
+  } finally { globalThis.fetch = prevFetch; if (prevPanelConfig === undefined) delete globalThis.MVE_PANEL_CONFIG; else globalThis.MVE_PANEL_CONFIG = prevPanelConfig; }
+});

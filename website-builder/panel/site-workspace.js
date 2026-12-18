@@ -1,5 +1,6 @@
 import { createWorkspaceService, createMemoryWorkspaceStore } from './workspace.mjs';
 import { MVEAuth } from './supabase-auth.js';
+import { assertPanelConfigured, panelConfigError, readPanelConfig } from './config.js';
 const authHeaders = (auth, legacyToken = '') => {
   const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
   let h = {};
@@ -76,22 +77,16 @@ function cleanItem(it, sid, orderIds) {
   };
 }
 
-const LIVE_API_BASE = '/functions/v1/website-builder-api';
-function resolveBaseUrl(baseUrl, fallback = LIVE_API_BASE) {
-  let value = typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl.trim() : '';
-  if (!value) {
-    try {
-      const g = globalThis;
-      const meta = g.document?.querySelector?.('meta[name="website-builder-api-base"]')?.content;
-      value = String(g.MVE_WEBSITE_BUILDER_API_BASE || meta || '').trim();
-    } catch { value = ''; }
-  }
-  return (value || fallback).replace(/\/+$/, '');
+function resolveBaseUrl(baseUrl) {
+  const explicit = typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl.trim() : '';
+  return (explicit || readPanelConfig().apiBase).replace(/\/+$/, '');
 }
-export function createWorkspaceApi({ baseUrl, fetchImpl = globalThis.fetch, auth = null, getAccessToken } = {}) {
+export function createWorkspaceApi(options = {}) {
+  const { baseUrl, fetchImpl = globalThis.fetch, auth = null, getAccessToken } = options;
   if (typeof fetchImpl !== 'function') throw new TypeError('fetchImpl is required');
-  const root = resolveBaseUrl(baseUrl, (auth || typeof getAccessToken === 'function') ? LIVE_API_BASE : '/api/v1');
+  const root = resolveBaseUrl(baseUrl);
   async function req(method, path, pv, opts = {}) {
+    try { assertPanelConfigured({ auth, fetchImpl: options.fetchImpl }); } catch { throw panelConfigError(); }
     const headers = { Accept: 'application/json', ...authHeaders(auth, await resolveLegacyToken(getAccessToken)) }, init = { method, credentials: 'omit', headers };
     if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
     let res, data = null;

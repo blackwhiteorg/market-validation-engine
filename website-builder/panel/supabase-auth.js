@@ -1,10 +1,11 @@
+import { readPanelConfig } from './config.js';
+
 const STORE_KEY = 'mve_supabase_session_v1';
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 export function readAuthConfig(win = globalThis.window || globalThis) {
-  const obj = win.MVE_SUPABASE && typeof win.MVE_SUPABASE === 'object' ? win.MVE_SUPABASE : {};
-  const meta = n => { try { return win.document?.querySelector?.(`meta[name="${n}"]`)?.content || ''; } catch { return ''; } };
-  return { url: String(win.MVE_SUPABASE_URL || obj.url || meta('mve-supabase-url') || '').replace(/\/+$/, ''), anonKey: String(win.MVE_SUPABASE_ANON_KEY || obj.anonKey || meta('mve-supabase-anon-key') || '').trim() };
+  const cfg = readPanelConfig(win);
+  return { url: cfg.supabaseUrl, anonKey: cfg.supabaseAnonKey };
 }
 export function createSupabaseAuth({ url = '', anonKey = '', fetchImpl = globalThis.fetch, storage = globalThis.localStorage, redirectTo = '', now = () => Date.now() } = {}) {
   let base = String(url || '').replace(/\/+$/, ''), key = String(anonKey || '').trim(), session = null;

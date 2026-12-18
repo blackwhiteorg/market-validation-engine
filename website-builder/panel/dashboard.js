@@ -15,7 +15,9 @@
     value = value.trim().replace(/\/+$/, "");
     return value || "/functions/v1/website-builder-api";
   }
-  var API = resolveApiBase();
+  var CONFIG = (typeof window !== "undefined" && window.MVE_PANEL_CONFIG) || {};
+  var configured = CONFIG.configured !== undefined ? CONFIG.configured === true : (!MVEAuth || typeof MVEAuth.isConfigured !== "function" ? true : !!MVEAuth.isConfigured());
+  var API = CONFIG.apiBase || resolveApiBase();
   var PER_PAGE = 12;
   var state = { page: 1, pages: 1, loading: false, sites: [] };
   var pendingReload = false;
@@ -27,7 +29,8 @@
     net: "ارتباط برقرار نشد. اتصال خود را بررسی کنید.",
     generic: "خطایی رخ داد. دوباره تلاش کنید.",
     auth: "برای دیدن سایت‌ها وارد حساب خود شوید.",
-    forbidden: "این بخش برای شما باز نیست."
+    forbidden: "این بخش برای شما باز نیست.",
+    config: "پیکربندی سامانه کامل نیست. برای پیگیری با پشتیبانی تماس بگیرید."
   };
 
   function request(method, path, body, extra) {
@@ -215,6 +218,7 @@
     $("next").disabled = state.loading || state.page >= state.pages;
   }
   function load(page) {
+    if (!configured) { errorView(MSG.config); return; }
     if (state.loading) { pendingReload = true; return; }
     state.loading = true;
     $("prev").disabled = true;
@@ -255,7 +259,7 @@
   $("next").addEventListener("click", function () { shift(1); });
   $("cd-retry").addEventListener("click", function () { load(state.page); });
   $("logout").addEventListener("click", function () {
-    if (state.loading) return;
+    if (!configured || state.loading) return;
     state.loading = true;
     (MVEAuth ? MVEAuth.signOut() : Promise.resolve()).then(function () {
       window.location.href = "./index.html";

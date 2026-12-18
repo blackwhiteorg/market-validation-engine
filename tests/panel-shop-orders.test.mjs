@@ -20,7 +20,7 @@ function makeEnv() {
   const calls = [];
   const fetchFor = (user, token) => async (url, init = {}) => {
     const u = new URL(url, 'https://panel.test');
-    const p = u.pathname.replace(/^\/api\/v1/, '');
+    const p = u.pathname.replace(/^\/(?:functions\/v1\/website-builder-api|api\/v1)/, '');
     calls.push({ user, method: init.method || 'GET', path: p });
     const own = p.match(/^\/sites\/([^/]+)(?:\/([^/]+))?$/);
     if (!own) return J({}, 404);

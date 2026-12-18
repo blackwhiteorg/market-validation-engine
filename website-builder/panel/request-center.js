@@ -1,5 +1,6 @@
 import { MVEAuth } from './supabase-auth.js';
 import { resolveApiBase } from './live-api-base.js';
+import { assertPanelConfigured, panelConfigError, readPanelConfig } from './config.js';
 const authHeaders = (auth, legacyToken = '') => {
   const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
   let h = {};
@@ -36,10 +37,12 @@ function mapError(s,code){
  if(s===429)return perr('rate_limited','درخواست زیاد است. کمی بعد تلاش کنید.',true);
  return s>=500?perr('server_error','سرور در دسترس نیست. دوباره تلاش کنید.',true):perr('request_failed','درخواست انجام نشد.');
 }
-export function createRequestCenterApi({baseUrl=resolveApiBase(),fetchImpl=globalThis.fetch,auth=null}={}){
+export function createRequestCenterApi(options={}){
+ const {fetchImpl=globalThis.fetch,auth=null}=options;
  if(typeof fetchImpl!=='function')throw new TypeError('fetchImpl is required');
- const root=String(baseUrl).replace(/\/$/,''),enc=encodeURIComponent,bad=()=>perr('invalid_response','پاسخ سرور کامل نبود. دوباره تلاش کنید.',true);
+ const root=String(options.baseUrl||resolveApiBase()||readPanelConfig().apiBase).replace(/\/$/,''),enc=encodeURIComponent,bad=()=>perr('invalid_response','پاسخ سرور کامل نبود. دوباره تلاش کنید.',true);
  async function call(path,{method='GET',body,headers={}}={}){
+  try{assertPanelConfigured({auth,fetchImpl:options.fetchImpl});}catch{throw panelConfigError();}
   const h={Accept:'application/json',...authHeaders(auth),...headers};
   if(body!==undefined)h['Content-Type']='application/json';
   let r;try{r=await fetchImpl(root+path,{method,credentials:'omit',headers:h,body:body===undefined?undefined:JSON.stringify(body)});}catch{throw perr('network_error','ارتباط برقرار نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.',true);}

@@ -14,7 +14,9 @@ import { MVEAuth } from './supabase-auth.js';
     value = value.trim().replace(/\/+$/, "");
     return value || "/functions/v1/website-builder-api";
   }
-  var API = resolveApiBase();
+  var CONFIG = (typeof window !== "undefined" && window.MVE_PANEL_CONFIG) || {};
+  var configured = CONFIG.configured !== undefined ? CONFIG.configured === true : (!MVEAuth || typeof MVEAuth.isConfigured !== "function" ? true : !!MVEAuth.isConfigured());
+  var API = CONFIG.apiBase || resolveApiBase();
   var STATUS = { new: "جدید", contacted: "تماس‌گرفته", qualified: "واجد شرایط", closed: "بسته" };
   var ORDER = ["new", "contacted", "qualified", "closed"];
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,7 +27,8 @@ import { MVEAuth } from './supabase-auth.js';
     auth: "برای دیدن سرنخ‌ها وارد حساب خود شوید.",
     forbidden: "این بخش برای شما باز نیست.",
     badSite: "شناسه سایت معتبر نیست.",
-    saved: "وضعیت ذخیره شد."
+    saved: "وضعیت ذخیره شد.",
+    config: "پیکربندی سامانه کامل نیست. برای پیگیری با پشتیبانی تماس بگیرید."
   };
   var $ = function (id) { return document.getElementById(id); };
   var state = { siteId: "", leads: [], loading: false };
@@ -165,6 +168,7 @@ import { MVEAuth } from './supabase-auth.js';
     state.leads.forEach(function (lead) { list.appendChild(renderCard(lead)); });
   }
   function load() {
+    if (!configured) { showError(MSG.config); return; }
     if (!state.siteId) { showError(MSG.badSite); return; }
     if (state.loading) return;
     state.loading = true;
