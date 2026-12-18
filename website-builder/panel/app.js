@@ -1,5 +1,6 @@
 import { MVEAuth } from './supabase-auth.js';
-const API = (window.MVE_API_BASE || "/api/v1").replace(/\/$/, "");
+import { resolveApiBase } from './live-api-base.js';
+const API = resolveApiBase(typeof window !== "undefined" ? window : globalThis);
 var $ = function (id) { return document.getElementById(id); };
 var VIEWS = ["v-boot", "v-landing", "v-auth", "v-onboard", "v-sites", "v-recover", "v-reset"];
 var TYPE = { corporate: "سایت شرکتی", catalog: "کاتالوگ محصولات", shop: "فروشگاه ساده" };
@@ -10,7 +11,8 @@ generic: "خطا رخ داد. دوباره تلاش کنید.",
 auth: "دوباره وارد شوید.",
 rate: "کمی بعد دوباره تلاش کنید.",
 validation: "اطلاعات درست نیست.",
-denied: "این بخش برای شما باز نیست."
+denied: "این بخش برای شما باز نیست.",
+conflict: "این درخواست قبلاً ثبت شده است."
 };
 var state = { mode: "signup", busy: false, authenticated: false, sites: [] };
 function show(name) {
@@ -117,7 +119,7 @@ show("v-auth");
 return;
 }
 if (!r.ok) {
-sitesFailed(r.status === 429 ? MSG.rate : (r.status === 403 || r.status === 404 ? MSG.denied : MSG.generic));
+sitesFailed(r.status === 429 ? MSG.rate : (r.status === 409 ? MSG.conflict : (r.status === 403 || r.status === 404 ? MSG.denied : MSG.generic)));
 return;
 }
 var data = r.data && Array.isArray(r.data.data) ? r.data.data : null;
@@ -229,6 +231,7 @@ return;
 }
 if (r.status === 422) { handleFieldErrors(form, r); setMsg("o-msg", MSG.validation); return; }
 if (r.status === 429) { setMsg("o-msg", MSG.rate); return; }
+if (r.status === 409) { setMsg("o-msg", MSG.conflict); return; }
 setMsg("o-msg", r.status === 403 || r.status === 404 ? MSG.denied : MSG.generic);
 }).catch(function () {
 setMsg("o-msg", MSG.net);

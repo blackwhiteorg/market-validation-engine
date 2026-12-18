@@ -2,7 +2,20 @@
 (function () {
   "use strict";
   var MVEAuth = (typeof window !== "undefined" && window.MVEAuth) || globalThis.MVEAuth || null;
-  var API = (window.MVE_API_BASE || "/api/v1").replace(/\/$/, "");
+  function resolveApiBase() {
+    var value = "";
+    try {
+      if (window.MVE_WEBSITE_BUILDER_API_BASE) value = String(window.MVE_WEBSITE_BUILDER_API_BASE);
+      if (!value && typeof document !== "undefined" && document.querySelector) {
+        var meta = document.querySelector('meta[name="website-builder-api-base"]');
+        if (meta && meta.content) value = String(meta.content);
+      }
+      if (!value && window.MVE_API_BASE) value = String(window.MVE_API_BASE);
+    } catch (e) { value = ""; }
+    value = value.trim().replace(/\/+$/, "");
+    return value || "/functions/v1/website-builder-api";
+  }
+  var API = resolveApiBase();
   var PER_PAGE = 12;
   var state = { page: 1, pages: 1, loading: false, sites: [] };
   var pendingReload = false;
@@ -40,6 +53,7 @@
     if (r.status === 403 || r.status === 404) return MSG.forbidden;
     if (r.status === 429) return "کمی بعد دوباره تلاش کنید.";
     if (r.status === 422) return "اطلاعات درست نیست.";
+    if (r.status === 409) return "این اطلاعات هم‌زمان تغییر کرده است. دوباره تلاش کنید.";
     return MSG.generic;
   }
   function show(name) {
@@ -59,7 +73,7 @@
     return {
       sites: data.data.filter(function (s) { return s && typeof s.id === "string" && typeof s.name === "string"; }),
       page: Number(meta.page) > 0 ? Number(meta.page) : state.page,
-      pages: Number(meta.total_pages) > 0 ? Number(meta.total_pages) : 1
+      pages: Number(meta.total_pages) > 0 ? Number(meta.total_pages) : (meta.has_more === true ? state.page + 1 : 1)
     };
   }
   function deliveryFor(s) {

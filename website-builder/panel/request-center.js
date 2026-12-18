@@ -1,4 +1,5 @@
 import { MVEAuth } from './supabase-auth.js';
+import { resolveApiBase } from './live-api-base.js';
 const authHeaders = (auth, legacyToken = '') => {
   const a = auth || (typeof globalThis !== 'undefined' && globalThis.MVEAuth) || MVEAuth;
   let h = {};
@@ -28,13 +29,14 @@ export function validateRequest(d={}){
 }
 function mapError(s,code){
  if(s===401)return perr('unauthenticated','نشست معتبر نیست. دوباره وارد شوید.');
- if(s===403||s===404)return perr('forbidden','دسترسی به این بخش ندارید.');
+ if(s===403)return perr('forbidden','دسترسی به این بخش ندارید.');
+ if(s===404)return perr('not_found','درخواست مورد نظر پیدا نشد.');
  if(s===409)return perr(code==='idempotency_conflict'?'idempotency_conflict':'conflict','درخواست قبلاً ثبت شده است.');
  if(s===422)return perr('validation_failed','اطلاعات معتبر نیست.');
  if(s===429)return perr('rate_limited','درخواست زیاد است. کمی بعد تلاش کنید.',true);
  return s>=500?perr('server_error','سرور در دسترس نیست. دوباره تلاش کنید.',true):perr('request_failed','درخواست انجام نشد.');
 }
-export function createRequestCenterApi({baseUrl='/api/v1',fetchImpl=globalThis.fetch,auth=null}={}){
+export function createRequestCenterApi({baseUrl=resolveApiBase(),fetchImpl=globalThis.fetch,auth=null}={}){
  if(typeof fetchImpl!=='function')throw new TypeError('fetchImpl is required');
  const root=String(baseUrl).replace(/\/$/,''),enc=encodeURIComponent,bad=()=>perr('invalid_response','پاسخ سرور کامل نبود. دوباره تلاش کنید.',true);
  async function call(path,{method='GET',body,headers={}}={}){
@@ -56,11 +58,11 @@ export function createRequestCenterApi({baseUrl='/api/v1',fetchImpl=globalThis.f
 const cryptoKey=()=>{if(!globalThis.crypto?.randomUUID)throw perr('crypto_unavailable','ساخت کلید امن ممکن نیست.');return globalThis.crypto.randomUUID();};
 export function createRequestCenter({api,onChange=()=>{},makeKey=cryptoKey}={}){
  if(!api)throw new TypeError('api is required');
- let state={sites:[],siteId:'',view:'list',tasks:[],task:null,events:[],loading:false,error:null,draft:{request_text:'',task_type:'site_change'},errors:{},pending:false,key:'',correcting:false},inflight=null;
+ let state={sites:[],siteId:'',view:'list',tasks:[],task:null,events:[],loading:false,error:null,draft:{request_text:'',task_type:'site_change'},errors:{},pending:false,key:'',correcting:false},inflight=null;const requestTexts=new Map();
  const fresh=()=>({request_text:'',task_type:'site_change'}),clean=()=>({draft:fresh(),errors:{},error:null,key:''}),emit=()=>onChange(snap());
  const snap=()=>({...state});
  async function loadTasks(){const sid=state.siteId;if(!sid){state={...state,tasks:[],loading:false,error:null};emit();return;}state={...state,loading:true,error:null};emit();try{const tasks=await api.listTasks(sid);if(state.siteId!==sid)return;state={...state,tasks,loading:false};}catch(e){if(state.siteId!==sid)return;state={...state,loading:false,error:e};}emit();}
- async function loadDetail(id){const sid=state.siteId;state={...state,view:'detail',task:null,events:[],loading:true,error:null};emit();try{const [task,events]=await Promise.all([api.getTask(sid,id),api.listEvents(sid,id)]);if(state.siteId!==sid)return;state={...state,task,events,loading:false};}catch(e){if(state.siteId!==sid)return;state={...state,task:null,events:[],loading:false,error:e};}emit();}
+ async function loadDetail(id){const sid=state.siteId;state={...state,view:'detail',task:null,events:[],loading:true,error:null};emit();try{const [fetched,events]=await Promise.all([api.getTask(sid,id),api.listEvents(sid,id)]);if(state.siteId!==sid)return;const saved=requestTexts.get(sid+':'+id)||'';const task=fetched&&!fetched.request_text&&saved?{...fetched,request_text:saved}:fetched;state={...state,task,events,loading:false};}catch(e){if(state.siteId!==sid)return;state={...state,task:null,events:[],loading:false,error:e};}emit();}
  return {
   getState:snap,
   async loadSites(){state={...state,loading:true,error:null};emit();try{const sites=await api.listSites();state={...state,sites,loading:false};if(!sites.some(x=>x.id===state.siteId)){state.siteId=sites[0]?.id||'';state.tasks=[];state.task=null;state.events=[];}}catch(e){state={...state,loading:false,error:e};}emit();if(state.siteId)await loadTasks();},
@@ -70,6 +72,6 @@ export function createRequestCenter({api,onChange=()=>{},makeKey=cryptoKey}={}){
   cancelDraft(){if(state.pending)return;state={...state,view:'list',...clean(),correcting:false};emit();},
   setText(text,notify=true){if(state.pending)return;const v=String(text??''),changed=v!==state.draft.request_text;state={...state,draft:{...state.draft,request_text:v},errors:{},error:null,key:changed?'':state.key};if(notify)emit();},
   setType(task_type){if(state.pending||!TASK_TYPES.some(([k])=>k===task_type))return;const changed=task_type!==state.draft.task_type;state={...state,draft:{...state.draft,task_type},errors:{},error:null,key:changed?'':state.key};emit();},
-  submit(){if(inflight)return inflight;if(state.pending)return Promise.resolve(null);if(!state.siteId){state={...state,error:perr('invalid_site','ابتدا یک سایت انتخاب کنید.')};emit();return Promise.resolve(null);}const c=validateRequest(state.draft);if(!c.valid){state={...state,errors:c.errors,error:null};emit();return Promise.resolve(null);}let key=state.key;try{key=key||makeKey();}catch(e){state={...state,error:e};emit();return Promise.resolve(null);}const sid=state.siteId;state={...state,pending:true,error:null,key,errors:{}};emit();inflight=(async()=>{try{const task=await api.submitRequest(sid,c.value,key);if(state.siteId!==sid)return null;state={...state,pending:false,view:'detail',task,events:[],draft:fresh(),errors:{},error:null,key:'',correcting:false};emit();await loadDetail(task.id);return task;}catch(e){state={...state,pending:false,key:e?.code==='idempotency_conflict'?'':key,error:e};emit();return null;}finally{inflight=null;}})();return inflight;}
+  submit(){if(inflight)return inflight;if(state.pending)return Promise.resolve(null);if(!state.siteId){state={...state,error:perr('invalid_site','ابتدا یک سایت انتخاب کنید.')};emit();return Promise.resolve(null);}const c=validateRequest(state.draft);if(!c.valid){state={...state,errors:c.errors,error:null};emit();return Promise.resolve(null);}let key=state.key;try{key=key||makeKey();}catch(e){state={...state,error:e};emit();return Promise.resolve(null);}const sid=state.siteId;state={...state,pending:true,error:null,key,errors:{}};emit();inflight=(async()=>{try{const task=await api.submitRequest(sid,c.value,key);if(state.siteId!==sid)return null;if(task&&task.id&&task.request_text)requestTexts.set(sid+':'+task.id,task.request_text);if(task&&task.id&&!task.request_text)requestTexts.set(sid+':'+task.id,c.value.request_text);state={...state,pending:false,view:'detail',task,events:[],draft:fresh(),errors:{},error:null,key:'',correcting:false};emit();await loadDetail(task.id);return task;}catch(e){state={...state,pending:false,key:e?.code==='idempotency_conflict'?'':key,error:e};emit();return null;}finally{inflight=null;}})();return inflight;}
  };
 }

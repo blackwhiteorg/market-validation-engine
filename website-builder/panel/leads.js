@@ -1,7 +1,20 @@
 import { MVEAuth } from './supabase-auth.js';
 (function () {
   "use strict";
-  var API = (window.MVE_API_BASE || "/api/v1").replace(/\/$/, "");
+  function resolveApiBase() {
+    var value = "";
+    try {
+      if (window.MVE_WEBSITE_BUILDER_API_BASE) value = String(window.MVE_WEBSITE_BUILDER_API_BASE);
+      if (!value && typeof document !== "undefined" && document.querySelector) {
+        var meta = document.querySelector('meta[name="website-builder-api-base"]');
+        if (meta && meta.content) value = String(meta.content);
+      }
+      if (!value && window.MVE_API_BASE) value = String(window.MVE_API_BASE);
+    } catch (e) { value = ""; }
+    value = value.trim().replace(/\/+$/, "");
+    return value || "/functions/v1/website-builder-api";
+  }
+  var API = resolveApiBase();
   var STATUS = { new: "جدید", contacted: "تماس‌گرفته", qualified: "واجد شرایط", closed: "بسته" };
   var ORDER = ["new", "contacted", "qualified", "closed"];
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,6 +56,7 @@ import { MVEAuth } from './supabase-auth.js';
     if (r.status === 403 || r.status === 404) return MSG.forbidden;
     if (r.status === 429) return "کمی بعد دوباره تلاش کنید.";
     if (r.status === 422) return "وضعیت انتخاب‌شده معتبر نیست.";
+    if (r.status === 409) return "این مورد هم‌زمان تغییر کرده است. دوباره تلاش کنید.";
     return MSG.generic;
   }
   function show(name) {
