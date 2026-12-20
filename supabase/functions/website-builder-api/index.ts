@@ -111,6 +111,166 @@ async function rpc(name: string, body: Record<string, unknown>): Promise<{ statu
   return rest("rpc/" + name, { method: "POST", body: JSON.stringify(body) });
 }
 
+// --- Panel request -> GitHub Issue -> agent task bridge ---------------------
+// Contract: docs/website-builder-gateway-bridge-contract.md and
+// docs/website-builder-agent-site-contract.md. The private customer text stays in
+// agent_tasks; the public Issue carries only site_ref, task_key, task_type and a
+// rewritten summary. Disabled when WEBSITE_BUILDER_GITHUB_TOKEN is unset.
+const GITHUB_API = "https://api.github.com";
+const DEFAULT_AGENT_REPO = "blackwhiteorg/market-validation-engine";
+const SITE_REF_RE = /^site_[a-z0-9]{16}$/;
+const TASK_KEY_RE = /^builder-[a-z0-9-]{3,60}$/;
+const ISSUE_TITLE_PREFIX = "[AGENT-TASK] [BUILDER] ";
+const BUILDER_PARENT_ISSUE = 682;
+const ISSUE_LABELS = ["status:ready", "project:builder"];
+const AGENT_ROLE: Record<string, string> = {
+  site_change: "builder-site-change-engineer",
+  content: "builder-content-editor",
+  publish_request: "builder-release-engineer",
+};
+const TASK_KEY_SLUG: Record<string, string> = {
+  site_change: "site-change", content: "content", publish_request: "publish",
+};
+const PII_EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+const PII_PHONE = /(?:\+98|0098|0)9\d{9}\b/;
+const PII_SECRET = /\b(?:gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|sk-[A-Za-z0-9]{16,}|Bearer\s+[A-Za-z0-9._~+/=-]{12,})/i;
+const ISSUE_STATUS_MAP: Record<string, string> = {
+  new: "queued", ready: "queued", queued: "queued", waiting: "waiting",
+  claimed: "claimed", "in-progress": "in_progress", in_progress: "in_progress",
+  review: "awaiting_review", "awaiting-review": "awaiting_review", unverified: "awaiting_review",
+  "ready-for-preview": "ready-for-preview", partial: "partial", blocked: "blocked",
+  failed: "failed", published: "published", cancelled: "done", done: "done",
+};
+const TASK_SEL_BASE = "id,site_id,task_type,status,created_at,updated_at";
+const TASK_SEL_FULL = TASK_SEL_BASE + ",site_ref,task_key,role,issue_number,issue_url";
+
+function agentGithubToken(): string {
+  return (Deno.env.get("WEBSITE_BUILDER_GITHUB_TOKEN") ?? "").trim();
+}
+function agentRepo(): string {
+  return (Deno.env.get("WEBSITE_BUILDER_GITHUB_REPO") ?? DEFAULT_AGENT_REPO).trim() || DEFAULT_AGENT_REPO;
+}
+function publicLeak(text: string): boolean {
+  return PII_EMAIL.test(text) || PII_PHONE.test(text) || PII_SECRET.test(text);
+}
+async function githubCall(method: string, path: string, body?: unknown): Promise<{ status: number; data: any }> {
+  const token = agentGithubToken();
+  if (!token) return { status: 503, data: null };
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    Authorization: "Bearer " + token,
+    "X-GitHub-Api-Version": "2022-11-28",
+    "Content-Type": "application/json",
+    "User-Agent": "website-builder-api",
+  };
+  try {
+    const res = await fetch(GITHUB_API + "/repos/" + agentRepo() + path, {
+      method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    let data: any = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    return { status: res.status, data };
+  } catch { return { status: 502, data: null }; }
+}
+// Deterministic, non-reversible site reference. Matches public.wb_site_ref_for()
+// in migration 20261220140000, so the value survives before that migration lands.
+async function siteRefFor(site: any): Promise<string> {
+  const stored = typeof site?.site_ref === "string" && SITE_REF_RE.test(site.site_ref) ? site.site_ref : null;
+  if (stored) return stored;
+  return "site_" + (await sha256Hex("site_ref:" + site.id)).slice(0, 16);
+}
+function issueBodyFor(input: { siteRef: string; taskKey: string; role: string; taskType: string; correlationId: string }): string {
+  const label = input.taskType.replace(/_/g, " ");
+  return [
+    "## Agent role",
+    input.role,
+    "",
+    "## Project type",
+    "BUILDER",
+    "",
+    "## Task key",
+    input.taskKey,
+    "",
+    "## Parent issue",
+    "#" + BUILDER_PARENT_ISSUE,
+    "",
+    "## Site reference",
+    "MVE_SITE_REF: " + input.siteRef,
+    "",
+    "## Depends on Task Keys",
+    "- —",
+    "",
+    "## Objective",
+    "Project type: BUILDER. Panel request of type " + label + " for " + input.siteRef + ".",
+    "The customer text stays in the product API and is available to the assigned agent through the product API, not here.",
+    "",
+    "## Scope",
+    "- Work only on files of " + input.siteRef + " (sites/" + input.siteRef + "/).",
+    "",
+    "## Deliverables",
+    "- A preview release of " + input.siteRef + " that covers the request.",
+    "",
+    "## Acceptance criteria",
+    "- The requested change is visible in the preview for the site owner.",
+    "- No other site changes.",
+    "",
+    "## Constraints",
+    "- Never publish: the site owner publishes from the panel.",
+    "- Keep customer data, tokens and private text out of Issues, PRs and reports.",
+    "",
+    "MVE_CORRELATION_ID: " + input.correlationId,
+    "<!-- MVE_TASK_KEY: " + input.taskKey + " -->",
+    "<!-- MVE_SITE_REF: " + input.siteRef + " -->",
+    "",
+  ].join("\n");
+}
+async function createAgentIssue(input: { siteRef: string; taskKey: string; role: string; taskType: string; correlationId: string }): Promise<{ number: number; url: string | null } | null> {
+  const title = ISSUE_TITLE_PREFIX + input.taskType.replace(/_/g, " ") + " — " + input.siteRef;
+  const body = issueBodyFor(input);
+  // Defense in depth: never open a public Issue that contains PII or a secret.
+  if (publicLeak(title) || publicLeak(body)) return null;
+  const r = await githubCall("POST", "/issues", { title, body, labels: ISSUE_LABELS });
+  const number = Number(r?.data?.number);
+  if (r.status >= 300 || !Number.isInteger(number) || number < 1) return null;
+  return { number, url: typeof r.data.html_url === "string" ? r.data.html_url : null };
+}
+function statusFromIssue(issue: any): string | null {
+  const labels = Array.isArray(issue?.labels)
+    ? issue.labels.map((item: any) => (typeof item === "string" ? item : item?.name)).filter((x: any) => typeof x === "string")
+    : [];
+  const raw = labels.find((item: string) => item.startsWith("status:"))?.slice(7) ?? "";
+  const mapped = ISSUE_STATUS_MAP[raw.toLowerCase()] ?? null;
+  if (mapped) return mapped;
+  return String(issue?.state ?? "").toLowerCase() === "closed" ? "done" : null;
+}
+// Only link a task to an Issue when the bridge columns from migration
+// 20261220140000 exist; otherwise keep the previous queued-only behaviour.
+async function agentTaskSchemaReady(taskId: string, token: string): Promise<boolean> {
+  const r = await rest(`agent_tasks?id=eq.${encodeURIComponent(taskId)}&select=issue_number&limit=1`, {}, token);
+  return r.status < 300 && Array.isArray(r.data);
+}
+// Pull the agent-reported status back from the public Issue labels. Idempotent:
+// one task_events row per real status change, none on replay.
+async function syncTaskFromIssue(siteId: string, task: any, token: string): Promise<any> {
+  if (!agentGithubToken()) return task;
+  const issueNumber = Number(task?.issue_number);
+  if (!Number.isInteger(issueNumber) || issueNumber < 1) return task;
+  const issue = await githubCall("GET", "/issues/" + issueNumber);
+  if (issue.status !== 200 || !issue.data) return task;
+  const next = statusFromIssue(issue.data);
+  if (!next || next === task.status) return task;
+  const pr = await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, {
+    method: "PATCH", body: JSON.stringify({ status: next }),
+  }, token, "return=representation");
+  if (pr.status >= 300) return task;
+  await rest("task_events", {
+    method: "POST",
+    body: JSON.stringify({ site_id: siteId, task_id: task.id, event_type: "task.status_changed", actor_type: "agent", payload_redacted: { from_status: task.status, to_status: next, issue_number: issueNumber } }),
+  }, token);
+  return { ...task, status: next };
+}
+
 
 const IDEM_TTL_MS = 24 * 60 * 60 * 1000;
 const PREVIEW_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -520,7 +680,7 @@ Deno.serve(async (req) => {
       method: "POST",
       body: JSON.stringify({ site_id: siteId, request_text: text, task_type: taskType, created_by: user.id, status: "queued" }),
     }, token, "return=representation");
-    const task = Array.isArray(tr.data) ? tr.data[0] ?? null : null;
+    let task = Array.isArray(tr.data) ? tr.data[0] ?? null : null;
     if (!task || typeof task.id !== "string") return err(req, 403, "forbidden", "forbidden");
     const er = await rest("task_events", {
       method: "POST",
@@ -531,7 +691,38 @@ Deno.serve(async (req) => {
       await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
       return err(req, 500, "internal_error", "create failed");
     }
-    const responseBody = { ok: true, task: { id: task.id, site_id: task.site_id, request_text: task.request_text, task_type: task.task_type, status: task.status, created_by: task.created_by ?? null, created_at: task.created_at, updated_at: task.updated_at }, event: { id: event.id, event_type: event.event_type, actor_type: event.actor_type, created_at: event.created_at } };
+    // Bridge step: turn the private request into a public BUILDER Issue that
+    // agents can claim (docs/website-builder-gateway-bridge-contract.md).
+    // Failure leaves no task, no event and no idempotency row, so a retry is safe.
+    let bridgeLink: { issue_number: number; task_key: string; site_ref: string; role: string } | null = null;
+    if (agentGithubToken() && await agentTaskSchemaReady(task.id, token)) {
+      const siteRef = await siteRefFor(site);
+      const taskKey = "builder-panel-" + (TASK_KEY_SLUG[taskType] ?? "site-change") + "-" + task.id.replace(/-/g, "").slice(0, 8);
+      const role = AGENT_ROLE[taskType] ?? AGENT_ROLE.site_change;
+      const correlationId = crypto.randomUUID();
+      const issue = await createAgentIssue({ siteRef, taskKey, role, taskType, correlationId });
+      const link = issue
+        ? await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ site_ref: siteRef, task_key: taskKey, role, project_type: "BUILDER", issue_number: issue.number, issue_url: issue.url, correlation_id: correlationId }),
+        }, token, "return=representation")
+        : { status: 502, data: null };
+      const linked = Array.isArray(link.data) ? link.data[0] ?? null : null;
+      if (!issue || !linked || link.status >= 300) {
+        // Close a half-made Issue so it cannot be claimed without a panel task.
+        if (issue) await githubCall("PATCH", "/issues/" + issue.number, { state: "closed", state_reason: "not_planned" });
+        await rest(`task_events?id=eq.${encodeURIComponent(event.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
+        await rest(`agent_tasks?id=eq.${encodeURIComponent(task.id)}&site_id=eq.${encodeURIComponent(siteId)}`, { method: "DELETE" }, token);
+        return err(req, 502, "publish_failed", "issue publisher failed");
+      }
+      task = linked;
+      await rest("task_events", {
+        method: "POST",
+        body: JSON.stringify({ site_id: siteId, task_id: task.id, event_type: "task.queued", actor_type: "system", payload_redacted: { issue_number: issue.number, task_key: taskKey } }),
+      }, token);
+      bridgeLink = { issue_number: issue.number, task_key: taskKey, site_ref: siteRef, role };
+    }
+    const responseBody = { ok: true, task: { id: task.id, site_id: task.site_id, request_text: task.request_text, task_type: task.task_type, status: task.status, created_by: task.created_by ?? null, created_at: task.created_at, updated_at: task.updated_at, site_ref: task.site_ref ?? bridgeLink?.site_ref ?? null, task_key: task.task_key ?? bridgeLink?.task_key ?? null, issue_number: task.issue_number ?? bridgeLink?.issue_number ?? null }, event: { id: event.id, event_type: event.event_type, actor_type: event.actor_type, created_at: event.created_at }, ...(bridgeLink ? { bridge: bridgeLink } : {}) };
     if (prev.state !== "absent_table") {
       const put = await idemStore(scope, key, siteId, hash, 202, responseBody, token);
       if (!put.stored) {
@@ -545,19 +736,25 @@ Deno.serve(async (req) => {
   }
 
   if (method === "GET" && sub === "tasks" && (parts.length === 3 || parts.length === 4 || parts.length === 5)) {
-    const taskSel = "id,site_id,task_type,status,created_at,updated_at";
+    // Select the bridge columns when the migration is applied, fall back to the
+    // base columns otherwise so panel reads keep working before it lands.
     if (parts.length === 3) {
-      const sr = await rest(`agent_tasks?site_id=eq.${encodeURIComponent(siteId)}&select=${taskSel}&order=created_at.desc&limit=100`, {}, token);
+      let sr = await rest(`agent_tasks?site_id=eq.${encodeURIComponent(siteId)}&select=${TASK_SEL_FULL}&order=created_at.desc&limit=100`, {}, token);
+      if (sr.status >= 300 || !Array.isArray(sr.data)) sr = await rest(`agent_tasks?site_id=eq.${encodeURIComponent(siteId)}&select=${TASK_SEL_BASE}&order=created_at.desc&limit=100`, {}, token);
       if (sr.status >= 300 || !Array.isArray(sr.data)) return err(req, 500, "internal_error", "query failed");
-      return json(req, 200, { ok: true, data: sr.data, page: { has_more: false } });
+      const rows: any[] = [];
+      for (const row of sr.data) rows.push(await syncTaskFromIssue(siteId, row, token));
+      return json(req, 200, { ok: true, data: rows, page: { has_more: false } });
     }
     const taskId = parts[3];
     if (!UUID_RE.test(taskId)) return err(req, 404, "not_found", "not found");
     if (parts.length === 4) {
-      const sr = await rest(`agent_tasks?id=eq.${encodeURIComponent(taskId)}&site_id=eq.${encodeURIComponent(siteId)}&select=${taskSel}&limit=1`, {}, token);
+      let sr = await rest(`agent_tasks?id=eq.${encodeURIComponent(taskId)}&site_id=eq.${encodeURIComponent(siteId)}&select=${TASK_SEL_FULL}&limit=1`, {}, token);
+      if (sr.status >= 300 || !Array.isArray(sr.data)) sr = await rest(`agent_tasks?id=eq.${encodeURIComponent(taskId)}&site_id=eq.${encodeURIComponent(siteId)}&select=${TASK_SEL_BASE}&limit=1`, {}, token);
       if (sr.status >= 300) return err(req, 500, "internal_error", "query failed");
-      const task = Array.isArray(sr.data) ? sr.data[0] ?? null : null;
-      return task ? json(req, 200, { ok: true, task }) : err(req, 404, "not_found", "not found");
+      const found = Array.isArray(sr.data) ? sr.data[0] ?? null : null;
+      if (!found) return err(req, 404, "not_found", "not found");
+      return json(req, 200, { ok: true, task: await syncTaskFromIssue(siteId, found, token) });
     }
     if (parts[4] === "events") {
       const sr = await rest(`task_events?site_id=eq.${encodeURIComponent(siteId)}&task_id=eq.${encodeURIComponent(taskId)}&select=id,site_id,task_id,event_type,actor_type,payload_redacted,created_at&order=created_at.asc&limit=200`, {}, token);
