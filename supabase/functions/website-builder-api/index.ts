@@ -39,14 +39,17 @@ function json(req: Request, status: number, body: unknown): Response {
 function err(req: Request, status: number, code: string, message: string, fields?: Record<string, string>): Response {
   return json(req, status, { ok: false, error: { code, message, ...(fields ? { fields } : {}) } });
 }
-async function rest(path: string, init: RequestInit = {}, token?: string, prefer?: string): Promise<{ status: number; data: any }> {
+async function rest(path: string, init: RequestInit = {}, token?: string, prefer?: string): Promise<{ status: number; data: any; total?: number | null }> {
   const headers: Record<string, string> = { ...keyHeaders(token), ...(init.headers as Record<string, string> | undefined) };
   if (prefer) headers.Prefer = prefer;
   const res = await fetch(SUPABASE_URL + "/rest/v1/" + path, { ...init, headers });
   const text = await res.text();
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
-  return { status: res.status, data };
+  const range = res.headers.get("content-range") ?? "";
+  const totalRaw = range.includes("/") ? range.slice(range.indexOf("/") + 1).trim() : "";
+  const total = /^\d+$/.test(totalRaw) ? Number(totalRaw) : null;
+  return { status: res.status, data, total };
 }
 function bearer(req: Request): string {
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") ?? "");
@@ -106,6 +109,23 @@ const PREVIEW_TTL_DEFAULT = 48 * 3600;
 const PREVIEW_TTL_MAX = 7 * 24 * 3600;
 const PREVIEW_URL_BASE = "https://sites.chabooksaz.ir/p/";
 const PREVIEW_READY_STATUSES = new Set(["preview_ready", "needs_review", "approved", "preview", "published"]);
+const PAGE_LIMIT_DEFAULT = 20;
+const PAGE_LIMIT_MAX = 50;
+const CURSOR_TS_RE = /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/;
+function cursorOf(row: any): string {
+  const raw = JSON.stringify([row.created_at, row.id]);
+  return btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decodeCursor(value: string): { ts: string; id: string } | null {
+  try {
+    const padded = value.replace(/-/g, "+").replace(/_/g, "/");
+    const parsed = JSON.parse(atob(padded + "=".repeat((4 - (padded.length % 4)) % 4)));
+    if (!Array.isArray(parsed) || parsed.length !== 2) return null;
+    const [ts, id] = parsed;
+    if (typeof ts !== "string" || !CURSOR_TS_RE.test(ts) || typeof id !== "string" || !UUID_RE.test(id)) return null;
+    return { ts, id };
+  } catch { return null; }
+}
 function hexOf(buf: ArrayBuffer): string {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -390,9 +410,32 @@ Deno.serve(async (req) => {
 
   if (sub === "pages" && parts.length === 3) {
     if (method !== "GET") return err(req, 404, "not_found", "not found");
-    const pr = await rest(`site_pages?site_id=eq.${encodeURIComponent(siteId)}&deleted_at=is.null&select=id,site_id,slug,title,content_json,status,version,created_at,updated_at&order=updated_at.desc,id.desc&limit=100`, {}, token);
+    const limitRaw = url.searchParams.get("limit");
+    let limit = PAGE_LIMIT_DEFAULT;
+    if (limitRaw !== null) {
+      if (!/^\d{1,4}$/.test(limitRaw)) return err(req, 422, "validation_failed", "invalid pagination", { limit: "invalid" });
+      limit = Number(limitRaw);
+      if (limit < 1 || limit > PAGE_LIMIT_MAX) return err(req, 422, "validation_failed", "invalid pagination", { limit: "invalid" });
+    }
+    const cursorRaw = url.searchParams.get("cursor");
+    let cursor: { ts: string; id: string } | null = null;
+    if (cursorRaw !== null && cursorRaw !== "") {
+      cursor = decodeCursor(cursorRaw);
+      if (!cursor) return err(req, 422, "validation_failed", "invalid pagination", { cursor: "invalid" });
+    }
+    let query = `site_pages?site_id=eq.${encodeURIComponent(siteId)}&deleted_at=is.null&select=id,site_id,slug,title,content_json,status,version,created_at,updated_at&order=created_at.desc,id.desc&limit=${limit}`;
+    if (cursor) {
+      const ts = encodeURIComponent(cursor.ts);
+      const id = encodeURIComponent(cursor.id);
+      query += `&or=(created_at.lt.${ts},and(created_at.eq.${ts},id.lt.${id}))`;
+    }
+    const pr = await rest(query, {}, token, "count=exact");
     if (pr.status >= 300 || !Array.isArray(pr.data)) return err(req, 500, "internal_error", "query failed");
-    return json(req, 200, { ok: true, data: pr.data, page: { has_more: false } });
+    const rows = pr.data;
+    const hasMore = pr.total !== null ? rows.length < pr.total : rows.length === limit;
+    const last = rows[rows.length - 1];
+    const nextCursor = hasMore && last ? cursorOf(last) : null;
+    return json(req, 200, { ok: true, data: rows, page: { next_cursor: nextCursor, has_more: hasMore } });
   }
 
   if (sub === "previews" && parts.length === 4) {

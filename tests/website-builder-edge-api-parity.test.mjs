@@ -28,6 +28,8 @@ function makeState() {
     idem: [],
     tasks: [],
     events: [],
+    lastPagesUrl: null,
+    lastPagesPrefer: null,
   };
 }
 
@@ -35,9 +37,24 @@ function eq(u, name) {
   const v = u.searchParams.get(name);
   return v && v.startsWith("eq.") ? decodeURIComponent(v.slice(3)) : null;
 }
-function reply(status, data) {
+function reply(status, data, total) {
   const text = status === 204 ? "" : JSON.stringify(data);
-  return new Response(text, { status, headers: { "content-type": "application/json" } });
+  const headers = { "content-type": "application/json" };
+  if (typeof total === "number") {
+    const end = Array.isArray(data) && data.length ? data.length - 1 : 0;
+    headers["content-range"] = `${end}/${total}`;
+  }
+  return new Response(text, { status, headers });
+}
+function pagesQuery(u) {
+  const rows = state.pages.filter((p) => p.site_id === eq(u, "site_id") && p.deleted_at === null);
+  const or = u.searchParams.get("or");
+  const m = or && /^\(created_at\.lt\.([^,]+),and\(created_at\.eq\.([^,]+),id\.lt\.([^)]+)\)\)$/.exec(or);
+  const after = m ? { ts: decodeURIComponent(m[1]), id: decodeURIComponent(m[3]) } : null;
+  const page = rows
+    .filter((p) => !after || p.created_at < after.ts || (p.created_at === after.ts && p.id < after.id))
+    .sort((a, b) => (a.created_at === b.created_at ? (a.id < b.id ? 1 : -1) : (a.created_at < b.created_at ? 1 : -1)));
+  return { rows: page, after };
 }
 function hasIdem(body) {
   return state.idem.some((r) => r.scope === body.scope && r.key === body.key);
@@ -88,7 +105,13 @@ function mockFetch(url, init = {}) {
       return reply(204, null);
     }
   }
-  if (path === "site_pages") return reply(200, state.pages.filter((p) => p.site_id === eq(u, "site_id") && p.deleted_at === null));
+  if (path === "site_pages") {
+    state.lastPagesUrl = href;
+    state.lastPagesPrefer = new Headers(init.headers).get("prefer");
+    const { rows } = pagesQuery(u);
+    const limit = Number(u.searchParams.get("limit") || rows.length || 1);
+    return reply(200, rows.slice(0, limit), rows.length);
+  }
   if (path === "site_releases") return reply(200, state.releases.filter((r) => r.id === eq(u, "id") && r.site_id === eq(u, "site_id")));
   if (path === "release_preview_tokens") {
     const row = { id: crypto.randomUUID(), ...body };
@@ -202,6 +225,47 @@ test("GET preview validates id, scopes to site, and returns noindex metadata", a
   state.releases[0].site_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   const cross = await call("GET", `/sites/${SITE}/previews/${RELEASE}`, OWNER);
   assert.equal(cross.status, 404);
+});
+
+test("GET pages pagination sends limit and cursor to REST and walks all rows", async () => {
+  loadFresh();
+  const mk = (n, created) => ({ id: crypto.randomUUID(), site_id: SITE, slug: `p-${n}`, title: `P${n}`, content_json: {}, status: "draft", version: 1, created_at: created, updated_at: created, deleted_at: null });
+  state.pages = [mk(1, "2026-12-18T01:00:00.000Z"), mk(2, "2026-12-18T02:00:00.000Z"), mk(3, "2026-12-18T03:00:00.000Z")];
+  const first = await call("GET", `/sites/${SITE}/pages?limit=2`, EDITOR);
+  assert.equal(first.status, 200);
+  assert.equal(first.data.data.length, 2);
+  assert.equal(first.data.page.has_more, true);
+  assert.equal(typeof first.data.page.next_cursor, "string");
+  assert.deepEqual(first.data.data.map((p) => p.slug), ["p-3", "p-2"]);
+  assert.match(state.lastPagesUrl, /[?&]limit=2(&|$)/);
+  assert.match(state.lastPagesUrl, /order=created_at\.desc,id\.desc/);
+  assert.equal(new URL(state.lastPagesUrl).searchParams.get("or"), null);
+  assert.equal(state.lastPagesPrefer, "count=exact");
+  const second = await call("GET", `/sites/${SITE}/pages?limit=2&cursor=${encodeURIComponent(first.data.page.next_cursor)}`, EDITOR);
+  assert.equal(second.status, 200);
+  assert.deepEqual(second.data.data.map((p) => p.slug), ["p-1"]);
+  assert.equal(second.data.page.has_more, false);
+  assert.equal(second.data.page.next_cursor, null);
+  assert.match(state.lastPagesUrl, /or=\(created_at\.lt\./);
+});
+
+test("GET pages uses default limit 20 and rejects bad limit or cursor", async () => {
+  loadFresh();
+  const def = await call("GET", `/sites/${SITE}/pages`, VIEWER);
+  assert.equal(def.status, 200);
+  assert.match(state.lastPagesUrl, /[?&]limit=20(&|$)/);
+  assert.deepEqual(def.data.page, { next_cursor: null, has_more: false });
+  for (const bad of ["0", "51", "abc", "-1", "1.5"]) {
+    const res = await call("GET", `/sites/${SITE}/pages?limit=${encodeURIComponent(bad)}`, EDITOR);
+    assert.equal(res.status, 422, `limit=${bad}`);
+    assert.equal(res.data.error.code, "validation_failed");
+    assert.equal(res.data.error.fields.limit, "invalid");
+  }
+  const badCursor = await call("GET", `/sites/${SITE}/pages?cursor=not-a-cursor`, EDITOR);
+  assert.equal(badCursor.status, 422);
+  assert.equal(badCursor.data.error.fields.cursor, "invalid");
+  const unauthorized = await call("GET", `/sites/${SITE}/pages?limit=2`, OUTSIDER);
+  assert.equal(unauthorized.status, 404);
 });
 
 test("POST preview token hashes token at rest and validates ttl and release status", async () => {
