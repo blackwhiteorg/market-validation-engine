@@ -9,6 +9,8 @@ var MSG = {
 net: "ارتباط برقرار نشد.",
 generic: "خطا رخ داد. دوباره تلاش کنید.",
 auth: "دوباره وارد شوید.",
+identifier: "ایمیل یا شماره موبایل را درست وارد کنید.",
+password: "گذرواژه را وارد کنید.",
 rate: "کمی بعد دوباره تلاش کنید.",
 validation: "اطلاعات درست نیست.",
 denied: "این بخش برای شما باز نیست.",
@@ -61,7 +63,6 @@ $("a-submit").textContent = signup ? "ساخت حساب" : "ورود";
 $("tab-signup").classList.toggle("on", signup);
 $("tab-login").classList.toggle("on", !signup);
 var fg = $("a-forgot"); if (fg) fg.classList.toggle("hide", signup);
-var rs = $("a-resend"); if (rs) rs.classList.add("hide");
 }
 function openAuth(mode) {
 setMode(mode);
@@ -159,7 +160,7 @@ setMsg("r-msg", "پیوند بازیابی گذرواژه به ایمیل شما
 function submitReset(ev) {
 if (ev && ev.preventDefault) ev.preventDefault();
 var pass = $("p-pass").value, btn = $("p-submit");
-if (pass.length < 8) { setMsg("p-msg", "گذرواژه باید حداقل ۸ نویسه باشد."); return; }
+if (!pass) { setMsg("p-msg", "گذرواژه را وارد کنید."); return; }
 btn.disabled = true; setMsg("p-msg", "");
 MVEAuth.updatePassword(pass).then(function () {
 $("p-pass").value = "";
@@ -173,19 +174,18 @@ var form = $("f-auth");
 clearErrors(form);
 setMsg("auth-msg", "");
 var signup = state.mode === "signup";
-var email = $("a-email").value.trim();
+var identifier = $("a-email").value.trim();
 var password = $("a-pass").value;
 var name = $("a-name").value.trim();
-if (!email || password.length < 8) { setMsg("auth-msg", "ایمیل و گذرواژهٔ حداقل ۸ نویسه لازم است."); return; }
+if (!identifier) { setMsg("auth-msg", MSG.identifier); return; }
+if (!password) { setMsg("auth-msg", MSG.password); return; }
 var btn = $("a-submit");
 btn.disabled = true;
-var action = signup ? MVEAuth.signUp({ email: email, password: password, display_name: name }) : MVEAuth.signIn({ email: email, password: password });
+var action = signup ? MVEAuth.signUp({ identifier: identifier, password: password, display_name: name }) : MVEAuth.signIn({ identifier: identifier, password: password });
 action.then(function (result) {
 $("a-pass").value = "";
 if (signup && result && result.needsVerification) {
-setMode("login");
-setMsg("auth-msg", "حساب ساخته شد. پیوند تأیید ایمیل را بررسی کنید.");
-var rs = $("a-resend"); if (rs) rs.classList.remove("hide");
+setMsg("auth-msg", "حساب ساخته شد اما ورود خودکار انجام نشد. با همان ایمیل یا شماره دوباره وارد شوید.");
 return;
 }
 state.authenticated = true;
@@ -302,11 +302,6 @@ on("f-recover", "submit", submitRecover);
 on("r-back", "click", function () { show("v-landing"); });
 on("f-reset", "submit", submitReset);
 on("p-back", "click", function () { show("v-landing"); });
-on("a-resend", "click", function () {
-var email = $("a-email").value.trim();
-if (!email) { setMsg("auth-msg", "ایمیل را وارد کنید."); return; }
-MVEAuth.resendVerification(email).then(function () { setMsg("auth-msg", "ایمیل تأیید دوباره فرستاده شد."); }).catch(function (e) { setMsg("auth-msg", e.message || MSG.generic); });
-});
 on("go-onboard", "click", openOnboard);
 on("o-cancel", "click", function () { show(state.authenticated ? "v-sites" : "v-landing"); });
 on("f-onboard", "submit", submitOnboard);

@@ -14,6 +14,11 @@
 // with code=config_missing. Deployers can pass values via globals or meta tags;
 // PANEL_PUBLIC_CONFIG_EXAMPLE documents the empty public shape for deployment.
 export const LIVE_WEBSITE_BUILDER_API_BASE = '/functions/v1/website-builder-api';
+// Signup confirmation and password-reset links always return to the published panel (#871).
+// The browser origin is never used: a local or preview origin would send the email
+// link to localhost, and Supabase Auth falls back to site_url when redirect_to is
+// not an allowed URL.
+export const PUBLIC_PANEL_REDIRECT_URL = 'https://blackwhiteorg.github.io/market-validation-engine/website-builder/panel/index.html';
 export const PANEL_CONFIG_ERROR_MESSAGE = 'پیکربندی سامانه کامل نیست. برای پیگیری با پشتیبانی تماس بگیرید.';
 
 export function panelConfigError() {
@@ -29,7 +34,9 @@ export function readPanelConfig(win = globalThis.window || globalThis) {
   const supabaseAnonKey = String(w.MVE_SUPABASE_ANON_KEY || obj.supabaseAnonKey || sup.anonKey || meta('mve-supabase-anon-key') || '').trim();
   const rawBase = String(w.MVE_WEBSITE_BUILDER_API_BASE || obj.websiteBuilderApiBase || meta('website-builder-api-base') || w.MVE_API_BASE || '').trim();
   const apiBase = (rawBase || LIVE_WEBSITE_BUILDER_API_BASE).replace(/\/+$/, '');
-  return Object.freeze({ supabaseUrl, supabaseAnonKey, apiBase, configured: Boolean(supabaseUrl && supabaseAnonKey) });
+  const rawRedirect = String(w.MVE_AUTH_REDIRECT_URL || obj.authRedirectUrl || meta('mve-auth-redirect-url') || '').trim();
+  const authRedirectUrl = rawRedirect || PUBLIC_PANEL_REDIRECT_URL;
+  return Object.freeze({ supabaseUrl, supabaseAnonKey, apiBase, authRedirectUrl, configured: Boolean(supabaseUrl && supabaseAnonKey) });
 }
 
 export function installPanelConfig(win = globalThis.window || globalThis) {
