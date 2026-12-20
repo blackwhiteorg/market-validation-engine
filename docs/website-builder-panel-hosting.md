@@ -33,4 +33,25 @@ Workflow این سه مقدار را در زمان انتشار تزریق می�
 ## محدودیت‌ها
 
 - اگر Secret کلید anon تنظیم نشده باشد، Workflow شکست می‌خورد و تغییری روی `gh-pages` ثبت نمی‌شود.
-- این Workflow فقط پنل را منتشر می‌کند؛ ساخت خودکار فایل‌های سایت از درخواست‌های پنل (`agent_tasks`) هنوز پیاده‌سازی نشده و بخش جداگانه‌ای است.
+- این Workflow فقط پنل را منتشر می‌کند؛ ساخت فایل‌های سایت از درخواست‌های پنل کار ایجنت است و جدا از انتشار پنل انجام می‌شود.
+
+## پل درخواست پنل تا Issue ایجنت
+
+Edge Function `website-builder-api` در مسیر `POST /sites/{id}/requests` این کارها را انجام می‌دهد:
+
+1. ردیف خصوصی `agent_tasks` را با متن اصلی مشتری ذخیره می‌کند.
+2. یک Issue عمومی با عنوان `[AGENT-TASK] [BUILDER]` و نشانگرهای `MVE_SITE_REF` و `MVE_TASK_KEY` (کلید `builder-panel-*`) می‌سازد. در Issue فقط `site_ref`، `task_key`، `task_type`، نقش و خلاصه امن می‌رود؛ متن مشتری و اطلاعات تماس نمی‌رود.
+3. `issue_number` و `issue_url` را روی همان ردیف `agent_tasks` ثبت می‌کند و رویداد `task.queued` می‌نویسد.
+4. در `GET /sites/{id}/tasks` و `GET /sites/{id}/tasks/{task_id}` برچسب وضعیت Issue را می‌خواند و تغییر وضعیت را در `agent_tasks` و `task_events` (`task.status_changed`) ثبت می‌کند. تکرار خواندن رویداد تکراری نمی‌سازد.
+
+نگاشت برچسب Issue به وضعیت پنل: `status:ready`/`status:queued` → `queued`، `status:waiting` → `waiting`، `status:claimed` → `claimed`، `status:in-progress` → `in_progress`، `status:review`/`status:unverified` → `awaiting_review`، `status:ready-for-preview` → `ready-for-preview`، `status:partial` → `partial`، `status:blocked` → `blocked`، `status:done` یا Issue بسته → `done`.
+
+برای فعال بودن پل، این‌ها لازم است:
+
+| نام | نوع | کاربرد |
+|---|---|---|
+| `WEBSITE_BUILDER_GITHUB_TOKEN` | Secret تابع Edge | ساخت و خواندن Issue؛ مجوز `Issues: Read and write` روی مخزن |
+| `WEBSITE_BUILDER_GITHUB_REPO` | متغیر اختیاری | پیش‌فرض `blackwhiteorg/market-validation-engine` |
+| `20261220140000_website_builder_request_issue_bridge.sql` | Migration | ستون‌های `sites.site_ref` و `agent_tasks.issue_number/task_key/role/site_ref` و ایندکس یکتا |
+
+اگر Secret تنظیم نشده باشد یا Migration اعمال نشده باشد، درخواست مثل قبل فقط ردیف `queued` می‌سازد و Issue نمی‌سازد؛ پنل خطا نمی‌دهد.

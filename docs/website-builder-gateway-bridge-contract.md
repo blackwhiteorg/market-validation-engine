@@ -20,3 +20,14 @@ queued→ثبت شد؛ claimed و in_progress→در حال ساخت؛ ready_for
 - `validateReportHandoff` همان قواعد Gateway را دارد: `STATUS`، حداکثر ۴۵KB، دقیقاً یک بلوک AGENT_TASKS با schema_version=3 و حداکثر ۲ تسک؛ partial/blocked نیازمند تسک بعدی است.
 - گزارش تکراری با همان هش `replayed:true` و بدون رویداد جدید است؛ عدم تطابق role/task یا PII رد می‌شود.
 - تست‌ها: `website-builder/tests/gateway-bridge.test.mjs` (MK-01، BD-01، CP-01/02، PR-01، CH-01، ID-01، smoke با داده آزمایشی و mock fetch).
+
+## پیاده‌سازی HTTP در API محصول
+
+ماژول‌های `website-builder/src/task-adapter.mjs` و `website-builder/src/gateway-bridge.mjs` قرارداد بالا را پیاده می‌کنند. همان رفتار در Edge Function `website-builder-api` هم هست:
+
+- `POST /sites/{id}/requests` متن خصوصی را فقط در `agent_tasks` نگه می‌دارد، Issue عمومی `[AGENT-TASK] [BUILDER]` می‌سازد و `issue_number`/`issue_url`/`task_key`/`role`/`site_ref` را روی همان ردیف ثبت می‌کند. متن Issue با بررسی PII و Secret محافظت می‌شود؛ اگر متن عمومی آلوده باشد Issue ساخته نمی‌شود.
+- `GET /sites/{id}/tasks` و `GET /sites/{id}/tasks/{task_id}` برچسب `status:` را از Issue می‌خوانند، وضعیت را در `agent_tasks` به‌روز می‌کنند و فقط هنگام تغییر واقعی یک `task_events` با `task.status_changed` می‌نویسند.
+- Idempotency: کلید `Idempotency-Key` در `idempotency_keys` ذخیره می‌شود؛ تکرار همان کلید همان پاسخ را برمی‌گرداند و Issue دوم ساخته نمی‌شود. اگر ساخت Issue شکست بخورد، ردیف تسک، رویداد و کلید idempotency پاک می‌شوند تا تلاش دوباره امن باشد.
+- Secret لازم: `WEBSITE_BUILDER_GITHUB_TOKEN` با مجوز Issue (خواندن و نوشتن)؛ بدون آن پل خاموش است و رفتار قبلی حفظ می‌شود.
+- Migration لازم: `supabase/migrations/20261220140000_website_builder_request_issue_bridge.sql`.
+- تست آفلاین: `tests/website-builder-request-issue-bridge.test.mjs` با mock برای GitHub و Supabase.
