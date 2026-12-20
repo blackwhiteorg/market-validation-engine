@@ -30,6 +30,7 @@ function makeState() {
     events: [],
     lastPagesUrl: null,
     lastPagesPrefer: null,
+    createCalls: [],
   };
 }
 
@@ -77,6 +78,21 @@ function mockFetch(url, init = {}) {
     const uid = eq(u, "user_id");
     const role = sid === SITE && state.members[uid] ? [{ role: state.members[uid], site_id: sid, user_id: uid }] : [];
     return reply(200, role);
+  }
+  if (path === "rpc/wb_create_site") {
+    state.createCalls.push({ href, body });
+    const uid = new Headers(init.headers).get("authorization")?.replace(/^Bearer\s+/, "") || "";
+    const name = typeof body?.p_name === "string" ? body.p_name.trim() : "";
+    const type = body?.p_site_type;
+    const slug = typeof body?.p_public_slug === "string" ? body.p_public_slug : "";
+    if (!name || name.length > 80) return reply(400, { code: "22023", message: "validation_failed: name" });
+    if (!["corporate", "catalog", "shop"].includes(type)) return reply(400, { code: "22023", message: "validation_failed: site_type" });
+    if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(slug)) return reply(400, { code: "22023", message: "validation_failed: public_slug" });
+    if (state.sites.some((s) => s.public_slug === slug)) return reply(409, { code: "23505", message: "duplicate key value" });
+    const now = new Date().toISOString();
+    const row = { id: crypto.randomUUID(), owner_id: uid, public_slug: slug, name, site_type: type, status: "draft", created_at: now, updated_at: now };
+    state.sites.push(row);
+    return reply(201, row);
   }
   if (path === "sites") {
     const id = eq(u, "id");
@@ -340,6 +356,27 @@ test("POST /sites requires Idempotency-Key and replays stored response", async (
   const otherUser = await call("POST", "/sites", EDITOR, { name: "Other Site", site_type: "corporate" }, "idem-site-0001");
   assert.equal(otherUser.status, 201);
   assert.equal(state.sites.length, 3);
+});
+
+test("POST /sites creates through wb_create_site RPC, not a direct REST insert", async () => {
+  loadFresh();
+  const first = await call("POST", "/sites", OWNER, { name: "RPC Site", site_type: "catalog" }, "idem-rpc-0001");
+  assert.equal(first.status, 201);
+  assert.equal(first.data.site.name, "RPC Site");
+  assert.equal(state.createCalls.length, 1);
+  assert.match(state.createCalls[0].href, /\/rest\/v1\/rpc\/wb_create_site$/);
+  assert.equal(state.createCalls[0].body.p_name, "RPC Site");
+  assert.equal(state.createCalls[0].body.p_site_type, "catalog");
+  assert.match(state.createCalls[0].body.p_public_slug, /^[a-z0-9][a-z0-9-]{1,62}$/);
+  assert.equal("owner_id" in state.createCalls[0].body, false);
+  const replay = await call("POST", "/sites", OWNER, { name: "RPC Site", site_type: "catalog" }, "idem-rpc-0001");
+  assert.equal(replay.status, 201);
+  assert.deepEqual(replay.data, first.data);
+  assert.equal(state.createCalls.length, 1);
+  const badType = await call("POST", "/sites", OWNER, { name: "RPC Site", site_type: "blog" }, "idem-rpc-0002");
+  assert.equal(badType.status, 422);
+  assert.equal(badType.data.error.code, "validation_failed");
+  assert.equal(state.createCalls.length, 1);
 });
 
 test("POST requests returns 202 and replays without duplicate task or event", async () => {

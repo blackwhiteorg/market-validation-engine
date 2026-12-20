@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const el = id => { const c = new Set(), l = {}; return { id, value: '', textContent: '', children: [], classList: { add: x => c.add(x), remove: x => c.delete(x), toggle(x, on) { (on === undefined ? !c.has(x) : on) ? c.add(x) : c.delete(x); }, contains: x => c.has(x) }, addEventListener: (t, fn) => (l[t] ||= []).push(fn), dispatch(t) { (l[t] || []).forEach(fn => fn({ preventDefault() {} })); }, querySelectorAll: () => [], querySelector: () => null, appendChild(x) { this.children.push(x); return x; }, setAttribute() {}, focus() {} }; };
-const ids = 'v-boot v-landing v-auth v-onboard v-sites v-recover v-reset v-loading logout s-retry b-retry s-list s-msg auth-msg o-msg r-msg p-msg f-auth f-onboard f-recover f-reset a-email a-pass a-name a-submit a-forgot a-resend a-back go-signup go-login go-onboard o-cancel o-desc o-name o-submit o-type b-msg r-email r-submit r-back p-pass p-submit p-back name-wrap tab-login tab-signup'.split(' ');
+const ids = 'v-boot v-landing v-auth v-onboard v-sites v-recover v-reset v-loading logout s-retry b-retry s-list s-msg auth-msg o-msg r-msg p-msg f-auth f-onboard f-recover f-reset a-email a-pass a-name a-submit a-forgot a-back go-signup go-login go-onboard o-cancel o-desc o-name o-submit o-type b-msg r-email r-submit r-back p-pass p-submit p-back name-wrap tab-login tab-signup'.split(' ');
 const nodes = Object.fromEntries(ids.map(id => [id, el(id)]));
 const store = {}, calls = [];
 let handler = async () => ({ status: 404, body: {} });
@@ -22,19 +22,20 @@ const tick = () => new Promise(r => setTimeout(r, 10));
 const visible = id => !nodes[id].classList.contains('hide');
 const token = { status: 200, body: { access_token: 'access-abc', refresh_token: 'refresh-abc', expires_in: 3600, user: { id: 'u1' } } };
 
-test('signup uses Supabase, shows verification/resend and sends no cookies or CSRF', async () => {
+test('email signup enters the panel at once and sends no cookies or CSRF', async () => {
   for (const m of ['isConfigured','getSession','restore','signUp','signIn','signOut','requestPasswordReset','updatePassword','resendVerification','consumeRedirect','apiHeaders','authHeaders']) assert.equal(typeof MVEAuth[m], 'function', m);
-  handler = async url => url.includes('/auth/v1/signup') ? { status: 200, body: { user: { id: 'u1' } } } : url.includes('/auth/v1/resend') ? { status: 200, body: {} } : { status: 404, body: {} };
+  handler = async url => url.includes('/auth/v1/signup') ? token : { status: 404, body: {} };
   nodes['go-signup'].dispatch('click'); await tick();
   assert.ok(visible('v-auth')); assert.equal(nodes['a-forgot'].classList.contains('hide'), true);
-  nodes['a-email'].value = 'a@example.test'; nodes['a-pass'].value = 'longpassword123'; nodes['a-name'].value = 'نام';
-  nodes['f-auth'].dispatch('submit'); await tick();
+  nodes['a-email'].value = 'a@example.test'; nodes['a-pass'].value = 'x'; nodes['a-name'].value = 'نام';
+  nodes['f-auth'].dispatch('submit'); await tick(); await tick();
   const c = calls.find(x => x.url.includes('/auth/v1/signup'));
   assert.ok(c && c.headers.apikey === 'anon-key' && c.credentials === 'omit' && !c.headers['X-CSRF-Token'] && !c.headers.Cookie);
-  assert.match(nodes['auth-msg'].textContent, /تأیید ایمیل/); assert.equal(nodes['a-resend'].classList.contains('hide'), false);
-  nodes['a-resend'].dispatch('click'); await tick();
-  const rs = calls.find(x => x.url.includes('/auth/v1/resend'));
-  assert.ok(rs && rs.method === 'POST' && rs.body.type === 'signup' && rs.body.email === 'a@example.test' && rs.credentials === 'omit');
+  assert.equal(c.body.email, 'a@example.test');
+  assert.equal(c.body.password, 'x#wbpad');
+  assert.ok(store['mve_supabase_session_v1'], 'session is stored right after signup');
+  assert.ok(visible('v-sites'), 'signup goes to the sites view without a confirmation step');
+  assert.doesNotMatch(nodes['auth-msg'].textContent, /تأیید ایمیل/);
 });
 
 test('login Bearer, logout, recovery/reset and 401 handling work', async () => {

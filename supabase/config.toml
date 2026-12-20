@@ -1,5 +1,28 @@
 project_id = "hypvkvewzzbwnqoqokdx"
 
+# Password recovery links return to the published panel (#871).
+# site_url is the fallback; additional_redirect_urls lists every URL the panel may send.
+# Keep localhost only for intentional local development.
+#
+# Signup is immediate (owner decision, 2026-12-20): no email or phone confirmation.
+# Users sign up and enter the panel right away. Captcha and phone OTP are a later stage.
+# The hosted project still needs the same switches in the Supabase dashboard (Auth settings).
+[auth]
+site_url = "https://blackwhiteorg.github.io/market-validation-engine/website-builder/panel/index.html"
+additional_redirect_urls = [
+  "https://blackwhiteorg.github.io/market-validation-engine/website-builder/panel/index.html",
+  "https://blackwhiteorg.github.io/market-validation-engine/website-builder/panel/",
+  "http://localhost:3000/website-builder/panel/index.html",
+]
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[auth.sms]
+enable_signup = true
+enable_confirmations = false
+
 [functions.agent-gateway]
 verify_jwt = false
 

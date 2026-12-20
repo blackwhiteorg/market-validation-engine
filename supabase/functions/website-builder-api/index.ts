@@ -92,6 +92,15 @@ function mapSettings(row: any) {
 function settingsFallback(site: { id: string }) {
   return { site_id: site.id, settings_json: {}, version: 1, updated_at: null };
 }
+function mapCreateSiteError(req: Request, r: { status: number; data: any }): Response {
+  const msg = typeof r.data?.message === "string" ? r.data.message : "";
+  if (msg === "unauthenticated") return err(req, 401, "unauthenticated", "authentication required");
+  if (msg.startsWith("validation_failed:")) {
+    const field = msg.slice("validation_failed:".length).trim() || "site";
+    return err(req, 422, "validation_failed", "invalid site", { [field]: "invalid" });
+  }
+  return err(req, 500, "internal_error", "create failed");
+}
 function mapRpcError(req: Request, data: any): Response {
   const msg = typeof data?.message === "string" ? data.message : "";
   if (msg.includes("site_not_found")) return err(req, 404, "not_found", "not found");
@@ -328,14 +337,20 @@ Deno.serve(async (req) => {
       const prev = await idemRead(scope, key, token);
       if (prev.state === "error") return err(req, 500, "internal_error", "idempotency lookup failed");
       if (prev.state === "found") return idemReplay(req, prev.row, hash);
+      // Site creation runs through wb_create_site (#873): a direct PostgREST
+      // INSERT ... RETURNING checks the member SELECT policy before the AFTER INSERT
+      // trigger creates the owner membership, so it fails with an RLS error.
       let site: any = null;
       for (let i = 0; i < 3 && !site; i++) {
-        const sr = await rest("sites", {
+        const sr = await rest("rpc/wb_create_site", {
           method: "POST",
-          body: JSON.stringify({ owner_id: user.id, public_slug: slugFor(), name, site_type: siteType, status: "draft" }),
-        }, token, "return=representation");
-        site = Array.isArray(sr.data) ? sr.data[0] : null;
-        if (!site && sr.status !== 409) return err(req, 500, "internal_error", "create failed");
+          body: JSON.stringify({ p_name: name, p_site_type: siteType, p_public_slug: slugFor() }),
+        }, token);
+        if (sr.status >= 300) {
+          if (sr.status === 409) continue;
+          return mapCreateSiteError(req, sr);
+        }
+        site = sr.data && typeof sr.data === "object" && !Array.isArray(sr.data) ? sr.data : null;
       }
       if (!site) return err(req, 409, "conflict", "slug conflict");
       // Owner membership and default settings row are created by the sites_bootstrap trigger.
