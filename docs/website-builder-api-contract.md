@@ -46,6 +46,11 @@
 | `GET /sites/{site_id}/tasks/{task_id}/events` | تاریخچه رویدادها | عضو | نه | `200 {data[],page}` |
 | `GET /sites/{site_id}/previews/{release_id}` | فراداده پیش‌نمایش | owner/editor | نه | `200 {preview}` |
 | `POST /sites/{site_id}/previews/{release_id}/token` | صدور لینک پیش‌نمایش کوتاه‌عمر | owner/editor | نه | `201 {preview}` |
+| `POST /sites/{site_id}/tasks/{task_id}/capability` | صدور Capability کوتاه‌عمر برای ایجنت تسکِ متصل به Issue (بخش ۱۱) | owner/editor | نه | `201 {capability}` |
+| `GET /agent/sites/{site_ref}/tasks/{task_key}/request` | خواندن کار توسط ایجنت با Capability (بخش ۱۱) | Capability با `site:read` | اختیاری | `200 {task}` |
+| `POST /agent/sites/{site_ref}/tasks/{task_key}/progress` | ثبت پیشرفت کار توسط ایجنت | Capability با `task:progress` | **اجباری** | `200 {ok,...}` |
+| `POST /agent/sites/{site_ref}/tasks/{task_key}/content` | نوشتن محتوای صفحات توسط ایجنت (بدون انتشار) | Capability با `content:write` | **اجباری** | `200 {ok,pages,published:false}` |
+| `POST /agent/sites/{site_ref}/tasks/{task_key}/preview` | ساخت پیش‌نمایش خصوصی توسط ایجنت | Capability با `preview:create` | **اجباری** | `201 {ok,preview}` |
 
 **توجه احراز هویت (به‌روزرسانی #864):** مسیرهای `/auth/signup`، `/auth/login`، `/auth/logout`، `/auth/session` و `/auth/refresh` مسیرهای فعال این تابع نیستند و به Supabase Auth منتقل شده‌اند (تصمیم #710)؛ هر مسیر با پیشوند `/auth` در این تابع `404 not_found` برمی‌گرداند و نباید به‌عنوان Endpoint فعال `website-builder-api` استفاده شود. جزئیات در بخش ۱۰.
 
@@ -104,8 +109,9 @@
 1. `OPTIONS` در هر مسیر: پاسخ `204` بدون بدنه با هدرهای CORS (پیش از هر بررسی دیگری).
 2. مسیرهای عمومی: `GET /health` با `200`؛ مسیرهای `POST` عمومی `store`/`public` برای سفارش و سرنخ (خطای اعتبارسنجی بدنه `422`، slug نامعتبر `404`).
 3. شاخه `/auth/*`: پاسخ `404 not_found` پیش از دروازه توکن.
-4. دروازه توکن: نبود توکن → `401 unauthenticated` با پیام `authentication required`؛ توکن نامعتبر → `401 unauthenticated` با پیام `invalid token`.
-5. تطبیق مسیر و متد محافظت‌شده و سپس کنترل عضویت/نقش.
+4. شاخه `/agent/*`: endpointهای ایجنت‌محور با Capability مستقل و پیش از دروازه توکن Supabase Auth اجرا می‌شوند (بخش ۱۱)؛ مسیر/متد نامعتبر در این شاخه `404 not_found` و Capability با فرمت نامعتبر `401 unauthenticated` با پیام `invalid capability token` می‌دهد.
+5. دروازه توکن: نبود توکن → `401 unauthenticated` با پیام `authentication required`؛ توکن نامعتبر → `401 unauthenticated` با پیام `invalid token`.
+6. تطبیق مسیر و متد محافظت‌شده و سپس کنترل عضویت/نقش.
 
 نتیجه مهم: **برای هر مسیر ناشناخته یا متد پشتیبانی‌نشده خارج از موارد عمومی و `/auth/*`، درخواست بدون توکن به‌جای `404` یا `405` پاسخ `401 unauthenticated` می‌گیرد**، چون دروازه توکن پیش از تطبیق مسیر/متد اجرا می‌شود. شواهد زنده #858/#862: `GET /no-such-path-xyz` بدون توکن → `401`؛ `DELETE /health` → `401`؛ `POST /health` بدون توکن → `401`؛ توکن آزمایشی نامعتبر روی مسیر ناشناخته → `401` با `invalid token`.
 
@@ -114,3 +120,46 @@
 - پاسخ preflight (`OPTIONS`) کد `204` با هدرهای `Access-Control-Allow-Methods: GET, POST, PUT, PATCH, OPTIONS` و `Access-Control-Allow-Headers: authorization, content-type, idempotency-key, apikey` می‌دهد (هدرهای مطابق کد فعلی؛ کد 204 و متدهای مجاز در #858/#862 مشاهده شد).
 - در سمت Supabase Auth، probeهای زنده #862 برای درخواست‌های ثبت‌نام/ورود از Origin پنل (`https://blackwhiteorg.github.io`) همان Origin را در `access-control-allow-origin` برگرداندند و preflight مسیر توکن `200` با `access-control-allow-origin: *` داد.
 - دامنه‌های مجاز CORS تابع با متغیر محیطی `WEBSITE_BUILDER_ALLOWED_ORIGINS` قابل محدودسازی است؛ مقدار پیش‌فرض `*` است. هیچ Secret یا کلیدی در این سند ثبت نمی‌شود.
+
+## ۱۱. Endpointهای ایجنت‌محور و صدور Capability (به‌روزرسانی #917؛ پیاده‌سازی #902)
+
+این بخش قرارداد پیاده‌سازی‌شده در `supabase/functions/website-builder-api/index.ts` (بخش `handleAgent` و مسیر `capability`) و شواهد زندهٔ امن 2026-12-21 را ثبت می‌کند. هیچ توکن واقعی یا داده مشتری در این سند نیست.
+
+### ۱۱.۱ مسیر صدور Capability (owner/editor)
+- `POST /sites/{site_id}/tasks/{task_id}/capability` با هدرهای معمول کاربر (`Authorization: Bearer <access_token>` و `apikey`). بدون توکن → `401 unauthenticated` با پیام `authentication required` (probe زنده همین اجرا).
+- دسترسی: فقط `owner` یا `editor` سایت؛ عضو دیگر/نقش ناکافی → `403 forbidden`؛ `site_id` نامعتبر یا `task_id` غیر-UUID/ناموجود → `404 not_found`.
+- پیش‌شرط اتصال: تسک باید `site_ref` و `task_key` متصل به Issue عمومی داشته باشد؛ در غیر این صورت `409 conflict` با پیام `task is not linked to a public issue yet`.
+- بدنه (اختیاری): `scopes` آرایهٔ ناتهی از مقادیر مجاز `site:read`, `task:progress`, `content:write`, `preview:create` (پیش‌فرض همهٔ چهار scope)؛ هر مقدار دیگر → `422 validation_failed` (`fields.scopes`). `ttl_seconds` عدد صحیح ۱ تا ۱۲۰۰ ثانیه (پیش‌فرض ۱۲۰۰)؛ مقدار نامعتبر → `422 validation_failed` (`fields.ttl_seconds`).
+- پیاده‌سازی: توکن خام ۶۴ کاراکتر hex (۲۵۶ بیت تصادفی) ساخته می‌شود؛ فقط `sha256(token)` به RPC `wb_agent_issue_capability` با پارامترهای `p_token_hash`, `p_site_id`, `p_task_id`, `p_scopes`, `p_expires_at`, `p_created_by` می‌رود. توکن خام فقط یک بار در پاسخ موفق برگردانده می‌شود:
+  `201 {"ok":true,"capability":{"token":"<redacted>","token_type":"Bearer","site_ref":...,"task_key":...,"scopes":[...],"expires_at":"..."}}`.
+- محل تحویل: پاسخ این endpoint برای مالک/ویرایشگر است؛ توکن خام نباید در Issue، PR، گزارش، Commit، URL یا لاگ ذخیره شود و باید از کانال امن به Runtime ایجنت برسد.
+
+### ۱۱.۲ مسیرهای ایجنت (Capability، بدون نشست Supabase Auth)
+پایه مسیر: `/agent/sites/{site_ref}/tasks/{task_key}/{action}` (با یا بدون پیشوند میزبان `functions/v1/website-builder-api`).
+
+| Action | متد | Scope لازم | بدنه | RPC | پاسخ موفق پیش‌فرض |
+|---|---|---|---|---|---|
+| `request` | `GET` | `site:read` | ندارد | `wb_agent_task_read` | `200 {ok,task,...}` |
+| `progress` | `POST` | `task:progress` | `{"status":"...","summary":"..."}` | `wb_agent_task_progress` | `200` |
+| `content` | `POST` | `content:write` | `{"pages":[{"slug":"...","title":"...","content_json":{...}}]}` | `wb_agent_task_write_content` | `200 {published:false,...}` |
+| `preview` | `POST` | `preview:create` | `{"ttl_seconds":عدد اختیاری}` | `wb_agent_task_create_preview` | `201 {preview:{...,noindex:true,published:false}}` |
+
+- **اعتبارسنجی مسیر و متد:** تعداد segmentها، `site_ref` با الگوی `^site_[a-z0-9]{16}$` و `task_key` با الگوی `^builder-[a-z0-9-]{3,60}$`؛ در غیر این صورت `404 not_found`. هر action خارج از چهار مورد یا متد نادرست (`request` فقط GET، بقیه فقط POST) → `404 not_found`.
+- **Capability:** هدر `Authorization: Bearer <64 hex lowercase>`؛ نبود/فرمت نامعتبر → `401 unauthenticated` با پیام `invalid capability token` (پیش از هر RPC). فقط `sha256(token)` در `p_token_hash` به RPC می‌رود؛ RPC مالکیت `site_ref`/`task_key`، Scope، انقضا و ابطال را بررسی می‌کند.
+- **Idempotency:** برای `progress`، `content` و `preview` هدر `Idempotency-Key` با طول ۸ تا ۱۲۸ نویسه اجباری است؛ نبود آن → `400 invalid_request` (`Idempotency-Key required`). برای `request` اختیاری است و در صورت وجود ارسال می‌شود.
+- **اعتبارسنجی بدنه:**
+  - `progress`: `status` (trim و lowercase) باید یکی از `in_progress`, `in-progress`→`in_progress`, `ready-for-preview`, `needs-customer`, `partial`, `blocked` باشد؛ غیر آن → `422 validation_failed` (`fields.status`). `summary` اختیاری، حداکثر ۲۴۰ نویسه پاک‌سازی‌شده.
+  - `content`: `pages` آرایه‌ای با ۱ تا ۲۰ صفحه؛ `slug` پس از trim/lowercase با `^[a-z0-9][a-z0-9-]{0,62}$`؛ `title` ناتهی تا ۲۰۰ نویسه؛ `content_json` شیء غیرآرایه تا ۶۵۵۳۶ بایت؛ هر خطا → `422 validation_failed` با `fields.pages`. محتوا فقط ذخیره/پیش‌نویس می‌شود و این endpoint منتشر نمی‌کند.
+  - `preview`: `ttl_seconds` اختیاری، عدد صحیح امن ۱ تا `PREVIEW_TTL_MAX` (۷ روز = ۶۰۴۸۰۰ ثانیه؛ پیش‌فرض ۴۸ ساعت = ۱۷۲۸۰۰)؛ مقدار نامعتبر → `400 invalid_request` (`invalid ttl_seconds`).
+- **نگاشت خطای RPC (کد پیام RPC → پاسخ Edge):** `unauthenticated` یا `invalid_capability` → `401 unauthenticated` (`invalid capability token`)؛ `token_expired` → `401 token_expired`؛ `token_revoked` → `401 token_revoked`؛ `forbidden` یا `insufficient_scope` → `403 forbidden`؛ `not_found` → `404 not_found`؛ `idempotency_conflict` → `409 idempotency_conflict`؛ `validation_failed` → `422 validation_failed`؛ `rate_limited` → `429 rate_limited`؛ کد PostgREST `PGRST202`/وضعیت `404` → `503 agent_api_unavailable` (`agent task API is not deployed`)؛ سایر خطاها → `500 internal_error`. اگر پاسخ RPC شیء دارای `http_status` موفق (۲xx) و `body` باشد، همان وضعیت و بدنه برگردانده می‌شود.
+
+### ۱۱.۳ شواهد زندهٔ امن (2026-12-21، بدون توکن واقعی)
+- `GET /health` → `200 {"ok":true,"service":"website-builder-api"}`.
+- `GET /agent/foo` → `404 not_found`؛ `GET /agent/sites/bad/tasks/builder-x/request` با Bearer 64-hex جعلی → `404 not_found`.
+- `GET .../agent/sites/site_0123456789abcdef/tasks/builder-probe-0001/request` با `Bearer short` و با Bearer 64-hex جعلی → هر دو `401 unauthenticated` (`invalid capability token`).
+- `POST .../progress` با Bearer 64-hex جعلی و بدون `Idempotency-Key` → `400 invalid_request` (`Idempotency-Key required`).
+- همان درخواست با `Idempotency-Key` → `401 unauthenticated` (`invalid capability token`)؛ یعنی RPC زنده است و Capability جعلی را رد می‌کند.
+- `POST .../preview` با `ttl_seconds:0` → `400 invalid_request` (`invalid ttl_seconds`).
+- `POST .../content` با `pages:[]` → `422 validation_failed` (`fields.pages: "1..20"`).
+- `POST /sites/{uuid}/tasks/{uuid}/capability` بدون توکن → `401 unauthenticated` (`authentication required`).
+- **تأییدنشده:** اجرای کامل زنده با Capability معتبر (نیازمند صدور توسط مالک/ویرایشگر)؛ آزمون‌های آفلاین پوشش‌دهنده در `website-builder/tests/agent-task-endpoints.test.mjs` و سناریوی اختیاری اسکریپت `tests/website-builder-live-smoke.mjs` (متغیرهای `WBS_AGENT_CAPABILITY`, `WBS_AGENT_SITE_REF`, `WBS_AGENT_TASK_KEY`) هستند.
