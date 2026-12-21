@@ -17,14 +17,53 @@ denied: "این بخش برای شما باز نیست.",
 config: "پیکربندی سامانه کامل نیست. برای پیگیری با پشتیبانی تماس بگیرید.",
 conflict: "این درخواست قبلاً ثبت شده است."
 };
-var state = { mode: "signup", busy: false, authenticated: false, sites: [] };
+var state = { mode: "signup", busy: false, authenticated: false, sites: [], settings: null, pendingEmail: "" };
 function show(name) {
 VIEWS.forEach(function (id) {
 var el = $(id);
 if (el) el.classList.toggle("hide", id !== name);
 });
 }
-function setMsg(id, text) { $(id).textContent = text || ""; }
+function setMsg(id, text) { var el = $(id); if (el) el.textContent = text || ""; }
+function toggleEl(id, hidden) { var el = $(id); if (el) el.classList.toggle("hide", !!hidden); }
+function applySettings(settings) {
+state.settings = settings || null;
+var phone = !!(settings && settings.phone === true);
+var email = !settings || settings.email !== false;
+var label = $("a-email-label");
+var input = $("a-email");
+var hint = $("auth-hint");
+if (!phone && email) {
+if (label) label.textContent = "ایمیل";
+if (input) { input.type = "email"; input.placeholder = "نشانی ایمیل"; }
+if (hint) { hint.textContent = "ثبت‌نام با شماره موبایل در حال حاضر فعال نیست. لطفاً با ایمیل ثبت‌نام کنید."; hint.classList.remove("hide"); }
+} else if (phone && !email) {
+if (label) label.textContent = "شماره موبایل";
+if (input) { input.type = "tel"; input.placeholder = "شماره موبایل"; }
+if (hint) { hint.textContent = "ثبت‌نام با ایمیل در حال حاضر فعال نیست. لطفاً با شماره موبایل ثبت‌نام کنید."; hint.classList.remove("hide"); }
+} else {
+if (label) label.textContent = "ایمیل یا شماره موبایل";
+if (input) { input.type = "text"; input.placeholder = "نشانی ایمیل یا شماره موبایل"; }
+if (hint) { if (settings && settings.mailerAutoconfirm === false) { hint.textContent = "پس از ثبت‌نام، ایمیل تأیید را باز کنید."; hint.classList.remove("hide"); } else hint.classList.add("hide"); }
+}
+}
+function showVerify(email, text) {
+state.pendingEmail = email || "";
+setMsg("auth-msg", text || "حساب ساخته شد. برای فعال‌سازی، ایمیل تأیید را باز کنید.");
+toggleEl("verify-wrap", !state.pendingEmail);
+}
+function hideVerify() { state.pendingEmail = ""; toggleEl("verify-wrap", true); }
+function resendEmail() {
+if (!state.pendingEmail) return;
+var btn = $("a-resend");
+if (btn) btn.disabled = true;
+setMsg("auth-msg", "");
+MVEAuth.resendVerification(state.pendingEmail).then(function () {
+setMsg("auth-msg", "ایمیل تأیید دوباره فرستاده شد. صندوق ورودی خود را باز کنید.");
+}).catch(function (e) {
+setMsg("auth-msg", e.message || MSG.generic);
+}).then(function () { if (btn) btn.disabled = false; });
+}
 function request(method, path, body, extra) {
 var headers = Object.assign({}, MVEAuth.apiHeaders() || MVEAuth.authHeaders());
 var opts = { method: method, credentials: "omit", headers: headers };
@@ -68,6 +107,7 @@ function openAuth(mode) {
 setMode(mode);
 clearErrors($("f-auth"));
 setMsg("auth-msg", "");
+hideVerify();
 $("a-pass").value = "";
 show("v-auth");
 }
@@ -185,7 +225,10 @@ var action = signup ? MVEAuth.signUp({ identifier: identifier, password: passwor
 action.then(function (result) {
 $("a-pass").value = "";
 if (signup && result && result.needsVerification) {
-setMsg("auth-msg", "حساب ساخته شد اما ورود خودکار انجام نشد. با همان ایمیل یا شماره دوباره وارد شوید.");
+var pending = result.identifier || identifier;
+var isEmail = String(pending).indexOf("@") > -1;
+if (isEmail) showVerify(pending, "حساب ساخته شد. برای فعال‌سازی، ایمیل تأیید را باز کنید. اگر ایمیل را ندیدید، دکمه ارسال دوباره را بزنید.");
+else { hideVerify(); setMsg("auth-msg", "حساب ساخته شد. برای فعال‌سازی، پیام تأیید را باز کنید."); }
 return;
 }
 state.authenticated = true;
@@ -277,6 +320,10 @@ if (bootMsg) bootMsg.textContent = MSG.config;
 show("v-boot");
 return;
 }
+MVEAuth.loadSettings().then(function (settings) {
+applySettings(settings);
+if (settings && settings.disableSignup) setMsg("auth-msg", "ثبت‌نام در حال حاضر غیرفعال است.");
+}).catch(function () { applySettings(null); });
 var redirect = MVEAuth.consumeRedirect();
 if (redirect && redirect.error) {
 state.authenticated = false; setMsg("auth-msg", redirect.error); show("v-auth"); return;
@@ -297,6 +344,7 @@ on("tab-signup", "click", function () { openAuth("signup"); });
 on("tab-login", "click", function () { openAuth("login"); });
 on("a-back", "click", function () { setMsg("auth-msg", ""); show("v-landing"); });
 on("f-auth", "submit", submitAuth);
+on("a-resend", "click", resendEmail);
 on("a-forgot", "click", openRecover);
 on("f-recover", "submit", submitRecover);
 on("r-back", "click", function () { show("v-landing"); });

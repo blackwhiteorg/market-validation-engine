@@ -163,12 +163,14 @@ test("migration stores a unique mobile number per profile", () => {
   assert.match(sql, /create trigger on_auth_user_created after insert on auth\.users/);
 });
 
-test("the auth page offers one identifier field and no email confirmation step", () => {
+test("the auth page defaults to email and has a resend control instead of a failed re-login prompt", () => {
   const html = read("website-builder/panel/index.html");
   const app = read("website-builder/panel/app.js");
-  assert.match(html, /ایمیل یا شماره موبایل/);
+  assert.match(html, /<label for="a-email"[^>]*>ایمیل<\/label>/);
   assert.match(html, /هر گذرواژه‌ای قبول است/);
-  assert.doesNotMatch(html, /a-resend/);
+  assert.match(html, /id="a-resend"/);
+  assert.match(html, /ارسال دوباره ایمیل تأیید/);
   assert.doesNotMatch(app, /8 نویسه/);
-  assert.doesNotMatch(app, /پیوند تأیید ایمیل/);
+  assert.doesNotMatch(app, /با همان ایمیل یا شماره دوباره وارد شوید/);
+  assert.match(app, /resendVerification/);
 });

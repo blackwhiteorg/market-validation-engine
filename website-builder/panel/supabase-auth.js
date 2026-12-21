@@ -20,6 +20,20 @@ export function resolveAuthRedirect(win = globalThis.window || globalThis) {
 // any non-empty password, so a short one gets a fixed suffix. Sign-in and password reset
 // apply the same suffix, so the user always types the same password.
 export const SHORT_PASSWORD_SUFFIX = '#wbpad';
+// Public Auth settings (#884): /auth/v1/settings is read with the anon key and cached
+// per auth instance. Phone signup/sign-in stays off unless the server enables it, and
+// mailer_autoconfirm decides whether signup without a session waits for email review.
+export const PHONE_DISABLED_MESSAGE = 'ثبتنام با شماره موبایل در حال حاضر فعال نیست. لطفاً با ایمیل ثبتنام کنید.';
+export function normalizeAuthSettings(data) {
+  const external = data && typeof data.external === 'object' && data.external ? data.external : {};
+  const raw = data?.mailer_autoconfirm;
+  return {
+    email: external.email !== false,
+    phone: external.phone === true,
+    mailerAutoconfirm: raw === false ? false : (raw === true ? true : null),
+    disableSignup: data?.disable_signup === true,
+  };
+}
 export function authPassword(password) {
   const p = String(password ?? '');
   if (!p) throw Object.assign(new Error('گذرواژه را وارد کنید.'), { code: 'password_required', status: 400 });
@@ -75,16 +89,39 @@ export function createSupabaseAuth({ url = '', anonKey = '', fetchImpl = globalT
     try { data = await res.json(); } catch {}
     if (!res.ok) {
       const code = data?.error_code || data?.code || data?.error || 'auth_failed';
-      const map = { invalid_credentials: 'ایمیل یا گذرواژه درست نیست.', user_already_exists: 'این شناسه قبلاً ثبت شده است.', email_exists: 'این ایمیل قبلاً ثبت شده است.', phone_exists: 'این شماره موبایل قبلاً ثبت شده است.', email_not_confirmed: 'ورود با این حساب هنوز در سرور باز نشده است.', over_request_rate_limit: 'کمی بعد دوباره تلاش کنید.' };
+      const map = { invalid_credentials: 'ایمیل یا گذرواژه درست نیست.', user_already_exists: 'این شناسه قبلاً ثبت شده است.', email_exists: 'این ایمیل قبلاً ثبت شده است.', phone_exists: 'این شماره موبایل قبلاً ثبت شده است.', email_not_confirmed: 'ایمیل شما هنوز تأیید نشده است. ایمیل تأیید را باز کنید یا تأییدیه تازه بفرستید.', phone_not_confirmed: 'شماره موبایل شما هنوز تأیید نشده است.', phone_provider_disabled: PHONE_DISABLED_MESSAGE, email_provider_disabled: 'ثبتنام با ایمیل در حال حاضر فعال نیست.', signup_disabled: 'ثبتنام در حال حاضر غیرفعال است.', over_request_rate_limit: 'کمی بعد دوباره تلاش کنید.' };
       throw Object.assign(new Error(map[code] || data?.msg || data?.message || data?.error_description || 'درخواست ورود انجام نشد.'), { code, status: res.status });
     }
     return data;
   };
   if (!storage) { try { storage = globalThis.localStorage; } catch {} }
   session = readStore();
+  let settings = null;
+  let settingsPromise = null;
+  const loadSettings = async ({ force = false } = {}) => {
+    if (settings && !force) return { ...settings };
+    if (settingsPromise && !force) return settingsPromise;
+    if (!configured()) return null;
+    const pending = (async () => {
+      try {
+        const res = await fetchImpl(`${base}/auth/v1/settings`, { method: 'GET', headers: pubHeaders(), credentials: 'omit' });
+        if (!res || !res.ok) return settings ? { ...settings } : null;
+        const data = await res.json();
+        settings = normalizeAuthSettings(data);
+        return { ...settings };
+      } catch { return settings ? { ...settings } : null; }
+      finally { settingsPromise = null; }
+    })();
+    settingsPromise = pending;
+    return pending;
+  };
+  const phoneBlocked = () => !!(settings && settings.phone === false);
+  const phoneDisabledError = () => Object.assign(new Error(PHONE_DISABLED_MESSAGE), { code: 'phone_disabled', status: 400 });
   const api = {
     isConfigured: configured,
     getSession: () => (session ? { ...session } : null),
+    loadSettings,
+    getSettings: () => (settings ? { ...settings } : null),
     async restore() {
       if (!configured()) return null;
       session = session || readStore();
@@ -110,6 +147,7 @@ export function createSupabaseAuth({ url = '', anonKey = '', fetchImpl = globalT
     async signUp({ email, phone, identifier, password, display_name: displayName } = {}) {
       const id = normalizeIdentifier(identifier ?? email ?? phone ?? '');
       if (!id.kind) throw Object.assign(new Error('ایمیل یا شماره موبایل را درست وارد کنید.'), { code: 'invalid_identifier', status: 400 });
+      if (id.kind === 'phone' && phoneBlocked()) throw phoneDisabledError();
       const body = { password: authPassword(password), data: { display_name: displayName || '' } };
       if (id.kind === 'email') body.email = id.value;
       else body.phone = id.value;
@@ -127,16 +165,24 @@ export function createSupabaseAuth({ url = '', anonKey = '', fetchImpl = globalT
       }
       if (data?.access_token) save(data);
       if (session?.access_token) return { session: { ...session }, user: data?.user || null, needsVerification: false };
+      if (id.kind === 'email' && settings && settings.mailerAutoconfirm === false) {
+        // Email confirmation is required: do not send the user to a failed sign-in.
+        return { session: null, user: data?.user || null, needsVerification: true, identifier: id.value, kind: 'email' };
+      }
       try {
         const signed = await api.signIn({ identifier: id.value, password });
         return { session: { ...signed }, user: data?.user || null, needsVerification: false };
       } catch (e) {
-        return { session: null, user: data?.user || null, needsVerification: true, error: e };
+        if (e && (e.code === 'email_not_confirmed' || e.code === 'phone_not_confirmed')) {
+          return { session: null, user: data?.user || null, needsVerification: true, identifier: id.value, kind: id.kind, error: e };
+        }
+        return { session: null, user: data?.user || null, needsVerification: true, identifier: id.value, kind: id.kind, error: e };
       }
     },
     async signIn({ email, phone, identifier, password } = {}) {
       const id = normalizeIdentifier(identifier ?? email ?? phone ?? '');
       if (!id.kind) throw Object.assign(new Error('ایمیل یا شماره موبایل را درست وارد کنید.'), { code: 'invalid_identifier', status: 400 });
+      if (id.kind === 'phone' && phoneBlocked()) throw phoneDisabledError();
       const body = { password: authPassword(password) };
       if (id.kind === 'email') body.email = id.value;
       else body.phone = id.value;
@@ -162,7 +208,9 @@ export function createSupabaseAuth({ url = '', anonKey = '', fetchImpl = globalT
       return true;
     },
     async resendVerification(email) {
-      await request('POST', '/resend', { body: { type: 'signup', email } });
+      const value = String(email ?? '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) throw Object.assign(new Error('نشانی ایمیل را درست وارد کنید.'), { code: 'invalid_email', status: 400 });
+      await request('POST', '/resend', { body: { type: 'signup', email: value } });
       return true;
     },
     consumeRedirect() {
