@@ -14,6 +14,10 @@ test("agentConfig skips with reason when env is missing or invalid", () => {
   assert.equal(badCap.ready, false);
   assert.equal(badCap.status, "skipped");
   assert.match(badCap.reason, /64 hex/);
+  const upperCap = agentConfig({ ...ENV, WBS_AGENT_CAPABILITY: "A".repeat(64) });
+  assert.equal(upperCap.ready, false);
+  assert.equal(upperCap.status, "skipped");
+  assert.match(upperCap.reason, /lowercase/);
   const badRef = agentConfig({ ...ENV, WBS_AGENT_SITE_REF: "site_bad" });
   assert.equal(badRef.ready, false);
   assert.match(badRef.reason, /site_/);
@@ -58,7 +62,7 @@ test("runAgentScenario runs request/progress/content/private preview with capabi
     calls.push({ url, opts });
     if (url.endsWith("/request")) return { status: 200, json: { ok: true, data: { request_text: "synthetic" } } };
     if (url.endsWith("/progress")) return { status: 200, json: { ok: true, progress: { status: "in_progress" } } };
-    if (url.endsWith("/content")) return { status: 200, json: { ok: true, content: { pages: 1 } } };
+    if (url.endsWith("/content")) return { status: 200, json: { ok: true, published: false, pages: [{ slug: "smoke", version: 1 }] } };
     if (url.endsWith("/preview")) return { status: 201, json: { ok: true, preview: { preview_ready: true, noindex: true, published: false, preview_id: "prv-smoke" } } };
     return { status: 500, json: null };
   };
@@ -83,6 +87,7 @@ test("runAgentScenario fails when a response is not private preview or request i
   const fakePreviewPublic = async (url, opts = {}) => {
     if (url.endsWith("/request")) return { status: 200, json: { ok: true } };
     if (url.endsWith("/preview")) return { status: 201, json: { ok: true, preview: { noindex: true, published: true } } };
+    if (url.endsWith("/content")) return { status: 200, json: { ok: true, published: false } };
     return { status: 200, json: { ok: true } };
   };
   const pub = await runAgentScenario(ENV, fakePreviewPublic);
@@ -92,4 +97,35 @@ test("runAgentScenario fails when a response is not private preview or request i
   const rejected = await runAgentScenario(ENV, async () => ({ status: 401, json: { ok: false, error: { code: "invalid_capability" } } }));
   assert.equal(rejected.status, "failed");
   assert.match(rejected.reason, /401/);
+});
+
+test("runAgentScenario fails when content write reports published:true or omits published:false", async () => {
+  const fakeContentPublished = async (url) => {
+    if (url.endsWith("/request")) return { status: 200, json: { ok: true } };
+    if (url.endsWith("/progress")) return { status: 200, json: { ok: true } };
+    if (url.endsWith("/content")) return { status: 200, json: { ok: true, published: true } };
+    if (url.endsWith("/preview")) return { status: 201, json: { ok: true, preview: { noindex: true, published: false } } };
+    return { status: 500, json: null };
+  };
+  const published = await runAgentScenario(ENV, fakeContentPublished);
+  assert.equal(published.status, "failed");
+  const contentCheck = published.checks.find((c) => c.name === "agent_content_200");
+  assert.equal(contentCheck.pass, false);
+  assert.match(contentCheck.detail, /published=true/);
+
+  const fakeContentMissing = async (url) => {
+    if (url.endsWith("/content")) return { status: 200, json: { ok: true } };
+    return fakeContentPublished(url);
+  };
+  const missing = await runAgentScenario(ENV, fakeContentMissing);
+  assert.equal(missing.status, "failed");
+  assert.equal(missing.checks.find((c) => c.name === "agent_content_200").pass, false);
+});
+
+test("runAgentScenario skips without network for uppercase hex capability", async () => {
+  let calls = 0;
+  const res = await runAgentScenario({ ...ENV, WBS_AGENT_CAPABILITY: "F".repeat(64) }, async () => { calls += 1; return { status: 200 }; });
+  assert.equal(res.status, "skipped");
+  assert.match(res.reason, /lowercase/);
+  assert.equal(calls, 0);
 });

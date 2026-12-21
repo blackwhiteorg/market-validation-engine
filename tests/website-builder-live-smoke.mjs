@@ -8,7 +8,7 @@ const FULL = process.argv.includes("--full");
 const NOT_DEPLOYED = "Requested function was not found";
 const AGENT_SITE_REF_RE = /^site_[a-z0-9]{16}$/;
 const AGENT_TASK_KEY_RE = /^builder-[a-z0-9-]{3,60}$/;
-const AGENT_CAP_RE = /^[0-9a-f]{64}$/i;
+const AGENT_CAP_RE = /^[a-f0-9]{64}$/;
 
 function clean(text, max = 240) {
   let s = String(text ?? "");
@@ -74,7 +74,7 @@ export function agentConfig(env = process.env) {
   const siteRef = String(env.WBS_AGENT_SITE_REF || "").trim();
   const taskKey = String(env.WBS_AGENT_TASK_KEY || "").trim();
   if (!capability && !siteRef && !taskKey) return { ready: false, status: "skipped", reason: "WBS_AGENT_CAPABILITY/SITE_REF/TASK_KEY not set" };
-  if (!AGENT_CAP_RE.test(capability)) return { ready: false, status: "skipped", reason: "WBS_AGENT_CAPABILITY must be 64 hex chars" };
+  if (!AGENT_CAP_RE.test(capability)) return { ready: false, status: "skipped", reason: "WBS_AGENT_CAPABILITY must be 64 hex chars (lowercase a-f0-9)" };
   if (!AGENT_SITE_REF_RE.test(siteRef)) return { ready: false, status: "skipped", reason: "WBS_AGENT_SITE_REF must match site_[a-z0-9]{16}" };
   if (!AGENT_TASK_KEY_RE.test(taskKey)) return { ready: false, status: "skipped", reason: "WBS_AGENT_TASK_KEY must match builder-[a-z0-9-]{3,60}" };
   return { ready: true, status: "ready", reason: "", capability, siteRef, taskKey };
@@ -108,7 +108,8 @@ export async function runAgentScenario(env = process.env, callFn = call) {
     headers: { ...auth, "Idempotency-Key": "smoke-content-0001" },
     body: { pages: [{ slug: "smoke", title: "Smoke Test Only", content_json: { blocks: [{ type: "hero", text: "synthetic smoke test; not a customer" }] } }] },
   });
-  add("agent_content_200", content.status === 200 && content.json?.ok === true, 200, `status=${content.status}`);
+  const contentNotPublished = content.json?.published === false;
+  add("agent_content_200", content.status === 200 && content.json?.ok === true && contentNotPublished, 200, `status=${content.status} published=${String(content.json?.published)}`);
   const preview = await callFn(base + agentRoute(cfg.siteRef, cfg.taskKey, "preview"), {
     method: "POST", headers: { ...auth, "Idempotency-Key": "smoke-preview-0001" }, body: { ttl_seconds: 120 },
   });
