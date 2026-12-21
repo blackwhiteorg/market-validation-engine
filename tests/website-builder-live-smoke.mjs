@@ -6,11 +6,16 @@ const SUPA = (process.env.WBS_SUPABASE_URL || "https://hypvkvewzzbwnqoqokdx.supa
 const ANON = process.env.WBS_SUPABASE_ANON_KEY || "";
 const FULL = process.argv.includes("--full");
 const NOT_DEPLOYED = "Requested function was not found";
+const AGENT_SITE_REF_RE = /^site_[a-z0-9]{16}$/;
+const AGENT_TASK_KEY_RE = /^builder-[a-z0-9-]{3,60}$/;
+const AGENT_CAP_RE = /^[0-9a-f]{64}$/i;
 
 function clean(text, max = 240) {
   let s = String(text ?? "");
   if (ANON) s = s.split(ANON).join("[REDACTED]");
-  return s.replace(/eyJ[A-Za-z0-9._-]{10,}/g, "[REDACTED]").slice(0, max);
+  const cap = (process.env.WBS_AGENT_CAPABILITY || "").trim();
+  if (cap) s = s.split(cap).join("[REDACTED]");
+  return s.replace(/eyJ[A-Za-z0-9._-]{10,}/g, "[REDACTED]").replace(/\b[0-9a-f]{64}\b/gi, "[REDACTED_HEX64]").slice(0, max);
 }
 async function call(url, { method = "GET", headers = {}, body } = {}) {
   const h = { Accept: "application/json", ...headers };
@@ -46,10 +51,12 @@ async function readOnlyProbes() {
     ["leads_no_token_401", "GET", `/sites/${uid}/leads`, undefined, 401],
     ["public_order_no_site_404", "POST", "/public/sites/smoke-none/orders", { items: [{ title: "x", quantity: 1, unit_price: 1 }] }, 404],
     ["public_lead_no_site_404", "POST", "/public/sites/smoke-none/leads", { contact: "smoke", message: "smoke" }, 404],
+    ["agent_request_bad_cap_401", "GET", "/agent/sites/site_0000000000000000/tasks/builder-smoke-0001/request", undefined, 401, { Authorization: "Bearer short" }],
+    ["agent_progress_bad_cap_401", "POST", "/agent/sites/site_0000000000000000/tasks/builder-smoke-0001/progress", { status: "in_progress" }, 401, { Authorization: "Bearer short", "Idempotency-Key": "smoke-agent-probe-01" }],
   ];
   const out = {};
-  for (const [name, method, path, body, expected] of probes) {
-    const r = await call(API + path, { method, body });
+  for (const [name, method, path, body, expected, headers] of probes) {
+    const r = await call(API + path, { method, body, headers: headers || {} });
     out[name] = r;
     const notDeployed = r.status === 404 && r.sbError === "NOT_FOUND" && r.excerpt.includes(NOT_DEPLOYED);
     const pass = !notDeployed && r.status === expected;
@@ -60,6 +67,58 @@ async function readOnlyProbes() {
 
 const evidence = { generated_at: new Date().toISOString(), api: API, mode: FULL ? "full" : "probes", checks: results };
 
+// Agent task endpoints (#902): short-lived capability in Authorization only.
+// The token never goes into a URL, report, log or evidence output.
+export function agentConfig(env = process.env) {
+  const capability = String(env.WBS_AGENT_CAPABILITY || "").trim();
+  const siteRef = String(env.WBS_AGENT_SITE_REF || "").trim();
+  const taskKey = String(env.WBS_AGENT_TASK_KEY || "").trim();
+  if (!capability && !siteRef && !taskKey) return { ready: false, status: "skipped", reason: "WBS_AGENT_CAPABILITY/SITE_REF/TASK_KEY not set" };
+  if (!AGENT_CAP_RE.test(capability)) return { ready: false, status: "skipped", reason: "WBS_AGENT_CAPABILITY must be 64 hex chars" };
+  if (!AGENT_SITE_REF_RE.test(siteRef)) return { ready: false, status: "skipped", reason: "WBS_AGENT_SITE_REF must match site_[a-z0-9]{16}" };
+  if (!AGENT_TASK_KEY_RE.test(taskKey)) return { ready: false, status: "skipped", reason: "WBS_AGENT_TASK_KEY must match builder-[a-z0-9-]{3,60}" };
+  return { ready: true, status: "ready", reason: "", capability, siteRef, taskKey };
+}
+export function agentRoute(siteRef, taskKey, action) {
+  return `/agent/sites/${encodeURIComponent(siteRef)}/tasks/${encodeURIComponent(taskKey)}/${action}`;
+}
+export async function runAgentScenario(env = process.env, callFn = call) {
+  const cfg = agentConfig(env);
+  if (!cfg.ready) return { status: cfg.status, reason: cfg.reason, checks: [] };
+  const auth = { Authorization: "Bearer " + cfg.capability };
+  const checks = [];
+  const add = (name, pass, expected, detail) => {
+    const row = { name, pass, expected, detail: clean(detail, 300) };
+    checks.push(row);
+    return row;
+  };
+  const base = API.replace(/\/$/, "");
+  const req = await callFn(base + agentRoute(cfg.siteRef, cfg.taskKey, "request"), { headers: auth });
+  if (req.status === 503 && req.json?.error?.code === "agent_api_unavailable") {
+    return { status: "blocked", reason: "agent RPC not migrated (request returned 503 agent_api_unavailable)", checks };
+  }
+  add("agent_request_200", req.status === 200 && req.json?.ok === true, 200, `status=${req.status}`);
+  if (req.status !== 200) return { status: "failed", reason: `request status=${req.status}`, checks };
+  const progress = await callFn(base + agentRoute(cfg.siteRef, cfg.taskKey, "progress"), {
+    method: "POST", headers: { ...auth, "Idempotency-Key": "smoke-progress-0001" }, body: { status: "in_progress" },
+  });
+  add("agent_progress_200", progress.status === 200 && progress.json?.ok === true, 200, `status=${progress.status}`);
+  const content = await callFn(base + agentRoute(cfg.siteRef, cfg.taskKey, "content"), {
+    method: "POST",
+    headers: { ...auth, "Idempotency-Key": "smoke-content-0001" },
+    body: { pages: [{ slug: "smoke", title: "Smoke Test Only", content_json: { blocks: [{ type: "hero", text: "synthetic smoke test; not a customer" }] } }] },
+  });
+  add("agent_content_200", content.status === 200 && content.json?.ok === true, 200, `status=${content.status}`);
+  const preview = await callFn(base + agentRoute(cfg.siteRef, cfg.taskKey, "preview"), {
+    method: "POST", headers: { ...auth, "Idempotency-Key": "smoke-preview-0001" }, body: { ttl_seconds: 120 },
+  });
+  const p = preview.json?.preview || {};
+  const previewOk = preview.status === 201 && preview.json?.ok === true && p.published === false && p.noindex === true;
+  add("agent_preview_private_201", previewOk, 201, `status=${preview.status} published=${String(p.published)} noindex=${String(p.noindex)}`);
+  const passed = checks.every((c) => c.pass);
+  return { status: passed ? "passed" : "failed", reason: passed ? "" : "one or more agent scenario checks failed", checks };
+}
+
 export async function run() {
   const probes = await readOnlyProbes();
   const deployed = !Object.values(probes).every((r) => r.sbError === "NOT_FOUND" && r.excerpt.includes(NOT_DEPLOYED));
@@ -67,6 +126,12 @@ export async function run() {
   evidence.probes = Object.fromEntries(Object.entries(probes).map(([k, v]) => [k, { status: v.status, date: v.date, sb_error: v.sbError, served_by: v.servedBy, body: v.excerpt }]));
   if (deployed && FULL) await fullChecks();
   else if (FULL) evidence.blocked = "function not deployed; full account/isolation checks not run";
+  if (deployed) {
+    const agent = await runAgentScenario(process.env, call);
+    evidence.agent = { status: agent.status, reason: clean(agent.reason, 300), checks: agent.checks };
+    for (const c of agent.checks) record(c.name, c.pass, c.expected, c.detail);
+    if (agent.status === "skipped" || agent.status === "blocked") record("agent_scenario", true, "skipped or blocked with reason", `${agent.status}: ${agent.reason}`);
+  }
   return { evidence, results };
 }
 async function fullChecks() {
