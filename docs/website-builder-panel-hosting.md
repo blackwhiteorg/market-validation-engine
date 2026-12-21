@@ -50,7 +50,7 @@ Edge Function `website-builder-api` در مسیر `POST /sites/{id}/requests` ا
 
 | نام | نوع | کاربرد |
 |---|---|---|
-| `WEBSITE_BUILDER_GITHUB_TOKEN` | Secret تابع Edge | ساخت و خواندن Issue؛ مجوز `Issues: Read and write` روی مخزن |
+| `WEBSITE_BUILDER_GITHUB_TOKEN` | Secret تابع Edge | ساخت و خواندن Issue؛ مجوز `Issues: Read and write` روی مخزن. اگر نباشد، `GITHUB_DISPATCH_TOKEN` به‌عنوان جایگزین خوانده می‌شود. |
 | `WEBSITE_BUILDER_GITHUB_REPO` | متغیر اختیاری | پیش‌فرض `blackwhiteorg/market-validation-engine` |
 | `20261220140000_website_builder_request_issue_bridge.sql` | Migration | ستون‌های `sites.site_ref` و `agent_tasks.issue_number/task_key/role/site_ref` و ایندکس یکتا |
 
