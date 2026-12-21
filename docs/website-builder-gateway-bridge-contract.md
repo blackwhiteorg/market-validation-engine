@@ -28,6 +28,6 @@ queued→ثبت شد؛ claimed و in_progress→در حال ساخت؛ ready_for
 - `POST /sites/{id}/requests` متن خصوصی را فقط در `agent_tasks` نگه می‌دارد، Issue عمومی `[AGENT-TASK] [BUILDER]` می‌سازد و `issue_number`/`issue_url`/`task_key`/`role`/`site_ref` را روی همان ردیف ثبت می‌کند. متن Issue با بررسی PII و Secret محافظت می‌شود؛ اگر متن عمومی آلوده باشد Issue ساخته نمی‌شود.
 - `GET /sites/{id}/tasks` و `GET /sites/{id}/tasks/{task_id}` برچسب `status:` را از Issue می‌خوانند، وضعیت را در `agent_tasks` به‌روز می‌کنند و فقط هنگام تغییر واقعی یک `task_events` با `task.status_changed` می‌نویسند.
 - Idempotency: کلید `Idempotency-Key` در `idempotency_keys` ذخیره می‌شود؛ تکرار همان کلید همان پاسخ را برمی‌گرداند و Issue دوم ساخته نمی‌شود. اگر ساخت Issue شکست بخورد، ردیف تسک، رویداد و کلید idempotency پاک می‌شوند تا تلاش دوباره امن باشد.
-- Secret لازم: `WEBSITE_BUILDER_GITHUB_TOKEN` با مجوز Issue (خواندن و نوشتن)؛ بدون آن پل خاموش است و رفتار قبلی حفظ می‌شود.
+- Secret لازم: `WEBSITE_BUILDER_GITHUB_TOKEN` با مجوز Issue (خواندن و نوشتن). اگر این Secret نباشد، توکن از `GITHUB_DISPATCH_TOKEN` خوانده می‌شود. اگر هیچ‌کدام نباشد پل خاموش است و رفتار قبلی حفظ می‌شود.
 - Migration لازم: `supabase/migrations/20261220140000_website_builder_request_issue_bridge.sql`.
 - تست آفلاین: `tests/website-builder-request-issue-bridge.test.mjs` با mock برای GitHub و Supabase.
