@@ -5,6 +5,8 @@
 **مبنا:** `docs/website-builder-plan.md` (بخش ۱۰، ۱۱)، `docs/multitenant-data-model.md` (بخش ۳ و ۴)، `docs/website-builder-panel-ux.md`، `.github/workflows/agent-report.yml`
 **وضعیت:** طراحی و قرارداد؛ هیچ Gateway دوم، Skill دوم، توکن یا API واقعی ساخته نشد و هیچ داده مشتری وارد Issue یا گزارش نشد.
 
+**به‌روزرسانی 2026-12-21 (#917، پیاده‌سازی #902):** endpointهای ایجنت‌محور و مسیر صدور Capability اکنون در `website-builder-api` پیاده‌سازی و مستقر شده‌اند؛ جزئیات قرارداد پیاده‌شده و شواهد زنده در بخش ۱۳ همین سند و بخش ۱۱ `docs/website-builder-api-contract.md` ثبت شده است.
+
 ## ۱. اصول سازگاری
 
 - **یک Gateway، یک Skill:** از همان `agent-gateway` و همان `skills/agent-entrypoint/SKILL.md` استفاده می‌شود. Gateway فعلی بر اساس پیشوند `[AGENT-TASK]` در عنوان و بخش `Agent role` در بدنه کار می‌کند؛ بنابراین وظیفه BUILDER هم با همین قالب ساخته می‌شود و هیچ تغییر اجباری در Gateway یا Skill لازم نیست.
@@ -47,7 +49,7 @@ MVE_SITE_REF: site_<public_ref_غیرحساس>
 
 ایجنت به‌جای توکن GitHub یا دسترسی دیتابیس، یک Capability موقت از API محصول می‌گیرد (نه از Issue و نه از Gateway):
 
-- صدور: API محصول هنگام ثبت کار، توکن تصادفی ۲۵۶ بیتی با `site_ref`, `task_id`, `scopes`, `expires_at` (پیش‌فرض ۲۰ دقیقه، هم‌حواله مهلت Claim) و `nonce` صادر و فقط `token_hash` را ذخیره می‌کند (همسو با `agent_tokens` در مدل داده).
+- صدور: API محصول توکن تصادفی ۲۵۶ بیتی (۶۴ کاراکتر hex) با `site_ref`, `task_id`, `scopes`, `expires_at` (پیش‌فرض ۲۰ دقیقه، هم‌حواله مهلت Claim) صادر می‌کند و فقط `token_hash` (SHA-256) را ذخیره می‌کند (همسو با `agent_tokens` در مدل داده). در پیاده‌سازی فعلی (#902) صدور هنگام ثبت کار خودکار نیست؛ مالک یا ویرایشگر سایت پس از ساخته‌شدن تسک و اتصال آن به Issue عمومی، با نشست کاربری خود `POST /sites/{site_id}/tasks/{task_id}/capability` را صدا می‌زند و توکن خام را یک بار در پاسخ می‌گیرد (بخش ۱۳).
 - تحویل: توکن خام فقط از مسیر API با احراز هویت Runtime به ایجنت داده می‌شود؛ در Issue، PR، گزارش، لاگ یا مسیر URL ذخیره نمی‌شود.
 - Scopeها: `site:read`, `content:write`, `preview:create`, `task:progress` (حداقل لازم هر کار). هیچ Scope برای انتشار عمومی، تغییر نقش‌ها، حذف سایت، خواندن سایت دیگر یا مدیریت دامنه وجود ندارد.
 - مرز: هر درخواست API باید `site_ref` و `task_id` توکن را با منبع درخواست تطبیق دهد؛ دسترسی به منبع سایت دیگر `403`/`404` بدون افشای وجود منبع است.
@@ -149,3 +151,31 @@ sequenceDiagram
 | هیچ داده شخصی در Issue یا PR قرار نگیرد | برآورده در طرح | بخش ۲، ۶ و ۹؛ `site_ref` غیرحساس و مرز داده خصوصی |
 | ایجنت فقط محدوده site/task مجاز را ببیند | برآورده در طرح | بخش ۳؛ Capability با Scope محدود، انقضا و ابطال |
 | رفتار MARKET در تست سازگاری حفظ شود | برآورده در طرح | بخش ۱، ۸ و ۱۰؛ آزمون MK-01 و نبود وابستگی به نشانگرهای BUILDER |
+
+## ۱۳. قرارداد پیاده‌سازی‌شدهٔ endpointها و صدور Capability (به‌روزرسانی #917)
+
+این بخش خلاصهٔ عملیاتی پیاده‌سازی #902 در `supabase/functions/website-builder-api/index.ts` است؛ جزئیات کامل خطاها، اعتبارسنجی و شواهد زنده در بخش ۱۱ `docs/website-builder-api-contract.md` آمده است.
+
+### ۱۳.۱ صدور Capability توسط مالک/ویرایشگر
+- مسیر: `POST /sites/{site_id}/tasks/{task_id}/capability` با `Authorization: Bearer <access_token>` (Supabase Auth) و `apikey`؛ فقط `owner` یا `editor` مجاز است (`403 forbidden` برای بقیه؛ `404 not_found` برای سایت/تسک ناموجود).
+- پیش‌شرط: تسک باید `site_ref` و `task_key` متصل به Issue عمومی داشته باشد؛ وگرنه `409 conflict`.
+- بدنه اختیاری: `scopes` (پیش‌فرض هر چهار scope: `site:read`, `task:progress`, `content:write`, `preview:create`) و `ttl_seconds` (عدد صحیح ۱ تا ۱۲۰۰؛ پیش‌فرض ۱۲۰۰). خطای اعتبارسنجی → `422 validation_failed`.
+- پاسخ `201 {"ok":true,"capability":{"token":"<redacted>","token_type":"Bearer","site_ref":...,"task_key":...,"scopes":[...],"expires_at":"..."}}`. فقط `sha256(token)` در RPC `wb_agent_issue_capability` ذخیره می‌شود؛ توکن خام فقط یک بار برگردانده می‌شود و نباید در Issue، PR، گزارش، Commit، URL یا لاگ قرار بگیرد.
+
+### ۱۳.۲ چهار مسیر ایجنت‌محور
+پایه: `/agent/sites/{site_ref}/tasks/{task_key}/request|progress|content|preview`؛ این شاخه پیش از دروازه توکن Supabase Auth اجرا می‌شود و فقط Capability می‌خواهد:
+- `GET .../request` (scope `site:read`) → RPC `wb_agent_task_read`؛ پاسخ پیش‌فرض `200`.
+- `POST .../progress` (scope `task:progress`، `Idempotency-Key` اجباری) با `{"status","summary"}`؛ وضعیت‌های مجاز: `in_progress`, `ready-for-preview`, `needs-customer`, `partial`, `blocked` (و `in-progress` که به `in_progress` نگاشت می‌شود)؛ RPC `wb_agent_task_progress`.
+- `POST .../content` (scope `content:write`، `Idempotency-Key` اجباری) با `{"pages":[{slug,title,content_json}]}` (۱ تا ۲۰ صفحه) → RPC `wb_agent_task_write_content`؛ هرگز منتشر نمی‌کند (`published:false`).
+- `POST .../preview` (scope `preview:create`، `Idempotency-Key` اجباری) با `ttl_seconds` اختیاری (حداکثر ۷ روز) → RPC `wb_agent_task_create_preview`؛ پاسخ پیش‌فرض `201` و پیش‌نمایش باید `noindex:true` و `published:false` باشد.
+
+### ۱۳.۳ اعتبارسنجی و خطاهای کلیدی
+- `site_ref` باید `^site_[a-z0-9]{16}$` و `task_key` باید `^builder-[a-z0-9-]{3,60}$` باشد؛ مسیر/متد/action نامعتبر → `404 not_found`.
+- Capability باید ۶۴ کاراکتر hex کوچک در هدر `Authorization: Bearer` باشد؛ نبود/فرمت نامعتبر → `401 unauthenticated` (`invalid capability token`).
+- نبود `Idempotency-Key` در سه مسیر نوشتن → `400 invalid_request`؛ بدنه نامعتبر → `400` یا `422 validation_failed`.
+- خطاهای RPC نگاشت می‌شوند: `token_expired`/`token_revoked` → `401`؛ `forbidden`/`insufficient_scope` → `403`؛ `not_found` → `404`؛ `idempotency_conflict` → `409`؛ `validation_failed` → `422`؛ `rate_limited` → `429`؛ RPC مستقرنشده (`PGRST202`/404) → `503 agent_api_unavailable`.
+
+### ۱۳.۴ وضعیت راستی‌آزمایی (2026-12-21)
+- **تأییدشده زنده (بدون توکن واقعی):** `health=200`؛ مسیر/`site_ref` نامعتبر `404`؛ Capability نامعتبر (کوتاه یا 64-hex جعلی) `401`؛ نبود `Idempotency-Key` `400`؛ `ttl_seconds:0` → `400`؛ `pages:[]` → `422`؛ صدور Capability بدون نشست → `401 authentication required`.
+- **تأییدنشده زنده:** صدور Capability با نشست واقعی کاربر و اجرای کامل `request→progress→content→preview` با Capability معتبر؛ این گام به مالک/ویرایشگر سایت نیاز دارد. آزمون‌های آفلاین مرتبط: `website-builder/tests/agent-task-endpoints.test.mjs` و سناریوی اختیاری `tests/website-builder-live-smoke.mjs`.
+- **شکاف شناخته‌شده:** سند بخش ۳ (طراحی اولیه) صدور خودکار هنگام ثبت کار را توصیف می‌کرد؛ پیاده‌سازی فعلی صدور را از مسیر صریح مالک/ویرایشگر انجام می‌دهد (بند ۱۳.۱).
