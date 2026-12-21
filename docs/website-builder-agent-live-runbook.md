@@ -75,7 +75,7 @@ Endpoint:
 ```
 
 قواعد امنیتی:
-- توکن خام ۶۴ کاراکتر hex است و **فقط یک بار** در همین پاسخ برمی‌گردد؛ فقط `sha256(token)` در دیتابیس است.
+- توکن خام ۶۴ کاراکتر hex کوچک (`a-f0-9`) است و **فقط یک بار** در همین پاسخ برمی‌گردد؛ فقط `sha256(token)` در دیتابیس است.
 - توکن را در Issue، PR، گزارش، Commit، فایل داخل مخزن، URL/Query یا لاگ نگذارید.
 - آن را در یک متغیر محیطی امن یا Secret Runtime نگه دارید و پس از پایان اجرا حذف کنید.
 - Capability منقضی یا باطل‌شده با `401 token_expired`/`token_revoked` رد می‌شود؛ در این صورت Capability تازه صادر کنید.
@@ -92,7 +92,7 @@ node tests/website-builder-live-smoke.mjs
 ### ب) اجرای سناریوی agent با Capability واقعی
 در یک ترمینال/Runtime امن (بدون echo یا `set -x`):
 ```bash
-export WBS_AGENT_CAPABILITY="<capability_token_64_hex>"
+export WBS_AGENT_CAPABILITY="<capability_token_64_lowercase_hex>"
 export WBS_AGENT_SITE_REF="site_<16_chars>"
 export WBS_AGENT_TASK_KEY="builder-<slug>"
 node tests/website-builder-live-smoke.mjs
@@ -103,14 +103,14 @@ export WBS_API_BASE="https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/websi
 ```
 
 نکات مهم:
-- `WBS_AGENT_CAPABILITY` باید دقیقاً ۶۴ کاراکتر hex باشد؛ `WBS_AGENT_SITE_REF` باید با `^site_[a-z0-9]{16}$` و `WBS_AGENT_TASK_KEY` با `^builder-[a-z0-9-]{3,60}$` بخواند. در غیر این صورت سناریو `skipped` با دلیل روشن می‌شود.
+- `WBS_AGENT_CAPABILITY` باید دقیقاً ۶۴ کاراکتر hex **کوچک** (`a-f0-9`) باشد (مطابق `AGENT_TOKEN_RE` در Edge)؛ حروف بزرگ hex یا طول نامعتبر باعث می‌شود اسکریپت پیش از هر تماس، سناریو را با `skipped` و دلیل `WBS_AGENT_CAPABILITY must be 64 hex chars (lowercase a-f0-9)` متوقف کند. `WBS_AGENT_SITE_REF` باید با `^site_[a-z0-9]{16}$` و `WBS_AGENT_TASK_KEY` با `^builder-[a-z0-9-]{3,60}$` بخواند.
 - اسکریپت توکن Capability، توکن‌های JWT (`eyJ...`)، کلید `WBS_SUPABASE_ANON_KEY` و هر رشتهٔ ۶۴ hex را در خروجی/evidence با `[REDACTED]` یا `[REDACTED_HEX64]` جایگزین می‌کند. با این حال خودتان هم توکن را جایی کپی یا log نکنید.
 - برای پاک‌سازی/تنظیم نشست، از `unset WBS_AGENT_CAPABILITY` بعد از اجرا استفاده کنید و فایل history/لاگ ترمینال را از توکن پاک نگه دارید.
 
 سناریوی اجراشده:
 1. `GET /agent/sites/{site_ref}/tasks/{task_key}/request` با هدر `Authorization: Bearer <capability>` — انتظار `200` و `ok:true`.
 2. `POST .../progress` با `Idempotency-Key: smoke-progress-0001` و `{"status":"in_progress"}` — انتظار `200` و `ok:true`.
-3. `POST .../content` با `Idempotency-Key: smoke-content-0001` و صفحهٔ ساختگی `slug:"smoke"`، `title:"Smoke Test Only"` — انتظار `200` و `ok:true` و انتشارندادن (`published:false`).
+3. `POST .../content` با `Idempotency-Key: smoke-content-0001` و صفحهٔ ساختگی `slug:"smoke"`، `title:"Smoke Test Only"` — انتظار `200`، `ok:true` و انتشارندادن؛ اسکریپت اکنون `published === false` را هم assert می‌کند و پاسخ `published:true` یا بدون فیلد `published` باعث fail شدن check `agent_content_200` (با detail `published=...`) می‌شود.
 4. `POST .../preview` با `Idempotency-Key: smoke-preview-0001` و `{"ttl_seconds":120}` — انتظار `201`، `ok:true`، `published:false` و `noindex:true`.
 
 هشدارها:
@@ -134,7 +134,7 @@ export WBS_API_BASE="https://hypvkvewzzbwnqoqokdx.supabase.co/functions/v1/websi
 
 | پاسخ | معنا | اقدام |
 |---|---|---|
-| `401 unauthenticated` با `invalid capability token` | Capability اشتباه/جعلی/فرمت نامعتبر (یا از تسک/سایت دیگری) | مقدار env را بررسی و Capability درست را دوباره صادر کنید؛ هرگز توکن را در گزارش ننویسید |
+| `401 unauthenticated` با `invalid capability token` | Capability اشتباه/جعلی/فرمت نامعتبر (یا از تسک/سایت دیگری)؛ اگر حروف بزرگ hex باشد اسکریپت پیش از ارسال، `skipped` با دلیل `lowercase` می‌دهد | مقدار env را بررسی (hex کوچک ۶۴ کاراکتری) و Capability درست را دوباره صادر کنید؛ هرگز توکن را در گزارش ننویسید |
 | `401 token_expired` / `401 token_revoked` | Capability منقضی یا باطل شده است | Capability تازه صادر کنید (حداکثر ۲۰ دقیقه) |
 | `403 forbidden` | Capability برای این action scope لازم را ندارد | با scopeهای درست (بخش ۳) Capability تازه صادر کنید |
 | `404 not_found` | مسیر/`site_ref`/`task_key`/تسک نامعتبر یا ناموجود | شناسه‌ها را بررسی کنید؛ اگر `site_ref`/`task_key` از Issue است، تطابق با تسک را چک کنید |
