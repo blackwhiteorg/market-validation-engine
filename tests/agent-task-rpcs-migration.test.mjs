@@ -19,9 +19,9 @@ const rpcSignatures = [
 test("migration defines every wb_agent_* RPC called by the Edge API as SECURITY DEFINER", () => {
   for (const sig of rpcSignatures) {
     const name = sig.split("(")[0];
-    assert.match(migration, new RegExp(`create or replace function ${name.replace(".", "\\\\.")}\\(`));
-    assert.match(migration, new RegExp(`revoke all on function ${sig.replace(/[()[\]]/g, "\\$&")} from public`));
-    assert.match(migration, new RegExp(`grant execute on function ${sig.replace(/[()[\]]/g, "\\$&")} to `));
+    assert.ok(migration.includes(`create or replace function ${name}(`), name);
+    assert.ok(migration.includes(`revoke all on function ${sig} from public`), sig);
+    assert.ok(migration.includes(`grant execute on function ${sig} to `), sig);
   }
   assert.match(migration, /security definer set search_path = ''/);
   assert.match(migration, /create table if not exists public\.agent_capabilities/);
