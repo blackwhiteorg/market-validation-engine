@@ -441,114 +441,102 @@ async function memberRole(siteId: string, userId: string, token: string): Promis
   return typeof role === "string" ? role : null;
 }
 
-// --- Agent task capability endpoints (#902) --------------------------------
-// Contract: docs/website-builder-agent-site-contract.md. The Edge function
-// holds no service key; capability issue/verify and private task storage are
-// delegated to public.wb_agent_* RPCs through the anon key and never return
-// raw customer text to any public surface.
-const AGENT_CAP_RE = /^[0-9a-f]{64}$/;
-const AGENT_SCOPES = new Set(["site:read", "task:progress", "content:write", "preview:create"]);
-const AGENT_CAP_TTL_DEFAULT = 1200;
-const AGENT_CAP_TTL_MAX = 1200;
-const AGENT_PROGRESS = new Set(["in_progress", "ready-for-preview", "needs-customer", "partial", "blocked"]);
-const AGENT_PAGE_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
-const AGENT_CONTENT_MAX_BYTES = 65536;
-const AGENT_PREVIEW_TTL_DEFAULT = 3600;
-const AGENT_PREVIEW_TTL_MAX = 7 * 24 * 3600;
-const AGENT_RPC_ERRORS: Record<string, [number, string]> = {
-  unauthenticated: [401, "unauthenticated"],
-  invalid_capability: [401, "invalid_capability"],
-  token_expired: [401, "token_expired"],
-  token_revoked: [401, "token_revoked"],
-  forbidden: [403, "forbidden"],
-  insufficient_scope: [403, "insufficient_scope"],
-  not_found: [404, "not_found"],
-  idempotency_conflict: [409, "idempotency_conflict"],
-  validation_failed: [422, "validation_failed"],
+// --- Agent-centric task endpoints (#902) -------------------------------------
+// Contract: docs/website-builder-agent-site-contract.md. The Edge function keeps
+// no database secret: capability checks and task storage run in owner-deployed
+// Postgres RPCs (wb_agent_*), called with the anon key like other public writes.
+// Only the SHA-256 hash of the 64-hex capability token leaves the Edge function.
+const AGENT_SCOPES = new Set(["site:read", "content:write", "preview:create", "task:progress"]);
+const AGENT_TTL_DEFAULT = 20 * 60;
+const AGENT_TTL_MAX = 20 * 60;
+const AGENT_TOKEN_RE = /^[a-f0-9]{64}$/;
+const AGENT_ACTIONS: Record<string, string> = { request: "read", progress: "progress", content: "write_content", preview: "create_preview" };
+const AGENT_PROGRESS_STATUSES: Record<string, string> = {
+  in_progress: "in_progress", "in-progress": "in_progress", "ready-for-preview": "ready-for-preview",
+  "needs-customer": "needs-customer", partial: "partial", blocked: "blocked",
 };
-function agentRpcError(req: Request, r: { status: number; data: any }): Response {
-  const raw = typeof r.data?.message === "string" ? r.data.message : "";
-  const pgCode = typeof r.data?.code === "string" ? r.data.code : "";
-  if (pgCode === "PGRST202" || r.status === 404) return err(req, 503, "agent_api_unavailable", "agent task service unavailable");
-  const key = raw.split(":")[0].trim().toLowerCase();
-  const mapped = AGENT_RPC_ERRORS[key];
-  if (mapped) return err(req, mapped[0], mapped[1], mapped[1].replace(/_/g, " "));
+const AGENT_ERROR_MAP: Record<string, [number, string, string]> = {
+  unauthenticated: [401, "unauthenticated", "invalid capability token"],
+  invalid_capability: [401, "unauthenticated", "invalid capability token"],
+  token_expired: [401, "token_expired", "capability token expired"],
+  token_revoked: [401, "token_revoked", "capability token was revoked"],
+  forbidden: [403, "forbidden", "capability is not allowed for this action"],
+  insufficient_scope: [403, "forbidden", "capability does not include this scope"],
+  not_found: [404, "not_found", "not found"],
+  idempotency_conflict: [409, "idempotency_conflict", "idempotency key reused with a different body"],
+  validation_failed: [422, "validation_failed", "invalid input"],
+  rate_limited: [429, "rate_limited", "rate limit exceeded"],
+};
+const PAGE_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+function mapAgentRpc(req: Request, r: { status: number; data: any }, defaultStatus = 200): Response {
+  if (r.status < 300 && r.data && typeof r.data === "object" && !Array.isArray(r.data)) {
+    const status = Number.isInteger(r.data.http_status) && r.data.http_status >= 200 && r.data.http_status < 300 ? r.data.http_status : defaultStatus;
+    const body = r.data.body && typeof r.data.body === "object" ? r.data.body : r.data;
+    return json(req, status, body);
+  }
+  const msg = typeof r.data?.message === "string" ? r.data.message : "";
+  const key = Object.keys(AGENT_ERROR_MAP).find((code) => msg === code || msg.endsWith(":" + code) || msg.startsWith(code));
+  if (key) { const [status, code, message] = AGENT_ERROR_MAP[key]; return err(req, status, code, message); }
+  if (r.data?.code === "PGRST202" || r.status === 404) return err(req, 503, "agent_api_unavailable", "agent task API is not deployed");
   return err(req, 500, "internal_error", "request failed");
 }
-function agentCapability(req: Request): string | null {
-  const raw = bearer(req).toLowerCase();
-  return AGENT_CAP_RE.test(raw) ? raw : null;
+async function rpcAgent(name: string, body: Record<string, unknown>, token?: string): Promise<{ status: number; data: any }> {
+  return rest("rpc/" + name, { method: "POST", body: JSON.stringify(body) }, token);
 }
-async function handleAgentTask(req: Request, method: string, siteRef: string, taskKey: string, action: string): Promise<Response> {
+async function handleAgent(req: Request, parts: string[], method: string, url: URL): Promise<Response> {
+  // /agent/sites/{site_ref}/tasks/{task_key}/{action}
+  if (parts.length !== 6 || parts[1] !== "sites" || parts[3] !== "tasks") return err(req, 404, "not_found", "not found");
+  const siteRef = parts[2], taskKey = parts[4], action = parts[5];
   if (!SITE_REF_RE.test(siteRef) || !TASK_KEY_RE.test(taskKey)) return err(req, 404, "not_found", "not found");
-  const capability = agentCapability(req);
-  if (!capability) return err(req, 401, "invalid_capability", "invalid capability");
-  const base = { p_token_hash: await sha256Hex(capability), p_site_ref: siteRef, p_task_key: taskKey };
-  if (method === "GET" && action === "request") {
-    const r = await rpc("wb_agent_task_read", base);
-    if (r.status >= 300) return agentRpcError(req, r);
-    return json(req, 200, { ok: true, data: r.data ?? null });
-  }
-  if (method !== "POST") return err(req, 404, "not_found", "not found");
+  const rpcAction = AGENT_ACTIONS[action];
+  if (!rpcAction) return err(req, 404, "not_found", "not found");
+  if (action === "request" ? method !== "GET" : method !== "POST") return err(req, 404, "not_found", "not found");
+  const raw = bearer(req);
+  if (!AGENT_TOKEN_RE.test(raw)) return err(req, 401, "unauthenticated", "invalid capability token");
+  const tokenHash = await sha256Hex(raw);
+  const idem = idemKeyOf(req);
+  if (action !== "request" && !idem) return err(req, 400, "invalid_request", "Idempotency-Key required");
+  const params: Record<string, unknown> = { p_token_hash: tokenHash, p_site_ref: siteRef, p_task_key: taskKey };
+  if (idem) params.p_idempotency_key = idem;
   if (action === "progress") {
-    const key = idemKeyOf(req);
-    if (!key) return err(req, 400, "invalid_request", "Idempotency-Key required");
     const body = await readJson(req);
     if (!body) return err(req, 400, "invalid_request", "invalid body");
-    const status = typeof body.status === "string" ? body.status : "";
-    if (!AGENT_PROGRESS.has(status)) return err(req, 422, "validation_failed", "invalid status", { status: "invalid" });
-    const note = clean(body.note, 2000) || null;
-    const r = await rpc("wb_agent_task_progress", { ...base, p_status: status, p_note: note, p_idempotency_key: key });
-    if (r.status >= 300) return agentRpcError(req, r);
-    return json(req, 200, { ok: true, progress: r.data ?? null });
-  }
-  if (action === "content") {
-    const key = idemKeyOf(req);
-    if (!key) return err(req, 400, "invalid_request", "Idempotency-Key required");
+    const rawStatus = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
+    const status = AGENT_PROGRESS_STATUSES[rawStatus];
+    if (!status) return err(req, 422, "validation_failed", "invalid status", { status: "invalid" });
+    params.p_status = status;
+    params.p_summary = clean(body.summary, 240) || "";
+  } else if (action === "content") {
     const body = await readJson(req);
     if (!body) return err(req, 400, "invalid_request", "invalid body");
-    const rawPages = body.pages;
-    if (!Array.isArray(rawPages) || rawPages.length < 1 || rawPages.length > 20) {
-      return err(req, 422, "validation_failed", "invalid pages", { pages: "1..20" });
-    }
-    const pages: Array<Record<string, unknown>> = [];
-    for (const raw of rawPages) {
-      const p = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
-      const slug = typeof p?.slug === "string" ? p.slug.trim() : "";
-      const title = typeof p?.title === "string" ? p.title.trim() : "";
-      const cj = p?.content_json;
-      if (!p || !AGENT_PAGE_SLUG_RE.test(slug) || !title || title.length > 200 || new TextEncoder().encode(title).length > 600) {
+    const pages = Array.isArray(body.pages) ? body.pages : null;
+    if (!pages || pages.length < 1 || pages.length > 20) return err(req, 422, "validation_failed", "invalid pages", { pages: "1..20" });
+    const cleanPages: Array<Record<string, unknown>> = [];
+    for (const item of pages) {
+      const p = item && typeof item === "object" ? item as Record<string, unknown> : {};
+      const slug = typeof p.slug === "string" ? p.slug.trim().toLowerCase() : "";
+      const title = clean(p.title, 200, true);
+      const content = p.content_json;
+      if (!PAGE_SLUG_RE.test(slug) || !title || !content || typeof content !== "object" || Array.isArray(content)) {
         return err(req, 422, "validation_failed", "invalid page", { pages: "invalid" });
       }
-      if (!cj || typeof cj !== "object" || Array.isArray(cj)) return err(req, 422, "validation_failed", "invalid page", { pages: "invalid" });
-      if (new TextEncoder().encode(JSON.stringify(cj)).length > AGENT_CONTENT_MAX_BYTES) {
-        return err(req, 422, "validation_failed", "page content too large", { pages: "too_large" });
-      }
-      pages.push({ slug, title, content_json: cj });
+      if (new TextEncoder().encode(JSON.stringify(content)).length > 65536) return err(req, 422, "validation_failed", "page content too large", { pages: "too_large" });
+      cleanPages.push({ slug, title, content_json: content });
     }
-    const r = await rpc("wb_agent_task_write_content", { ...base, p_pages: pages, p_idempotency_key: key });
-    if (r.status >= 300) return agentRpcError(req, r);
-    return json(req, 200, { ok: true, content: r.data ?? null });
-  }
-  if (action === "preview") {
-    const key = idemKeyOf(req);
-    if (!key) return err(req, 400, "invalid_request", "Idempotency-Key required");
-    const body = await readJson(req);
-    if (!body) return err(req, 400, "invalid_request", "invalid body");
-    let ttl = AGENT_PREVIEW_TTL_DEFAULT;
+    params.p_pages = cleanPages;
+  } else if (action === "preview") {
+    const body = (await readJson(req)) || {};
+    if (body === null) return err(req, 400, "invalid_request", "invalid body");
+    let ttl = PREVIEW_TTL_DEFAULT;
     if (body.ttl_seconds !== undefined) {
       const v = body.ttl_seconds;
-      if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 60 || v > AGENT_PREVIEW_TTL_MAX) {
-        return err(req, 422, "validation_failed", "invalid ttl_seconds", { ttl_seconds: "invalid" });
-      }
+      if (typeof v !== "number" || !Number.isSafeInteger(v) || v <= 0 || v > PREVIEW_TTL_MAX) return err(req, 400, "invalid_request", "invalid ttl_seconds");
       ttl = v;
     }
-    const r = await rpc("wb_agent_task_create_preview", { ...base, p_ttl_seconds: ttl, p_idempotency_key: key });
-    if (r.status >= 300) return agentRpcError(req, r);
-    const data = r.data && typeof r.data === "object" && !Array.isArray(r.data) ? r.data : {};
-    return json(req, 201, { ok: true, preview: { ...data, preview_ready: true, noindex: true, published: false } });
+    params.p_ttl_seconds = ttl;
   }
-  return err(req, 404, "not_found", "not found");
+  const r = await rpcAgent("wb_agent_task_" + rpcAction, params);
+  return mapAgentRpc(req, r, action === "preview" ? 201 : 200);
 }
 
 Deno.serve(async (req) => {
@@ -571,12 +559,7 @@ Deno.serve(async (req) => {
   if (method === "POST" && parts[0] === "public" && parts.length === 4 && parts[1] === "sites" && parts[3] === "orders") return handleOrder(req, parts[2]);
   if (method === "POST" && parts[0] === "public" && parts.length === 4 && parts[1] === "sites" && parts[3] === "leads") return handleLead(req, parts[2]);
   if (parts[0] === "auth") return err(req, 404, "not_found", "not found");
-  // Agent capability routes do not accept a user JWT; they authenticate only
-  // with a short-lived, site/task-scoped capability sent as Bearer.
-  if (parts[0] === "agent") {
-    if (parts.length !== 6 || parts[1] !== "sites" || parts[3] !== "tasks") return err(req, 404, "not_found", "not found");
-    return handleAgentTask(req, method, parts[2], parts[4], parts[5]);
-  }
+  if (parts[0] === "agent") return handleAgent(req, parts, method, url);
 
   const token = bearer(req);
   if (!token) return err(req, 401, "unauthenticated", "authentication required");
@@ -661,45 +644,6 @@ Deno.serve(async (req) => {
   }
   const sub = parts[2];
   const canWrite = role === "owner" || role === "editor";
-
-  if (sub === "tasks" && parts.length === 5 && parts[4] === "capability") {
-    if (method !== "POST") return err(req, 404, "not_found", "not found");
-    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
-    const taskId = parts[3];
-    if (!UUID_RE.test(taskId)) return err(req, 404, "not_found", "not found");
-    const tr = await rest(`agent_tasks?id=eq.${encodeURIComponent(taskId)}&site_id=eq.${encodeURIComponent(siteId)}&select=id,site_ref,task_key&limit=1`, {}, token);
-    if (tr.status >= 300) return err(req, 500, "internal_error", "query failed");
-    const taskRow = Array.isArray(tr.data) ? tr.data[0] ?? null : null;
-    if (!taskRow) return err(req, 404, "not_found", "not found");
-    const siteRef = typeof taskRow.site_ref === "string" ? taskRow.site_ref : "";
-    const taskKey = typeof taskRow.task_key === "string" ? taskRow.task_key : "";
-    if (!SITE_REF_RE.test(siteRef) || !TASK_KEY_RE.test(taskKey)) return err(req, 409, "task_not_linked", "task is not linked to a public issue");
-    const body = await readJson(req);
-    if (!body) return err(req, 400, "invalid_request", "invalid body");
-    let scopes: string[] = ["site:read", "task:progress", "content:write", "preview:create"];
-    if (body.scopes !== undefined) {
-      const rawScopes = body.scopes;
-      if (!Array.isArray(rawScopes) || rawScopes.length < 1 || rawScopes.length > 4 || rawScopes.some((s: unknown) => typeof s !== "string" || !AGENT_SCOPES.has(s))) {
-        return err(req, 422, "validation_failed", "invalid scopes", { scopes: "invalid" });
-      }
-      scopes = Array.from(new Set(rawScopes as string[]));
-    }
-    let ttl = AGENT_CAP_TTL_DEFAULT;
-    if (body.ttl_seconds !== undefined) {
-      const v = body.ttl_seconds;
-      if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 30 || v > AGENT_CAP_TTL_MAX) {
-        return err(req, 422, "validation_failed", "invalid ttl_seconds", { ttl_seconds: "invalid" });
-      }
-      ttl = v;
-    }
-    const rawCapability = randomToken();
-    const rr = await rpc("wb_agent_issue_capability", {
-      p_token_hash: await sha256Hex(rawCapability), p_site_ref: siteRef, p_task_key: taskKey, p_scopes: scopes, p_ttl_seconds: ttl,
-    });
-    if (rr.status >= 300) return agentRpcError(req, rr);
-    const expiresAt = typeof rr.data?.expires_at === "string" ? rr.data.expires_at : new Date(Date.now() + ttl * 1000).toISOString();
-    return json(req, 201, { ok: true, capability: { token: rawCapability, site_ref: siteRef, task_key: taskKey, scopes, ttl_seconds: ttl, expires_at: expiresAt } });
-  }
 
   if (sub === "settings" && parts.length === 3) {
     const cur = await rest(`site_settings?site_id=eq.${encodeURIComponent(siteId)}&select=site_id,settings,version,updated_at&limit=1`, {}, token);
@@ -888,6 +832,33 @@ Deno.serve(async (req) => {
       }
     }
     return json(req, 202, responseBody);
+  }
+
+  if (method === "POST" && sub === "tasks" && parts.length === 5 && parts[4] === "capability") {
+    // Owner/editor issues a short-lived capability for the assigned agent task.
+    if (!canWrite) return err(req, 403, "forbidden", "forbidden");
+    const taskId = parts[3];
+    if (!UUID_RE.test(taskId)) return err(req, 404, "not_found", "not found");
+    const tr = await rest(`agent_tasks?id=eq.${encodeURIComponent(taskId)}&site_id=eq.${encodeURIComponent(siteId)}&select=id,site_id,site_ref,task_key&limit=1`, {}, token);
+    if (tr.status >= 300) return err(req, 500, "internal_error", "query failed");
+    const task = Array.isArray(tr.data) ? tr.data[0] ?? null : null;
+    if (!task) return err(req, 404, "not_found", "not found");
+    if (!task.site_ref || !task.task_key) return err(req, 409, "conflict", "task is not linked to a public issue yet");
+    const body = (await readJson(req)) || {};
+    const requested = Array.isArray(body.scopes) ? body.scopes.map(String) : ["site:read", "task:progress", "content:write", "preview:create"];
+    if (!requested.length || requested.some((s: string) => !AGENT_SCOPES.has(s))) return err(req, 422, "validation_failed", "invalid scopes", { scopes: "invalid" });
+    const rawTtl = body.ttl_seconds === undefined ? AGENT_TTL_DEFAULT : body.ttl_seconds;
+    if (typeof rawTtl !== "number" || !Number.isSafeInteger(rawTtl) || rawTtl < 1 || rawTtl > AGENT_TTL_MAX) return err(req, 422, "validation_failed", "invalid ttl_seconds", { ttl_seconds: "invalid" });
+    const raw = randomToken();
+    const nowMs = Date.now();
+    const expiresAt = new Date(nowMs + rawTtl * 1000).toISOString();
+    const cr = await rpcAgent("wb_agent_issue_capability", {
+      p_token_hash: await sha256Hex(raw), p_site_id: siteId, p_task_id: taskId, p_scopes: requested,
+      p_expires_at: expiresAt, p_created_by: user.id,
+    }, token);
+    if (cr.status >= 300) return mapAgentRpc(req, cr);
+    const issued = cr.data && typeof cr.data === "object" ? cr.data : {};
+    return json(req, 201, { ok: true, capability: { token: raw, token_type: "Bearer", site_ref: issued.site_ref ?? null, task_key: issued.task_key ?? null, scopes: requested, expires_at: expiresAt } });
   }
 
   if (method === "GET" && sub === "tasks" && (parts.length === 3 || parts.length === 4 || parts.length === 5)) {
