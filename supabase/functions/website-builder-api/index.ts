@@ -115,7 +115,8 @@ async function rpc(name: string, body: Record<string, unknown>): Promise<{ statu
 // Contract: docs/website-builder-gateway-bridge-contract.md and
 // docs/website-builder-agent-site-contract.md. The private customer text stays in
 // agent_tasks; the public Issue carries only site_ref, task_key, task_type and a
-// rewritten summary. Disabled when WEBSITE_BUILDER_GITHUB_TOKEN is unset.
+// rewritten summary. Disabled when both WEBSITE_BUILDER_GITHUB_TOKEN and
+// GITHUB_DISPATCH_TOKEN are unset.
 const GITHUB_API = "https://api.github.com";
 const DEFAULT_AGENT_REPO = "blackwhiteorg/market-validation-engine";
 const SITE_REF_RE = /^site_[a-z0-9]{16}$/;
@@ -145,7 +146,10 @@ const TASK_SEL_BASE = "id,site_id,task_type,status,created_at,updated_at";
 const TASK_SEL_FULL = TASK_SEL_BASE + ",site_ref,task_key,role,issue_number,issue_url";
 
 function agentGithubToken(): string {
-  return (Deno.env.get("WEBSITE_BUILDER_GITHUB_TOKEN") ?? "").trim();
+  // Prefer the dedicated builder token; fall back to the existing dispatch token
+  // so a deployment that already has GITHUB_DISPATCH_TOKEN works without changes.
+  return (Deno.env.get("WEBSITE_BUILDER_GITHUB_TOKEN") ?? "").trim()
+    || (Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? "").trim();
 }
 function agentRepo(): string {
   return (Deno.env.get("WEBSITE_BUILDER_GITHUB_REPO") ?? DEFAULT_AGENT_REPO).trim() || DEFAULT_AGENT_REPO;
