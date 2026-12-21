@@ -1,6 +1,6 @@
 # وضعیت اجرایی سایت‌ساز
 
-آخرین به‌روزرسانی: 2026-12-21 (به‌هنگام‌سازی وضعیت با شواهد زنده ممیزی #886؛ GitHub Issues مرجع نهایی وضعیت است)
+آخرین به‌روزرسانی: 2026-12-21 (#916؛ همگام‌سازی سند بک‌لاگ و وضعیت پیاده‌سازی با وضعیت واقعی Issueها و probeهای زنده؛ GitHub Issues مرجع نهایی وضعیت است)
 
 ## وضعیت کلان واقعی
 
@@ -15,7 +15,7 @@
 | Auth و ownership واقعی | کد adapter موجود؛ پذیرش واقعی تأییدنشده | Issue #413 بسته شده با `status:unverified`؛ `website-builder/src/auth-http-adapter.mjs` و تست‌های آن موجودند، اما اتصال Worker اجرایی و آزمون چندمستاجری واقعی تأیید نشده است. |
 | Renderer و سه قالب | کد هر سه archetype موجود؛ پذیرش زنده انجام‌نشده | Issue #348 بسته شده (`status:done`)؛ `website-builder/renderer/templates.py` هر سه archetype شرکتی، کاتالوگ و فروشگاه را پشتیبانی می‌کند و تست `renderer-multi-site-acceptance.test.mjs` پاس می‌شود؛ پذیرش روی محیط مستقر انجام نشده است. |
 | پنل واقعی متصل به API | کد پنل روی GitHub Pages منتشرشده؛ اتصال زنده به API فقط تا حد سلامت/احراز هویت تأییدشده | پنل زنده در 2026-12-21 کد 200 داد؛ `health` تابع برابر 200 است و مسیرهای محافظت‌شده بدون توکن 401 می‌دهند؛ `deploy-config.js` فقط کلید anon عمومی دارد. نسخه مستقر Edge و پذیرش زنده با حساب کاربری هنوز نامشهود است. |
-| Gateway/Skill bridge | مسیر «درخواست پنل ← Issue» در production تأیید شد؛ مسیر اجرای ایجنت BUILDER تا Preview تأییدنشده | Issue #887 در 2026-12-21T05:39:26Z از پل درخواست پنل با `MVE_SITE_REF` و `MVE_TASK_KEY` ساخته شد و اثبات فعال‌بودن Migration و Secret پل است. با این حال Edge API مسیر اختصاصی برای Capability/خواندن متن درخواست توسط ایجنت یا ثبت progress/preview ندارد و `agent-capability.mjs` فقط آفلاین است. |
+| Gateway/Skill bridge | مسیر «درخواست پنل ← Issue» تأیید شد؛ endpointهای ایجنت‌محور پیاده‌سازی و مستقر شدند؛ اجرای کامل با Capability واقعی تأییدنشده | Issue #887 در 2026-12-21T05:39:26Z از پل درخواست پنل با `MVE_SITE_REF` و `MVE_TASK_KEY` ساخته شد. پیاده‌سازی #902 مسیرهای `/agent/sites/{site_ref}/tasks/{task_key}/{request|progress|content|preview}` و مسیر صدور Capability توسط owner/editor را به `website-builder-api` افزود و مستندات آن در #917 (بخش ۱۱ قرارداد API و بخش ۱۳ قرارداد ایجنت) ثبت شد. probe زنده 2026-12-21: `health=200`؛ Capability نامعتبر `401`؛ نبود `Idempotency-Key` `400`؛ `ttl_seconds:0` `400`؛ `pages:[]` `422`؛ صدور Capability بدون نشست `401`. اجرای زندهٔ کامل با Capability معتبر نیازمند صدور توسط owner/editor است و تأییدنشده است. پوشهٔ `sites/site_286afb522a538f9c` در `main` وجود ندارد. |
 | Preview، approval، publish و rollback | کد سرویس‌ها و تست آفلاین موجود؛ اجرای واقعی تأییدنشده | سرویس‌های `release-service.mjs`، `publish-service.mjs` و `rollback-service.mjs` و تست‌های آفلاین مانند `d1-release-pipeline.test.mjs` پاس می‌شوند؛ تست واقعی release روی محیط مستقر انجام نشده است. |
 | Export، backup و restore | کد و تست آفلاین موجود؛ بازیابی واقعی تأییدنشده | اسکریپت‌های `website-builder/export/` و `website-builder/backup/` و تست‌های `test_site_export.py`، `test_backup*.py` موجودند؛ اجرای round-trip و restore روی داده واقعی انجام نشده است. |
 | E2E و pilot واقعی | انجام‌نشده | نیازمند تکمیل فازها و رضایت داوطلب |
@@ -26,6 +26,15 @@
 ## بک‌لاگ اجرای کامل
 
 GitHub Issues مرجع یگانه وضعیت و اجرای کار است. Supabase فقط Claim/lease/progress و درخواست‌های `no_task` را نگه می‌دارد. این سند نقشه راه است؛ وضعیت جاری همیشه از Issueهای زنده خوانده می‌شود.
+
+### snapshot وضعیت واقعی صف — 2026-12-21 (#916)
+
+- **Issueهای باز در snapshot 2026-12-21T09:40Z:** #378 (`OWNER ACTION`، `status:waiting`)، #373 (`[AGENT-TASK] [BUILDER]`، `status:waiting`)، #223 و #18 (برنامه)؛ تسک‌های تازه‌منتشرشدهٔ #916 (همین تسک) و #920 (رانبوک)؛ و #917 که پس از ارسال گزارش بسته شد. صف آماده پیش از این گزارش خالی بود.
+- **۲۱ تسک فهرست‌شده در بخش «اجرای موازی» `docs/website-builder-backlog.md` همگی بسته‌اند:** ۱۸ مورد `status:done` (#339، #341، #343، #344، #346، #347، #350، #353، #354، #355، #356، #358، #360، #362، #366، #368، #374، #375) و ۳ مورد `status:unverified` (#342، #352، #369). آن فهرست به‌عنوان snapshot تاریخی با تاریخ‌گذاری مشخص شده است.
+- **Issueهای اخیراً بسته با `status:unverified` (نتیجهٔ مستقل تأییدنشده):** #342، #349، #351، #352، #357، #369، #875، #885، #887، #896، #905، #910. این وضعیت به معنی موفقیت نیست و مسیر ادامهٔ آن‌ها باید از Issueهای مرتبط خوانده شود.
+- **شواهد زندهٔ 2026-12-21 (بدون Capability واقعی):** `GET /health` → `200`؛ Capability نامعتبر کوتاه یا 64-hex جعلی روی `request`/`progress` → `401 invalid capability token`؛ نبود `Idempotency-Key` → `400`؛ `ttl_seconds:0` → `400`؛ `pages:[]` → `422`؛ مسیر/`site_ref` نامعتبر → `404`؛ `POST /sites/{id}/tasks/{id}/capability` بدون نشست → `401 authentication required`.
+- **پوشه‌های `sites/` در `main`:** فقط `demo-catalog`، `demo-corporate` و `demo-shop`؛ `sites/site_286afb522a538f9c` وجود ندارد. `publish-sites.yml` در زمان مشاهده 0 اجرا داشت.
+- **مسیر بعدی:** مالک/ویرایشگر باید با نشست خود Capability کوتاه‌عمر را برای تسک متصل به Issue صادر کند و اسکریپت `tests/website-builder-live-smoke.mjs` را با متغیرهای `WBS_AGENT_CAPABILITY`، `WBS_AGENT_SITE_REF` و `WBS_AGENT_TASK_KEY` اجرا کند؛ رانبوک این گام در تسک #920 دنبال می‌شود.
 
 ### اصلاح گردش صف — 2026-12-17
 
