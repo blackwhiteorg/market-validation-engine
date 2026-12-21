@@ -28,7 +28,27 @@ Workflow این سه مقدار را در زمان انتشار تزریق می�
 
 ## اجرای دستی
 
-در GitHub → Actions → «Publish panel to GitHub Pages» → Run workflow (شاخه `main`) می‌توان انتشار را دستی اجرا کرد. اجرای خودکار با push روی `main` در مسیرهای `website-builder/panel/**`، `website-builder/src/preview-access.mjs`، `docs/website-builder-ui/**` یا خود فایل Workflow انجام می‌شود.
+در GitHub → Actions → «Publish panel to GitHub Pages» → Run workflow (شاخه `main`) می‌توان انتشار را دستی اجرا کرد. اجرای خودکار فقط با push رویدادساز روی `main` در مسیرهای `website-builder/panel/**`، `website-builder/src/preview-access.mjs`، `docs/website-builder-ui/**` یا خود فایل Workflow انجام می‌شود؛ برای pushهای ربات بخش بعدی را ببینید.
+
+## محدودیت push ربات و اجرای دستی الزامی پس از merge ایجنت
+
+Workflow اعمال تغییر ایجنت (مسیر `AGENT_APPLY`) تغییر را با `GITHUB_TOKEN` و کاربر `github-actions[bot]` روی `main` push می‌کند. طبق قاعدهٔ GitHub، رویدادهای `push`ی که با `GITHUB_TOKEN` ساخته می‌شوند اجرای Workflow جدید (از جمله `publish-panel.yml`) را راه نمی‌اندازند. این توضیح بر پایهٔ قاعدهٔ مستند GitHub و شواهد زیر است؛ لاگ داخلی رویدادهای GitHub در این مخزن قابل مشاهده نیست و آن را به‌عنوان واقعیت قطعیِ مشاهده‌شده ثبت نمی‌کنیم.
+
+شاهد واقعی (2026-12-21، بررسی #896):
+- Commit ادغام `d0a46e1` (PR #892 برای #884) در `2026-12-21T06:13:46Z` فایل‌های `website-builder/panel/app.js`، `index.html` و `supabase-auth.js` را تغییر داد؛ فیلتر مسیر Workflow برقرار بود.
+- با این حال آخرین اجرای ثبت‌شدهٔ `publish-panel.yml` برابر `50630182418` در `2026-12-20T13:17:38Z` روی Commit `e119c7c` (push انسانی) بود و اجرای تازه‌ای پس از `d0a46e1` ثبت نشد.
+- فایل‌های زندهٔ پنل در آن زمان هنوز `loadSettings` و `a-resend` نداشتند و متن قدیمی «با همان ایمیل یا شماره دوباره وارد شوید» را نشان می‌دادند؛ یعنی merge انجام شده بود اما Deploy نه.
+
+بنابراین پس از هر merge ایجنت که `website-builder/panel/**`، `website-builder/src/preview-access.mjs` یا `docs/website-builder-ui/**` را تغییر می‌دهد، مالک باید اجرای دستی زیر را انجام دهد. ایجنت‌ها به `workflow_dispatch` یا توکن GitHub دسترسی ندارند و تغییر Workflow نیز در محدودهٔ مجاز `AGENT_APPLY` نیست.
+
+### چک‌لیست بررسی انتشار پس از merge ایجنت
+
+1. در GitHub → Actions → «Publish panel to GitHub Pages» → Run workflow (شاخه `main`) را اجرا کنید و نتیجهٔ اجرا را `success` ببینید.
+2. فایل زندهٔ `https://blackwhiteorg.github.io/market-validation-engine/website-builder/panel/supabase-auth.js` را با query بی‌کش بخوانید و مطمئن شوید `loadSettings` دارد.
+3. فایل زندهٔ `index.html` را بخوانید و مطمئن شوید `id="a-resend"` و `id="verify-wrap"` دارد.
+4. فایل زندهٔ `app.js` را بخوانید و مطمئن شوید متن قدیمی «با همان ایمیل یا شماره دوباره وارد شوید» دیگر وجود ندارد و فراخوانی `resendVerification` دارد.
+5. یک بررسی سریع در مرورگر واقعی انجام دهید: برچسب صفحه ورود با تنظیم زندهٔ `external.phone=false` فقط «ایمیل» باشد و راهنمای غیرفعال‌بودن موبایل دیده شود؛ برای ایمیل، بدون ساخت حساب واقعی یا ارسال ایمیل/پیامک، فقط مسیر UI و پیام‌ها را بررسی کنید.
+6. اگر هر مورد ۲ تا ۵ برقرار نبود، انتشار انجام نشده است؛ تا اجرای موفق Workflow ادعای رفع زنده نکنید.
 
 ## محدودیت‌ها
 
