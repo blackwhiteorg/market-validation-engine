@@ -1,6 +1,6 @@
 # وضعیت اجرایی سایت‌ساز
 
-آخرین به‌روزرسانی: 2026-12-18 (به‌هنگام‌سازی وضعیت با شواهد ممیزی #823؛ GitHub Issues مرجع نهایی وضعیت است)
+آخرین به‌روزرسانی: 2026-12-21 (به‌هنگام‌سازی وضعیت با شواهد زنده ممیزی #886؛ GitHub Issues مرجع نهایی وضعیت است)
 
 ## وضعیت کلان واقعی
 
@@ -14,8 +14,8 @@
 | ذخیره‌سازی پایدار سایت‌ها | کد D1 موجود؛ استقرار واقعی انجام‌نشده | Issue #340 بسته شده (`status:done`)؛ adapterهای `website-builder/src/d1-store.mjs`، `d1-hybrid-store.mjs` و `d1-release-store.mjs` و Migrationهای `website-builder/migrations/` در `main` هستند و تست‌های `d1-store.test.mjs`، `d1-release-pipeline.test.mjs` و `worker-d1-serving.test.mjs` پاس می‌شوند. دیتابیس D1 واقعی در Cloudflare ساخته/متصل نشده است. |
 | Auth و ownership واقعی | کد adapter موجود؛ پذیرش واقعی تأییدنشده | Issue #413 بسته شده با `status:unverified`؛ `website-builder/src/auth-http-adapter.mjs` و تست‌های آن موجودند، اما اتصال Worker اجرایی و آزمون چندمستاجری واقعی تأیید نشده است. |
 | Renderer و سه قالب | کد هر سه archetype موجود؛ پذیرش زنده انجام‌نشده | Issue #348 بسته شده (`status:done`)؛ `website-builder/renderer/templates.py` هر سه archetype شرکتی، کاتالوگ و فروشگاه را پشتیبانی می‌کند و تست `renderer-multi-site-acceptance.test.mjs` پاس می‌شود؛ پذیرش روی محیط مستقر انجام نشده است. |
-| پنل واقعی متصل به API | کد پنل موجود؛ اتصال و پذیرش زنده تأییدنشده | فایل‌های `website-builder/panel/` در `main` موجودند، اما Edge Function `website-builder-api` در محیط زنده 404 است و اتصال پنل به API مستقر تأیید نشده است. |
-| Gateway/Skill bridge | کد bridge موجود؛ اتصال زنده تأییدنشده | adapter خصوصی و publisherهای مرتبط موجودند؛ #359 بسته شده (`status:done`) و `website-builder/src/gateway-bridge.mjs` در `main` است؛ اتصال سرتاسری زنده در محیط مستقر هنوز تأیید نشده است. هیچ Gateway یا Skill دومی ساخته نمی‌شود. |
+| پنل واقعی متصل به API | کد پنل روی GitHub Pages منتشرشده؛ اتصال زنده به API فقط تا حد سلامت/احراز هویت تأییدشده | پنل زنده در 2026-12-21 کد 200 داد؛ `health` تابع برابر 200 است و مسیرهای محافظت‌شده بدون توکن 401 می‌دهند؛ `deploy-config.js` فقط کلید anon عمومی دارد. نسخه مستقر Edge و پذیرش زنده با حساب کاربری هنوز نامشهود است. |
+| Gateway/Skill bridge | مسیر «درخواست پنل ← Issue» در production تأیید شد؛ مسیر اجرای ایجنت BUILDER تا Preview تأییدنشده | Issue #887 در 2026-12-21T05:39:26Z از پل درخواست پنل با `MVE_SITE_REF` و `MVE_TASK_KEY` ساخته شد و اثبات فعال‌بودن Migration و Secret پل است. با این حال Edge API مسیر اختصاصی برای Capability/خواندن متن درخواست توسط ایجنت یا ثبت progress/preview ندارد و `agent-capability.mjs` فقط آفلاین است. |
 | Preview، approval، publish و rollback | کد سرویس‌ها و تست آفلاین موجود؛ اجرای واقعی تأییدنشده | سرویس‌های `release-service.mjs`، `publish-service.mjs` و `rollback-service.mjs` و تست‌های آفلاین مانند `d1-release-pipeline.test.mjs` پاس می‌شوند؛ تست واقعی release روی محیط مستقر انجام نشده است. |
 | Export، backup و restore | کد و تست آفلاین موجود؛ بازیابی واقعی تأییدنشده | اسکریپت‌های `website-builder/export/` و `website-builder/backup/` و تست‌های `test_site_export.py`، `test_backup*.py` موجودند؛ اجرای round-trip و restore روی داده واقعی انجام نشده است. |
 | E2E و pilot واقعی | انجام‌نشده | نیازمند تکمیل فازها و رضایت داوطلب |
@@ -163,6 +163,15 @@ GitHub Issues مرجع یگانه وضعیت و اجرای کار است. Supaba
 - ۴۷ تسک اجرایی افزایشی برای تکمیل MVP، Production و تجاری‌سازی.
 - ۵ اقدام مالک جدید/مرتبط در این برنامه: #378، #379، #389، #390 و #391.
 - GitHub Issues مرجع یگانه وضعیت است؛ برای تعداد و وضعیت فعلی، خود Issues را بررسی کنید.
+
+## وضعیت زنده تأییدشده — 2026-12-21 (ممیزی #886)
+
+- `main` مبنای بررسی: commit `9ea1b7b4`؛ `node --test tests/*.test.mjs` برابر 183/183 pass و `python3 -m unittest discover -s tests` برابر 243 OK (اجرای محلی 2026-12-21).
+- پنل منتشرشده روی GitHub Pages (از اجرای `publish-panel.yml` روی commit `e119c7c` شامل #881) زنده و کد 200 است؛ پنل `deploy-config.js` فقط `supabaseUrl`، کلید anon عمومی و `websiteBuilderApiBase` دارد و Secret در آن نیست.
+- تنظیمات زنده Auth در 2026-12-21: `external.email=true`، `external.phone=false`، `disable_signup=false`، `mailer_autoconfirm=true`، `phone_autoconfirm=false`. بنابراین ثبت‌نام ایمیل اکنون نشست فوری می‌دهد، اما پنل هنوز «ایمیل یا شماره موبایل» را پیشنهاد می‌دهد و مسیر موبایل با `external.phone=false` شکست می‌خورد؛ پیگیری در Issue #884.
+- `website-builder-api` زنده `GET /health` کد 200 و مسیرهای محافظت‌شده بدون توکن 401 دادند. فعال‌بودن پل درخواست پنل با Issue #887 (ساخته‌شده در 2026-12-21T05:39:26Z با `MVE_SITE_REF: site_286afb522a538f9c`) تأیید شد؛ اما هیچ endpoint ایجنت‌محوری برای تحویل Capability، خواندن متن درخواست، ثبت progress یا ساخت preview در Edge API وجود ندارد و پوشه `sites/site_286afb522a538f9c/` در `main` نیست.
+- `publish-sites.yml` همچنان 0 اجرا دارد؛ شاخه `gh-pages` (۸۳ فایل) هیچ مسیر `sites/` ندارد و نشانی‌های `sites/demo-corporate/` و `sites/demo-shop/` کد 404 می‌دهند. این مانع بیرونی (اجرای دستی Workflow توسط مالک) از #872/#880 باز است.
+- هیچ Secret، Migration، Workflow یا تنظیمات Supabase در این به‌روزرسانی تغییر نکرد؛ این سند فقط وضعیت قابل مشاهده را ثبت می‌کند.
 
 ## ثبت عملیاتی زنده — 2026-12-16، پس از اصلاح Gateway
 
