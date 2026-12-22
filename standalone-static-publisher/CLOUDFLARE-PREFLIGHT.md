@@ -1,3 +1,5 @@
+> **یادداشت تاریخ‌دار ۲۰۲۶-۱۲-۲۲:** این سند یک گزارش تاریخی پیش‌بررسی Cloudflare — Issue #942 — دوران R2 است و نتایج قدیمی آن حفظ شده‌اند. معماری فعلی از R2 به Supabase Storage منتقل شده است؛ برای وضعیت جدید `SUPABASE-STORAGE.md` را ببینید.
+
 # پیش‌بررسی Cloudflare و راهنمای دسترسی حداقلی — Issue #942
 
 سند فقط‌خواندنی برای استقرار MVP Issue #940 (ChatGPT Static Publisher).
@@ -143,7 +145,7 @@ A ai.chabooksaz.ir: 46.249.107.224
 A sites.chabooksaz.ir: 46.249.107.224
 ```
 
-این نتیجه **تاریخ‌دار (2026-12-22)** است و فقط نشان می‌دهد پاسخ DNS عمومی هنوز همان مقصد سابق را می‌دهد؛ نه مالکیت Zone، نه سلامت سرور و نه TLS زنده را اثبات می‌کند. **فرض نکنید Zone روی Cloudflare فعال است.** هرگونه تغییر Nameserver، رکورد DNS، حذف wildcard، یا اتصال Custom Domain پس از تصمیم مالک و اخذ مجوز جداگانه انجام می‌شود. قبل از هر تغییر باید از Zone فعلی نسخه پشتیبان/خروجی گرفته شود.
+این نتیجه **تاریخ‌دار (2026-12-22)** است و فقط نشان می‌دهد پاسخ DNS عمومی هنوز همان مقصد سابق را می‌دهد؛ نه مالکیت Zone، نه سلامت سرور و نه TLS زنده را اثبات نمی‌کند. **فرض نکنید Zone روی Cloudflare فعال است.** هرگونه تغییر Nameserver، رکورد DNS، حذف wildcard، یا اتصال Custom Domain پس از تصمیم مالک و اخذ مجوز جداگانه انجام می‌شود. قبل از هر تغییر باید از Zone فعلی نسخه پشتیبان/خروجی گرفته شود.
 
 ## ۷. اسکریپت Preflight فقط‌خواندنی
 
@@ -236,3 +238,9 @@ env:
 2. مالک R2 Bucket و Widget Turnstile را در داشبورد می‌سازد (یا توکن B با مجوز Edit لازم را می‌دهد)، سپس Secretها را در GitHub Actions Secrets یا محیط امن می‌گذارد.
 3. Deploy آزمایشی دو Worker روی `workers.dev` (با تأیید مالک) و اجرای تست‌های post-deploy در `DEPLOYMENT.md` (CSP sandbox، عدم سرو محتوا روی origin پنل، 409 برای slug تکراری، نبود Set-Cookie).
 4. تصمیم جداگانه درباره انتقال Zone به Cloudflare و Custom Domainها با پشتیبان‌گیری Zone فعلی و TTL پایین؛ در صورت انجام، `Zone:Read` و `Workers Routes:Edit` محدود به همان Zone و بازبینی زنده DNS/TLS/Host routing.
+
+---
+
+## افزوده تاریخ‌دار ۲۰۲۶-۱۲-۲۲ — معماری جدید (تصمیم مالک)
+
+بخش‌های تاریخی این سند نتیجه پیش‌بررسی دوران **R2** را حفظ می‌کنند. در معماری جدید R2 استفاده نمی‌شود و بررسی/مجوز R2 از اسکریپت و تست‌های `scripts/cloudflare-preflight.mjs` حذف شده است؛ پیش‌بررسی اکنون فقط به توکن فعال و `Workers Scripts:Read` وابسته است. ذخیره‌سازی روی **Supabase Storage** در پروژه موجود `market-agent-gateway` و Bucket خصوصی `chatgpt-static-publisher-sites` انجام می‌شود و `SUPABASE_SERVICE_ROLE_KEY` فقط در Secret محیط امن Worker قرار می‌گیرد. پیش‌بررسی واقعی Cloudflare و Supabase در این مرحله انجام نشده و وضعیت `blocked` است؛ جزئیات در `SUPABASE-STORAGE.md`.

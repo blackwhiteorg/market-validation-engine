@@ -13,57 +13,121 @@ const PANEL = 'https://panel.example';
 const CONTENT = 'https://content.example';
 const TOKEN = 'test-publish-token';
 
-class MockR2Bucket {
+const SUPABASE_URL = 'https://project-ref.supabase.co';
+const SERVICE_KEY = 'test-service-role-key-not-real';
+const BUCKET = 'chatgpt-static-publisher-sites';
+
+class MockSupabaseStorage {
   constructor() {
+    this.url = SUPABASE_URL;
+    this.key = SERVICE_KEY;
+    this.bucket = BUCKET;
     this.objects = new Map();
+    this.requests = [];
     this.seq = 0;
+    this.putDelayMs = 0;
+    this.fail = { head: false, get: false, put: false };
+    this.fetch = this.fetch.bind(this);
   }
-  makeEtag() {
-    this.seq += 1;
-    return `"etag-${this.seq}"`;
+  authOk(init) {
+    const h = new Headers(init.headers || {});
+    return h.get('apikey') === this.key && h.get('authorization') === `Bearer ${this.key}`;
   }
-  async head(key) {
-    const obj = this.objects.get(key);
-    if (!obj) return null;
-    return { key, etag: obj.etag, size: obj.bytes.byteLength };
-  }
-  async get(key) {
-    const obj = this.objects.get(key);
-    if (!obj) return null;
-    const bytes = obj.bytes;
-    return {
-      key,
-      etag: obj.etag,
-      size: bytes.byteLength,
-      body: new Response(bytes).body,
-      async text() {
-        return new TextDecoder().decode(bytes);
-      },
-      async arrayBuffer() {
-        return bytes.buffer;
-      },
-    };
-  }
-  async put(key, value, options = {}) {
-    const bytes =
-      typeof value === 'string'
-        ? new TextEncoder().encode(value)
-        : value instanceof Uint8Array
-          ? new Uint8Array(value)
-          : new TextEncoder().encode(String(value));
-    const etag = this.makeEtag();
-    this.objects.set(key, { bytes, options, etag });
-    return { key, etag };
+  async fetch(input, init = {}) {
+    const url = String(input);
+    const method = (init.method || 'GET').toUpperCase();
+    this.requests.push({ url, method, headers: new Headers(init.headers || {}) });
+    const prefix = `${this.url}/storage/v1/object/`;
+    if (!url.startsWith(prefix)) {
+      return Response.json({ message: 'unexpected fetch' }, { status: 500 });
+    }
+    if (!this.authOk(init)) {
+      return Response.json({ message: 'missing auth' }, { status: 401 });
+    }
+    let rest = url.slice(prefix.length);
+    const authenticated = rest.startsWith('authenticated/');
+    if (authenticated) rest = rest.slice('authenticated/'.length);
+    const bucketPrefix = `${this.bucket}/`;
+    if (!rest.startsWith(bucketPrefix)) {
+      return Response.json({ statusCode: '404', error: 'Bucket not found' }, { status: 400 });
+    }
+    const key = rest.slice(bucketPrefix.length);
+
+    if (method === 'HEAD') {
+      if (!authenticated) return new Response(null, { status: 400 });
+      if (this.fail.head) throw new Error('supabase head unavailable');
+      const obj = this.objects.get(key);
+      if (!obj) return new Response(null, { status: 400 });
+      return new Response(null, {
+        status: 200,
+        headers: {
+          'content-length': String(obj.bytes.byteLength),
+          etag: obj.etag,
+        },
+      });
+    }
+
+    if (method === 'GET') {
+      if (!authenticated) return new Response(null, { status: 400 });
+      if (this.fail.get) throw new Error('supabase get unavailable');
+      const obj = this.objects.get(key);
+      if (!obj) {
+        return Response.json({ statusCode: '404', error: 'not_found' }, { status: 400 });
+      }
+      return new Response(obj.bytes, {
+        status: 200,
+        headers: {
+          'content-length': String(obj.bytes.byteLength),
+          etag: obj.etag,
+        },
+      });
+    }
+
+    if (method === 'POST') {
+      if (authenticated) return Response.json({ message: 'bad path' }, { status: 400 });
+      if (this.putDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, this.putDelayMs));
+      }
+      if (this.fail.put) throw new Error('supabase put unavailable');
+      const headers = new Headers(init.headers || {});
+      if (headers.get('x-upsert') !== 'false') {
+        return Response.json({ error: 'x-upsert must be false' }, { status: 400 });
+      }
+      if (this.objects.has(key)) {
+        return Response.json(
+          { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' },
+          { status: 400 },
+        );
+      }
+      const bytes =
+        typeof init.body === 'string'
+          ? new TextEncoder().encode(init.body)
+          : new Uint8Array(init.body || new Uint8Array(0));
+      this.seq += 1;
+      const etag = `"etag-${this.seq}"`;
+      this.objects.set(key, { bytes, etag });
+      return Response.json({ Key: `${this.bucket}/${key}` }, { status: 200 });
+    }
+
+    return Response.json({ message: 'method not allowed' }, { status: 405 });
   }
 }
 
 function makeEnv(overrides = {}) {
+  const supa = new MockSupabaseStorage();
   return {
-    SITES: new MockR2Bucket(),
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+    SUPABASE_BUCKET: BUCKET,
     CONTENT_ORIGIN: CONTENT,
     PUBLISH_TOKEN: TOKEN,
+    __supa: supa,
     ...overrides,
   };
+}
+
+function mkHandler(env, options = {}) {
+  return createHandler({ storageFetchImpl: env.__supa.fetch, ...options });
 }
 
 const SAMPLE_HTML =
@@ -95,9 +159,9 @@ function contentRequest(path, method = 'GET') {
   return new Request(`${CONTENT}${path}`, { method });
 }
 
-test('end-to-end: submit HTML -> stored in R2 mock -> returned URL returns exact HTML', async () => {
+test('end-to-end: submit HTML -> stored in Supabase Storage mock -> returned URL returns exact HTML', async () => {
   const env = makeEnv();
-  const handle = createHandler();
+  const handle = mkHandler(env);
 
   const res = await handle(
     publishRequest({ body: jsonBody({ html: SAMPLE_HTML }) }),
@@ -108,7 +172,7 @@ test('end-to-end: submit HTML -> stored in R2 mock -> returned URL returns exact
   assert.equal(data.ok, true);
   assert.match(data.slug, /^[a-z0-9]{12}$/);
   assert.equal(data.url, `${CONTENT}/${data.slug}`);
-  assert.ok(env.SITES.objects.has(`sites/${data.slug}.html`));
+  assert.ok(env.__supa.objects.has(`sites/${data.slug}.html`));
 
   const got = await handle(contentRequest(`/${data.slug}`), env);
   assert.equal(got.status, 200);
@@ -122,7 +186,7 @@ test('end-to-end: submit HTML -> stored in R2 mock -> returned URL returns exact
 
 test('panel page is Persian and served with strict headers', async () => {
   const env = makeEnv();
-  const handle = createHandler();
+  const handle = mkHandler(env);
   const res = await handle(new Request(`${PANEL}/`), env);
   assert.equal(res.status, 200);
   const html = await res.text();
@@ -142,7 +206,7 @@ test('GET /api/config returns public config only', async () => {
     TURNSTILE_SECRET: 'super-secret-value',
     TURNSTILE_SITE_KEY: 'public-site-key',
   });
-  const handle = createHandler();
+  const handle = mkHandler(env);
   const res = await handle(new Request(`${PANEL}/api/config`), env);
   assert.equal(res.status, 200);
   const text = await res.text();
@@ -155,7 +219,7 @@ test('GET /api/config returns public config only', async () => {
 
 test('malformed requests: wrong method, content type, invalid JSON, missing html', async () => {
   const env = makeEnv();
-  const handle = createHandler();
+  const handle = mkHandler(env);
 
   const getPublish = await handle(
     new Request(`${PANEL}/api/publish`, { method: 'GET' }),
@@ -201,12 +265,12 @@ test('malformed requests: wrong method, content type, invalid JSON, missing html
   assert.equal(empty.status, 400);
   assert.equal((await empty.json()).error, 'empty_html');
 
-  assert.equal(env.SITES.objects.size, 0);
+  assert.equal(env.__supa.objects.size, 0);
 });
 
 test('oversized HTML is rejected by Content-Length and by streamed body limit', async () => {
   const env = makeEnv();
-  const handle = createHandler();
+  const handle = mkHandler(env);
 
   const tooBigHtml = '<html><body>' + 'a'.repeat(LIMITS.MAX_HTML_BYTES) + '</body></html>';
   const body = jsonBody({ html: tooBigHtml });
@@ -235,13 +299,13 @@ test('oversized HTML is rejected by Content-Length and by streamed body limit', 
   });
   const byStream = await handle(req, env);
   assert.equal(byStream.status, 413);
-  assert.equal(env.SITES.objects.size, 0);
+  assert.equal(env.__supa.objects.size, 0);
 });
 
 test('invalid slug is rejected; valid custom slug is accepted', async () => {
   const env = makeEnv();
   // Many attempts in one test: use a wide rate limit so slug validation is what is tested.
-  const handle = createHandler({
+  const handle = mkHandler(env, {
     rateLimiter: createRateLimiter({ max: 1000 }),
   });
 
@@ -253,7 +317,7 @@ test('invalid slug is rejected; valid custom slug is accepted', async () => {
     assert.equal(res.status, 400, `slug ${JSON.stringify(bad)} should be rejected`);
     assert.equal((await res.json()).error, 'invalid_slug');
   }
-  assert.equal(env.SITES.objects.size, 0);
+  assert.equal(env.__supa.objects.size, 0);
 
   assert.equal(isValidSlug('my-site-2'), true);
   assert.equal(isValidSlug('abc'), true);
@@ -269,18 +333,18 @@ test('invalid slug is rejected; valid custom slug is accepted', async () => {
 test('anti-abuse: fails closed without credentials, rejects bad token and Turnstile failure', async () => {
   // No auth configured at all -> publishing disabled (fail closed).
   const unconfigured = makeEnv({ PUBLISH_TOKEN: undefined, TURNSTILE_SECRET: undefined });
-  const handleA = createHandler();
+  const handleA = mkHandler(unconfigured);
   const disabled = await handleA(
     publishRequest({ body: jsonBody({ html: SAMPLE_HTML }), token: null }),
     unconfigured,
   );
   assert.equal(disabled.status, 503);
   assert.equal((await disabled.json()).error, 'publishing_disabled');
-  assert.equal(unconfigured.SITES.objects.size, 0);
+  assert.equal(unconfigured.__supa.objects.size, 0);
 
   // Wrong static token -> 401.
   const env = makeEnv();
-  const handleB = createHandler();
+  const handleB = mkHandler(env);
   const wrong = await handleB(
     publishRequest({ body: jsonBody({ html: SAMPLE_HTML }), token: 'wrong-token' }),
     env,
@@ -291,7 +355,7 @@ test('anti-abuse: fails closed without credentials, rejects bad token and Turnst
     env,
   );
   assert.equal(missing.status, 401);
-  assert.equal(env.SITES.objects.size, 0);
+  assert.equal(env.__supa.objects.size, 0);
 
   // Turnstile: failed verification -> 403, successful verification -> 201.
   let verifyCalls = 0;
@@ -307,7 +371,7 @@ test('anti-abuse: fails closed without credentials, rejects bad token and Turnst
     assert.equal(body.get('secret'), 'test-turnstile-secret');
     return Response.json({ success: false });
   };
-  const handleC = createHandler({ fetchImpl: rejectingFetch });
+  const handleC = mkHandler(turnstileEnv, { fetchImpl: rejectingFetch });
   const failed = await handleC(
     publishRequest({
       body: jsonBody({ html: SAMPLE_HTML, turnstileToken: 'bad-token' }),
@@ -329,7 +393,7 @@ test('anti-abuse: fails closed without credentials, rejects bad token and Turnst
   const errorFetch = async () => {
     throw new Error('network down');
   };
-  const handleD = createHandler({ fetchImpl: errorFetch });
+  const handleD = mkHandler(turnstileEnv, { fetchImpl: errorFetch });
   const netFail = await handleD(
     publishRequest({
       body: jsonBody({ html: SAMPLE_HTML, turnstileToken: 'token' }),
@@ -340,7 +404,7 @@ test('anti-abuse: fails closed without credentials, rejects bad token and Turnst
   assert.equal(netFail.status, 403);
 
   const acceptingFetch = async () => Response.json({ success: true });
-  const handleE = createHandler({ fetchImpl: acceptingFetch });
+  const handleE = mkHandler(turnstileEnv, { fetchImpl: acceptingFetch });
   const passed = await handleE(
     publishRequest({
       body: jsonBody({ html: SAMPLE_HTML, turnstileToken: 'good-token' }),
@@ -349,13 +413,13 @@ test('anti-abuse: fails closed without credentials, rejects bad token and Turnst
     turnstileEnv,
   );
   assert.equal(passed.status, 201);
-  assert.equal(turnstileEnv.SITES.objects.size, 1);
+  assert.equal(turnstileEnv.__supa.objects.size, 1);
 });
 
 test('rate limit blocks anonymous abuse after the configured maximum', async () => {
   const env = makeEnv();
   let clock = 1_000_000;
-  const handle = createHandler({
+  const handle = mkHandler(env, {
     now: () => clock,
     rateLimiter: createRateLimiter({ max: 2, windowMs: 60_000, now: () => clock }),
   });
@@ -381,7 +445,7 @@ test('rate limit blocks anonymous abuse after the configured maximum', async () 
 
 test('cross-site overwrite: existing slug is never overwritten and no CORS headers are exposed', async () => {
   const env = makeEnv();
-  const handle = createHandler();
+  const handle = mkHandler(env);
 
   const originalHtml = '<html><body>original owner</body></html>';
   const owner = await handle(
@@ -393,7 +457,7 @@ test('cross-site overwrite: existing slug is never overwritten and no CORS heade
   );
   assert.equal(owner.status, 201);
   const storedBefore = new TextDecoder().decode(
-    env.SITES.objects.get('sites/victim-site.html').bytes,
+    env.__supa.objects.get('sites/victim-site.html').bytes,
   );
 
   // Attacker tries to overwrite the same slug.
@@ -410,7 +474,7 @@ test('cross-site overwrite: existing slug is never overwritten and no CORS heade
   assert.equal(attacker.headers.get('access-control-allow-origin'), null);
 
   const storedAfter = new TextDecoder().decode(
-    env.SITES.objects.get('sites/victim-site.html').bytes,
+    env.__supa.objects.get('sites/victim-site.html').bytes,
   );
   assert.equal(storedAfter, storedBefore);
 
@@ -431,7 +495,7 @@ test('cross-site overwrite: existing slug is never overwritten and no CORS heade
 
 test('content origin: missing object -> 404, invalid slug -> 404, non-GET/HEAD -> 405', async () => {
   const env = makeEnv();
-  const handle = createHandler();
+  const handle = mkHandler(env);
 
   const missing = await handle(contentRequest('/does-not-exist'), env);
   assert.equal(missing.status, 404);
@@ -457,7 +521,7 @@ test('content origin: missing object -> 404, invalid slug -> 404, non-GET/HEAD -
 
 test('published HTML response carries strict isolation/security headers and no cookies', async () => {
   const env = makeEnv();
-  const handle = createHandler();
+  const handle = mkHandler(env);
   const res = await handle(
     publishRequest({ body: jsonBody({ html: SAMPLE_HTML, slug: 'headers-test' }), ip: '203.0.113.30' }),
     env,
@@ -484,7 +548,7 @@ test('published HTML response carries strict isolation/security headers and no c
 
 test('raw text/html publish works with token header and keeps exact bytes', async () => {
   const env = makeEnv();
-  const handle = createHandler();
+  const handle = mkHandler(env);
   const res = await handle(
     publishRequest({
       body: SAMPLE_HTML,

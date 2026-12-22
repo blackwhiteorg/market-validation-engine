@@ -1,4 +1,11 @@
-// ChatGPT Static Publisher — Cloudflare Worker (Worker + R2)
+// ChatGPT Static Publisher — Cloudflare Worker + private Supabase Storage bucket
+//
+// Storage model:
+// - Published HTML is stored in a dedicated private Supabase Storage bucket
+//   (default: chatgpt-static-publisher-sites) using the Storage REST API.
+// - The service-role key stays in Worker secrets only; it is never returned to
+//   clients, embedded in HTML, or logged.
+// - Bucket objects are read/written only through the Worker.
 //
 // Separation model:
 // - Panel/API routes live on the panel origin (env.CONTENT_ORIGIN does NOT match).
@@ -11,9 +18,140 @@ export const LIMITS = {
   MAX_BODY_BYTES: 512 * 1024 + 16 * 1024,
   BODY_TIMEOUT_MS: 15_000,
   TURNSTILE_TIMEOUT_MS: 5_000,
+  STORAGE_TIMEOUT_MS: 10_000,
   RATE_LIMIT_MAX: 10,
   RATE_LIMIT_WINDOW_MS: 10 * 60 * 1000,
 };
+
+export const DEFAULT_STORAGE_BUCKET = 'chatgpt-static-publisher-sites';
+const BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+
+export function getStorageConfig(env) {
+  const rawUrl = typeof env?.SUPABASE_URL === 'string' ? env.SUPABASE_URL.trim() : '';
+  const url = rawUrl.replace(/\/+$/, '');
+  const key =
+    typeof env?.SUPABASE_SERVICE_ROLE_KEY === 'string'
+      ? env.SUPABASE_SERVICE_ROLE_KEY.trim()
+      : '';
+  const bucket =
+    (typeof env?.SUPABASE_BUCKET === 'string' && env.SUPABASE_BUCKET.trim()) ||
+    DEFAULT_STORAGE_BUCKET;
+  if (!url || !key || !/^https:\/\//i.test(url) || !BUCKET_RE.test(bucket)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+  } catch {
+    return null;
+  }
+  return { url, key, bucket };
+}
+
+function storageHeaders(config, extra = {}) {
+  return {
+    apikey: config.key,
+    Authorization: `Bearer ${config.key}`,
+    Accept: 'application/json',
+    ...extra,
+  };
+}
+
+function storageObjectPath(config, objectKey) {
+  return `${config.url}/storage/v1/object/${config.bucket}/${objectKey}`;
+}
+
+function storageAuthenticatedPath(config, objectKey) {
+  return `${config.url}/storage/v1/object/authenticated/${config.bucket}/${objectKey}`;
+}
+
+async function storageFetch(fetchImpl, url, init, timeoutMs = LIMITS.STORAGE_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function storageHead(fetchImpl, config, objectKey) {
+  const res = await storageFetch(
+    fetchImpl,
+    `${storageAuthenticatedPath(config, objectKey)}`,
+    { method: 'HEAD', headers: storageHeaders(config) },
+  );
+  if (res.status === 200) {
+    const length = Number(res.headers.get('content-length'));
+    return {
+      exists: true,
+      size: Number.isFinite(length) && length >= 0 ? length : undefined,
+      etag: res.headers.get('etag') || undefined,
+    };
+  }
+  // Supabase returns HTTP 400 for a missing object on the authenticated path
+  // (and HTTP 404 in some versions); treat both as "not found".
+  if (res.status === 400 || res.status === 404) return { exists: false };
+  throw new Error(`storage_head_${res.status}`);
+}
+
+async function storageGet(fetchImpl, config, objectKey) {
+  const res = await storageFetch(
+    fetchImpl,
+    `${storageAuthenticatedPath(config, objectKey)}`,
+    { method: 'GET', headers: storageHeaders(config) },
+  );
+  if (res.status === 400 || res.status === 404) {
+    try {
+      await res.body?.cancel();
+    } catch {}
+    return null;
+  }
+  if (!res.ok) {
+    try {
+      await res.body?.cancel();
+    } catch {}
+    throw new Error(`storage_get_${res.status}`);
+  }
+  const length = Number(res.headers.get('content-length'));
+  return {
+    body: res.body,
+    size: Number.isFinite(length) && length >= 0 ? length : undefined,
+    etag: res.headers.get('etag') || undefined,
+  };
+}
+
+function isDuplicateUpload(res, data) {
+  if (res.status === 409) return true;
+  if (res.status !== 400 && res.status !== 422) return false;
+  if (!data || typeof data !== 'object') return false;
+  if (String(data.statusCode) === '409') return true;
+  if (data.error === 'Duplicate' || data.errorCode === 'Duplicate') return true;
+  if (typeof data.message === 'string' && /already exists|duplicate/i.test(data.message)) {
+    return true;
+  }
+  return false;
+}
+
+async function storagePut(fetchImpl, config, objectKey, bytes, cacheControl) {
+  const res = await storageFetch(fetchImpl, storageObjectPath(config, objectKey), {
+    method: 'POST',
+    headers: storageHeaders(config, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': cacheControl,
+      // Never replace an existing object; collisions are enforced server-side.
+      'x-upsert': 'false',
+    }),
+    body: bytes,
+  });
+  if (res.ok) return { ok: true, duplicate: false };
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {}
+  if (isDuplicateUpload(res, data)) return { ok: false, duplicate: true };
+  throw new Error(`storage_put_${res.status}`);
+}
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/;
 const SLUG_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -237,6 +375,7 @@ function validateHtml(html) {
 
 export function createHandler({
   fetchImpl = fetch,
+  storageFetchImpl = fetch,
   cryptoImpl = crypto,
   now = () => Date.now(),
   rateLimiter = createRateLimiter({ now }),
@@ -257,9 +396,10 @@ export function createHandler({
     }
     const onContentOrigin = contentHost !== null && url.host === contentHost;
 
-    if (onContentOrigin) return handleContent(request, env, url);
+    if (onContentOrigin) return handleContent(request, env, url, storageFetchImpl);
     return handlePanel(request, env, url, {
       fetchImpl,
+      storageFetchImpl,
       cryptoImpl,
       now,
       rateLimiter,
@@ -269,7 +409,7 @@ export function createHandler({
   };
 }
 
-async function handleContent(request, env, url) {
+async function handleContent(request, env, url, fetchImpl) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method Not Allowed', {
       status: 405,
@@ -283,38 +423,45 @@ async function handleContent(request, env, url) {
       headers: contentHeaders(),
     });
   }
+  const storage = getStorageConfig(env);
+  if (!storage) {
+    return new Response('Not Found', {
+      status: 404,
+      headers: contentHeaders(),
+    });
+  }
   const key = `sites/${slug}.html`;
-  let object = null;
   try {
-    object = await env.SITES.get(key);
+    if (request.method === 'HEAD') {
+      const obj = await storageHead(fetchImpl, storage, key);
+      if (!obj.exists) {
+        return new Response('Not Found', {
+          status: 404,
+          headers: contentHeaders(),
+        });
+      }
+      const headers = contentHeaders(obj.etag);
+      if (obj.size !== undefined) headers['Content-Length'] = String(obj.size);
+      return new Response(null, { status: 200, headers });
+    }
+    const object = await storageGet(fetchImpl, storage, key);
+    if (!object) {
+      return new Response('Not Found', { status: 404, headers: contentHeaders() });
+    }
+    const headers = contentHeaders(object.etag);
+    if (object.size !== undefined) headers['Content-Length'] = String(object.size);
+    return new Response(object.body, { status: 200, headers });
   } catch {
     return new Response('Not Found', {
       status: 404,
       headers: contentHeaders(),
     });
   }
-  if (!object) {
-    return new Response('Not Found', {
-      status: 404,
-      headers: contentHeaders(),
-    });
-  }
-  const headers = contentHeaders(object.etag);
-  if (request.method === 'HEAD') {
-    if (object.size !== undefined) {
-      headers['Content-Length'] = String(object.size);
-    } else if (typeof object.text === 'function') {
-      headers['Content-Length'] = String(
-        new TextEncoder().encode(await object.text()).byteLength,
-      );
-    }
-    return new Response(null, { status: 200, headers });
-  }
-  return new Response(object.body, { status: 200, headers });
 }
 
 async function handlePanel(request, env, url, deps) {
-  const { fetchImpl, cryptoImpl, now, rateLimiter, inflight, contentOrigin } = deps;
+  const { fetchImpl, storageFetchImpl, cryptoImpl, now, rateLimiter, inflight, contentOrigin } =
+    deps;
   const path = url.pathname;
 
   if (request.method === 'GET' && (path === '/' || path === '/index.html')) {
@@ -337,6 +484,7 @@ async function handlePanel(request, env, url, deps) {
     // Deliberately no CORS headers: only the panel page itself can call this API.
     return handlePublish(request, env, {
       fetchImpl,
+      storageFetchImpl,
       cryptoImpl,
       now,
       rateLimiter,
@@ -349,10 +497,16 @@ async function handlePanel(request, env, url, deps) {
 }
 
 async function handlePublish(request, env, deps) {
-  const { fetchImpl, cryptoImpl, now, rateLimiter, inflight, contentOrigin } = deps;
+  const { fetchImpl, storageFetchImpl, cryptoImpl, now, rateLimiter, inflight, contentOrigin } =
+    deps;
 
   if (!contentOrigin || !/^https?:\/\//.test(contentOrigin)) {
     return json(503, { ok: false, error: 'content_origin_not_configured' });
+  }
+
+  const storage = getStorageConfig(env);
+  if (!storage) {
+    return json(503, { ok: false, error: 'storage_not_configured' });
   }
 
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -469,65 +623,63 @@ async function handlePublish(request, env, deps) {
     return json(status, { ok: false, error: validation.code });
   }
 
-  // Never overwrite an existing published site. Reserve the key in this
-  // isolate before head/put so concurrent requests with the same slug cannot
-  // both pass the existence check.
-  let slug = requestedSlug || generateSlug(cryptoImpl);
-  let key = `sites/${slug}.html`;
-  let reserved = false;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (!inflight.has(key)) {
-      inflight.add(key);
-      let existing;
-      try {
-        existing = await env.SITES.head(key);
-      } catch {
-        inflight.delete(key);
-        return json(503, { ok: false, error: 'storage_unavailable' });
-      }
-      if (!existing) {
-        reserved = true;
-        break;
-      }
-      inflight.delete(key);
+  // Never overwrite an existing published site. The isolate-level reservation
+  // avoids duplicate work; Supabase Storage enforces the real no-overwrite rule
+  // atomically because uploads are sent with x-upsert: false.
+  const maxAttempts = requestedSlug ? 1 : 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const slug = requestedSlug || generateSlug(cryptoImpl);
+    const key = `sites/${slug}.html`;
+    if (inflight.has(key)) {
       if (requestedSlug) {
         return json(409, { ok: false, error: 'slug_taken' });
       }
-      slug = generateSlug(cryptoImpl);
-      key = `sites/${slug}.html`;
       continue;
     }
-    if (requestedSlug) {
-      return json(409, { ok: false, error: 'slug_taken' });
+    inflight.add(key);
+    try {
+      let existing;
+      try {
+        existing = await storageHead(storageFetchImpl, storage, key);
+      } catch {
+        return json(503, { ok: false, error: 'storage_unavailable' });
+      }
+      if (existing.exists) {
+        if (requestedSlug) {
+          return json(409, { ok: false, error: 'slug_taken' });
+        }
+        continue;
+      }
+
+      let put;
+      try {
+        put = await storagePut(
+          storageFetchImpl,
+          storage,
+          key,
+          validation.bytes,
+          'public, max-age=300',
+        );
+      } catch {
+        return json(503, { ok: false, error: 'storage_unavailable' });
+      }
+      if (put.duplicate) {
+        if (requestedSlug) {
+          return json(409, { ok: false, error: 'slug_taken' });
+        }
+        continue;
+      }
+
+      return json(201, {
+        ok: true,
+        slug,
+        url: `${contentOrigin}/${slug}`,
+      });
+    } finally {
+      inflight.delete(key);
     }
-    slug = generateSlug(cryptoImpl);
-    key = `sites/${slug}.html`;
   }
-  if (!reserved) {
-    return json(503, { ok: false, error: 'slug_generation_failed' });
-  }
-
-  try {
-    await env.SITES.put(key, validation.bytes, {
-      httpMetadata: {
-        contentType: 'text/html; charset=utf-8',
-        cacheControl: 'public, max-age=300',
-      },
-      customMetadata: {
-        publishedAt: new Date(now()).toISOString(),
-      },
-    });
-  } catch {
-    return json(503, { ok: false, error: 'storage_unavailable' });
-  } finally {
-    inflight.delete(key);
-  }
-
-  return json(201, {
-    ok: true,
-    slug,
-    url: `${contentOrigin}/${slug}`,
-  });
+  return json(503, { ok: false, error: 'slug_generation_failed' });
 }
 
 export default {

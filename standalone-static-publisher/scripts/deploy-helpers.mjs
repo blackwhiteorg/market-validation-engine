@@ -4,7 +4,7 @@ export const API = 'https://api.cloudflare.com/client/v4';
 
 export function redact(v) {
   let out = String(v ?? '');
-  for (const s of [process.env.CLOUDFLARE_API_TOKEN, process.env.TURNSTILE_SECRET, process.env.SP_OPERATOR_TOKEN]) {
+  for (const s of [process.env.CLOUDFLARE_API_TOKEN, process.env.TURNSTILE_SECRET, process.env.SP_OPERATOR_TOKEN, process.env.SUPABASE_SERVICE_ROLE_KEY]) {
     if (s) out = out.split(String(s).trim()).join('[REDACTED]');
   }
   return out.replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]');

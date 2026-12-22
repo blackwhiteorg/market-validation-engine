@@ -30,7 +30,6 @@ function fullRoutes() {
     if (path === '/user/tokens/verify') return ok({ id: 'tok-1', status: 'active' });
     if (path === `/accounts/${ACCOUNT}/workers/scripts`) return ok([{ id: 'static-publisher-panel' }]);
     if (path === `/accounts/${ACCOUNT}/workers/subdomains`) return ok({ subdomain: 'example-sub' });
-    if (path === `/accounts/${ACCOUNT}/r2/buckets`) return ok({ buckets: [{ name: 'sites-bucket' }] });
     if (path === '/zones?name=chabooksaz.ir') {
       return ok([{ id: 'zone-1', name: 'chabooksaz.ir', status: 'active', name_servers: ['a.ns.cloudflare.com'] }]);
     }
@@ -56,12 +55,11 @@ test('preflight: full read-only success uses GET only and never prints the token
     CLOUDFLARE_API_TOKEN: TOKEN,
     CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
     CF_ZONE_NAME: 'chabooksaz.ir',
-    CF_BUCKET_NAME: 'sites-bucket',
     CF_CHECK_TURNSTILE: '1',
   };
   const res = await runPreflight({ env, fetchImpl, log: (l) => logged.push(l) });
   assert.equal(res.ok, true);
-  assert.ok(calls.length >= 6);
+  assert.ok(calls.length >= 5);
   for (const c of calls) {
     assert.equal(c.method, 'GET');
     assert.equal(c.url.startsWith(`${API_BASE}/`), true);
@@ -75,8 +73,6 @@ test('preflight: full read-only success uses GET only and never prints the token
   assert.equal(byId.account, 'PASS');
   assert.equal(byId.workers_read, 'PASS');
   assert.equal(byId.workers_dev_subdomain, 'PASS');
-  assert.equal(byId.r2_read, 'PASS');
-  assert.equal(byId.r2_bucket_exists, 'PASS');
   assert.equal(byId.zone, 'PASS');
   assert.equal(byId.turnstile_read, 'PASS');
 });
@@ -87,7 +83,6 @@ test('preflight: discovers a single account, but refuses ambiguous or empty acco
     if (path === '/accounts') return ok([{ id: ACCOUNT, name: 'one' }]);
     if (path === `/accounts/${ACCOUNT}/workers/scripts`) return ok([]);
     if (path === `/accounts/${ACCOUNT}/workers/subdomains`) return ok({ subdomain: 'sub' });
-    if (path === `/accounts/${ACCOUNT}/r2/buckets`) return ok({ buckets: [] });
     return { status: 404, body: {} };
   });
   const env = { CLOUDFLARE_API_TOKEN: TOKEN };
@@ -138,7 +133,6 @@ test('preflight: account-owned token verify fallback works when /user/tokens/ver
     if (path === `/accounts/${ACCOUNT}/tokens/verify`) return ok({ status: 'active' });
     if (path === `/accounts/${ACCOUNT}/workers/scripts`) return ok([]);
     if (path === `/accounts/${ACCOUNT}/workers/subdomains`) return ok({});
-    if (path === `/accounts/${ACCOUNT}/r2/buckets`) return ok({ buckets: [] });
     return { status: 404, body: {} };
   });
   const res = await runPreflight({
@@ -151,14 +145,13 @@ test('preflight: account-owned token verify fallback works when /user/tokens/ver
   assert.ok(calls.some((c) => c.url.endsWith(`/accounts/${ACCOUNT}/tokens/verify`)));
 });
 
-test('preflight: missing Workers or R2 read permission is FAIL and not READY', async () => {
+test('preflight: missing Workers read permission is FAIL and not READY', async () => {
   const { fetchImpl } = makeFetch((path) => {
     if (path === '/user/tokens/verify') return ok({ status: 'active' });
     if (path === `/accounts/${ACCOUNT}/workers/scripts`) {
       return { status: 403, body: { success: false, errors: [{ message: 'Authentication error: no permission' }] } };
     }
     if (path === `/accounts/${ACCOUNT}/workers/subdomains`) return ok({});
-    if (path === `/accounts/${ACCOUNT}/r2/buckets`) return ok({ buckets: [] });
     return { status: 404, body: {} };
   });
   const res = await runPreflight({
@@ -178,7 +171,6 @@ test('preflight: zone missing is WARN and does not break workers.dev readiness',
     if (path === '/user/tokens/verify') return ok({ status: 'active' });
     if (path === `/accounts/${ACCOUNT}/workers/scripts`) return ok([]);
     if (path === `/accounts/${ACCOUNT}/workers/subdomains`) return ok({ subdomain: 'sub' });
-    if (path === `/accounts/${ACCOUNT}/r2/buckets`) return ok({ buckets: [] });
     if (path === '/zones?name=chabooksaz.ir') {
       return { status: 403, body: { success: false, errors: [{ message: 'zone not found' }] } };
     }
