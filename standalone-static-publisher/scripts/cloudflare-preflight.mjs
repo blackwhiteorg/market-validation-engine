@@ -3,7 +3,8 @@
 //
 // Goals:
 // - Check only what the MVP needs: token validity, account, Workers read,
-//   R2 read, optional zone read and optional Turnstile read.
+//   optional zone read and optional Turnstile read.
+// - Storage is now Supabase Storage (no R2 check; R2 is not used by this project).
 // - Never print, log, or forward the API token.
 // - Only issue HTTP GET requests. This script cannot create or change anything.
 //
@@ -13,7 +14,6 @@
 //
 // Optional env:
 //   CF_ZONE_NAME=chabooksaz.ir   # check whether the zone is visible on Cloudflare (read-only)
-//   CF_BUCKET_NAME=...           # check whether the R2 bucket already exists
 //   CF_CHECK_TURNSTILE=1         # also check Turnstile widget read permission
 
 import { pathToFileURL } from 'node:url';
@@ -201,38 +201,7 @@ export async function runPreflight({
     );
   }
 
-  // 5. R2 buckets read.
-  const buckets = await apiGet(fetchImpl, token, `${base}/r2/buckets`);
-  let r2Ok = false;
-  if (buckets.status === 200 && buckets.data?.success === true) {
-    r2Ok = true;
-    const rawList = buckets.data.result?.buckets ?? buckets.data.result;
-    const names = (Array.isArray(rawList) ? rawList : [])
-      .map((b) => b?.name)
-      .filter(Boolean);
-    add(
-      'r2_read',
-      'PASS',
-      `Workers R2 Storage Read works; buckets: ${names.length ? names.join(', ') : 'none'}.`,
-    );
-    const expectedBucket = String(env.CF_BUCKET_NAME || '').trim();
-    if (expectedBucket) {
-      const exists = names.includes(expectedBucket);
-      add(
-        'r2_bucket_exists',
-        exists ? 'PASS' : 'WARN',
-        exists
-          ? `Bucket ${expectedBucket} exists.`
-          : `Bucket ${expectedBucket} is not in the list. Creating it is a write operation and needs owner approval.`,
-      );
-    }
-  } else {
-    add(
-      'r2_read',
-      'FAIL',
-      `Cannot list R2 buckets; the token needs "Workers R2 Storage Read" on this account: ${summarizeApiError(buckets, token)}`,
-    );
-  }
+  // 5. R2 checks removed: this project now uses Supabase Storage instead of R2.
 
   // 6. Optional zone read. A warning here is expected if DNS is not on Cloudflare.
   const zoneName = String(env.CF_ZONE_NAME || '').trim();
@@ -280,7 +249,7 @@ export async function runPreflight({
     add('turnstile_read', 'SKIP', 'CF_CHECK_TURNSTILE is not set; Turnstile check skipped.');
   }
 
-  const ok = tokenActive && workersOk && r2Ok;
+  const ok = tokenActive && workersOk;
   write(
     ok
       ? 'Preflight result: READY for the checked read-only permissions.'

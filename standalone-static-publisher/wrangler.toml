@@ -1,30 +1,33 @@
 # مثال تنظیمات Cloudflare Worker برای ChatGPT Static Publisher
-# این فایل فقط یک الگو است؛ در Issue #940 هیچ Worker/Bucket واقعی ساخته نشده است.
-# مقادیر واقعی account_id، bucket و دامنه‌ها باید قبل از Deploy توسط مالک پر شوند.
+# این فایل فقط یک الگو است؛ هیچ Worker/Bucket واقعی در این مرحله ساخته نشده است.
+# ذخیره‌سازی HTML منتشرشده در Supabase Storage (پروژه موجود market-agent-gateway)،
+# در Bucket خصوصی و اختصاصی "chatgpt-static-publisher-sites" انجام می‌شود.
+# هیچ binding از نوع R2 لازم نیست.
 
 name = "static-publisher"
 main = "src/worker.mjs"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
-# R2 bucket برای فایل‌های HTML منتشرشده (فقط استاتیک؛ اجرای سمت سرور ندارد)
-[[r2_buckets]]
-binding = "SITES"
-bucket_name = "REPLACE_WITH_R2_BUCKET_NAME"
-
 [vars]
 # Origin عمومی و مجزای محتوا (بدون Cookie/نشست/API).
 # مثال: "https://static-publisher-content.example.workers.dev"
 # دامنه باید با دامنه پنل/API متفاوت باشد.
 CONTENT_ORIGIN = "https://REPLACE_WITH_CONTENT_ORIGIN"
-# Site key عمومی Turnstile (محرم نیست). Secret را با `wrangler secret put TURNSTILE_SECRET` بگذارید.
+# آدرس پروژه موجود Supabase (بدون / انتهایی). پروژه جدید نسازید.
+SUPABASE_URL = "https://REPLACE_WITH_PROJECT_REF.supabase.co"
+# Bucket اختصاصی و خصوصی این محصول. نام پیش‌فرض در کد همین مقدار است.
+SUPABASE_BUCKET = "chatgpt-static-publisher-sites"
+# Site key عمومی Turnstile (محرمانه نیست). Secret را با `wrangler secret put TURNSTILE_SECRET` بگذارید.
 TURNSTILE_SITE_KEY = "REPLACE_WITH_TURNSTILE_SITE_KEY"
 
 # Secretها را اینجا ننویسید. برای محیط محلی از .dev.vars استفاده کنید (در gitignore).
-# TURNSTILE_SECRET = ...   (wrangler secret put TURNSTILE_SECRET)
-# PUBLISH_TOKEN = ...      (فقط برای محیط محلی/اپراتور؛ wrangler secret put PUBLISH_TOKEN)
+# SUPABASE_SERVICE_ROLE_KEY = ...  (فقط با `wrangler secret put SUPABASE_SERVICE_ROLE_KEY` روی هر دو Worker)
+# TURNSTILE_SECRET = ...           (wrangler secret put TURNSTILE_SECRET)
+# PUBLISH_TOKEN = ...              (فقط برای محیط محلی/اپراتور؛ wrangler secret put PUBLISH_TOKEN)
 
 # مسیرهای پیشنهادی (بعد از تأیید مالک):
 # 1) پنل/API روی یک دامنه یا workers.dev جدا
 # 2) محتوای عمومی روی دامنه/workers.dev جداگانه که فقط GET/HEAD را سرو می‌کند
 # چون Worker بر اساس Host تشخیص می‌دهد، مسیر پنل و محتوا باید روی hostهای متفاوت باشند.
+# هر دو Worker برای خواندن Bucket خصوصی به Secret مشترک SUPABASE_SERVICE_ROLE_KEY نیاز دارند.
