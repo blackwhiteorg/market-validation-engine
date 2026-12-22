@@ -1,10 +1,14 @@
-// ChatGPT Static Publisher — Cloudflare Worker (Worker + R2)
+// ChatGPT Static Publisher — Cloudflare Worker (Worker + Supabase Storage)
 //
 // Separation model:
 // - Panel/API routes live on the panel origin (env.CONTENT_ORIGIN does NOT match).
 // - Published HTML is served ONLY on the separate content origin (env.CONTENT_ORIGIN).
 //   The content origin has no session, no cookie, no admin API and sets CSP sandbox
 //   without allow-same-origin, so uploaded HTML runs in an opaque origin.
+// - Files live in one independent private Supabase Storage bucket. The service key
+//   is server-side only (Worker secret) and never reaches the browser.
+
+import { createSupabaseStorage } from './supabase-storage.mjs';
 
 export const LIMITS = {
   MAX_HTML_BYTES: 512 * 1024,
@@ -26,12 +30,42 @@ export function isValidSlug(value) {
   return typeof value === 'string' && SLUG_RE.test(value);
 }
 
+function siteKey(slug) {
+  return `sites/${slug}.html`;
+}
+
+function metaKey(slug) {
+  return `meta/${slug}.json`;
+}
+
+function getStorage(env, fetchImpl) {
+  // env.SITES is only an injection point for local tests (mock storage adapter).
+  if (env && env.SITES) return env.SITES;
+  return createSupabaseStorage({ env, fetchImpl });
+}
+
 export function generateSlug(cryptoImpl = crypto) {
   const bytes = new Uint8Array(SLUG_LENGTH);
   cryptoImpl.getRandomValues(bytes);
   let out = '';
   for (const b of bytes) out += SLUG_ALPHABET[b % SLUG_ALPHABET.length];
   return out;
+}
+
+export function generateEditToken(cryptoImpl = crypto, length = 32) {
+  const bytes = new Uint8Array(length);
+  cryptoImpl.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function sha256Hex(value, cryptoImpl = crypto) {
+  const subtle = cryptoImpl && cryptoImpl.subtle ? cryptoImpl.subtle : crypto.subtle;
+  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(String(value)));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 function json(status, body, extraHeaders = {}) {
@@ -235,6 +269,83 @@ function validateHtml(html) {
   return { ok: true, bytes };
 }
 
+// Reads a publish/update request body (JSON or raw text/html) with size limits.
+async function parseHtmlBody(request) {
+  const contentType = (request.headers.get('Content-Type') || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  const isJson = contentType === 'application/json';
+  const isHtml = contentType === 'text/html';
+  if (!isJson && !isHtml) {
+    return { error: json(415, { ok: false, error: 'unsupported_media_type' }) };
+  }
+
+  const declaredLength = Number(request.headers.get('Content-Length'));
+  if (Number.isFinite(declaredLength) && declaredLength > LIMITS.MAX_BODY_BYTES) {
+    return { error: json(413, { ok: false, error: 'request_too_large' }) };
+  }
+
+  let rawBody;
+  try {
+    rawBody = await readLimitedBody(
+      request,
+      LIMITS.MAX_BODY_BYTES,
+      LIMITS.BODY_TIMEOUT_MS,
+    );
+  } catch (err) {
+    if (err && err.code === 'too_large') {
+      return { error: json(413, { ok: false, error: 'request_too_large' }) };
+    }
+    if (err && err.code === 'timeout') {
+      return { error: json(408, { ok: false, error: 'request_timeout' }) };
+    }
+    return { error: json(400, { ok: false, error: 'bad_request' }) };
+  }
+
+  let html;
+  let requestedSlug;
+  let turnstileToken = request.headers.get('X-Turnstile-Token') || '';
+
+  if (isJson) {
+    let payload;
+    try {
+      payload = JSON.parse(new TextDecoder().decode(rawBody));
+    } catch {
+      return { error: json(400, { ok: false, error: 'invalid_json' }) };
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { error: json(400, { ok: false, error: 'invalid_json' }) };
+    }
+    html = payload.html;
+    requestedSlug = payload.slug;
+    if (typeof payload.turnstileToken === 'string') {
+      turnstileToken = payload.turnstileToken;
+    }
+  } else {
+    html = new TextDecoder().decode(rawBody);
+  }
+
+  return { html, requestedSlug, turnstileToken };
+}
+
+async function loadMeta(storage, slug) {
+  const object = await storage.get(metaKey(slug));
+  if (!object || !object.bytes) return null;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(object.bytes));
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      typeof parsed.editTokenHash === 'string'
+    ) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 export function createHandler({
   fetchImpl = fetch,
   cryptoImpl = crypto,
@@ -257,7 +368,7 @@ export function createHandler({
     }
     const onContentOrigin = contentHost !== null && url.host === contentHost;
 
-    if (onContentOrigin) return handleContent(request, env, url);
+    if (onContentOrigin) return handleContent(request, env, url, { fetchImpl });
     return handlePanel(request, env, url, {
       fetchImpl,
       cryptoImpl,
@@ -269,7 +380,7 @@ export function createHandler({
   };
 }
 
-async function handleContent(request, env, url) {
+async function handleContent(request, env, url, { fetchImpl }) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method Not Allowed', {
       status: 405,
@@ -283,10 +394,11 @@ async function handleContent(request, env, url) {
       headers: contentHeaders(),
     });
   }
-  const key = `sites/${slug}.html`;
+  let storage;
   let object = null;
   try {
-    object = await env.SITES.get(key);
+    storage = getStorage(env, fetchImpl);
+    object = await storage.get(siteKey(slug));
   } catch {
     return new Response('Not Found', {
       status: 404,
@@ -301,16 +413,11 @@ async function handleContent(request, env, url) {
   }
   const headers = contentHeaders(object.etag);
   if (request.method === 'HEAD') {
-    if (object.size !== undefined) {
-      headers['Content-Length'] = String(object.size);
-    } else if (typeof object.text === 'function') {
-      headers['Content-Length'] = String(
-        new TextEncoder().encode(await object.text()).byteLength,
-      );
-    }
+    const size = object.size ?? object.bytes?.byteLength;
+    if (size !== undefined) headers['Content-Length'] = String(size);
     return new Response(null, { status: 200, headers });
   }
-  return new Response(object.body, { status: 200, headers });
+  return new Response(object.bytes, { status: 200, headers });
 }
 
 async function handlePanel(request, env, url, deps) {
@@ -345,6 +452,17 @@ async function handlePanel(request, env, url, deps) {
     });
   }
 
+  if (path.startsWith('/api/sites/')) {
+    const slug = path.slice('/api/sites/'.length).replace(/\/+$/, '');
+    if (!isValidSlug(slug)) {
+      return json(404, { ok: false, error: 'not_found' });
+    }
+    if (request.method !== 'PUT' && request.method !== 'DELETE') {
+      return json(405, { ok: false, error: 'method_not_allowed' }, { Allow: 'PUT, DELETE' });
+    }
+    return handleSiteMutation(request, env, { fetchImpl, cryptoImpl, now, rateLimiter, contentOrigin, slug });
+  }
+
   return json(404, { ok: false, error: 'not_found' });
 }
 
@@ -371,6 +489,13 @@ async function handlePublish(request, env, deps) {
     return json(503, { ok: false, error: 'publishing_disabled' });
   }
 
+  let storage;
+  try {
+    storage = getStorage(env, fetchImpl);
+  } catch {
+    return json(503, { ok: false, error: 'storage_unavailable' });
+  }
+
   const contentType = (request.headers.get('Content-Type') || '')
     .split(';')[0]
     .trim()
@@ -379,11 +504,6 @@ async function handlePublish(request, env, deps) {
   const isHtml = contentType === 'text/html';
   if (!isJson && !isHtml) {
     return json(415, { ok: false, error: 'unsupported_media_type' });
-  }
-
-  const declaredLength = Number(request.headers.get('Content-Length'));
-  if (Number.isFinite(declaredLength) && declaredLength > LIMITS.MAX_BODY_BYTES) {
-    return json(413, { ok: false, error: 'request_too_large' });
   }
 
   // Token auth can be checked before reading the body.
@@ -396,45 +516,9 @@ async function handlePublish(request, env, deps) {
     headerAuthed = true;
   }
 
-  let rawBody;
-  try {
-    rawBody = await readLimitedBody(
-      request,
-      LIMITS.MAX_BODY_BYTES,
-      LIMITS.BODY_TIMEOUT_MS,
-    );
-  } catch (err) {
-    if (err && err.code === 'too_large') {
-      return json(413, { ok: false, error: 'request_too_large' });
-    }
-    if (err && err.code === 'timeout') {
-      return json(408, { ok: false, error: 'request_timeout' });
-    }
-    return json(400, { ok: false, error: 'bad_request' });
-  }
-
-  let html;
-  let requestedSlug;
-  let turnstileToken = request.headers.get('X-Turnstile-Token') || '';
-
-  if (isJson) {
-    let payload;
-    try {
-      payload = JSON.parse(new TextDecoder().decode(rawBody));
-    } catch {
-      return json(400, { ok: false, error: 'invalid_json' });
-    }
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-      return json(400, { ok: false, error: 'invalid_json' });
-    }
-    html = payload.html;
-    requestedSlug = payload.slug;
-    if (typeof payload.turnstileToken === 'string') {
-      turnstileToken = payload.turnstileToken;
-    }
-  } else {
-    html = new TextDecoder().decode(rawBody);
-  }
+  const parsed = await parseHtmlBody(request);
+  if (parsed.error) return parsed.error;
+  const { html, requestedSlug, turnstileToken } = parsed;
 
   if (!headerAuthed) {
     if (turnstileSecret) {
@@ -455,12 +539,12 @@ async function handlePublish(request, env, deps) {
     }
   }
 
+  let customSlug;
   if (requestedSlug !== undefined && requestedSlug !== null && requestedSlug !== '') {
     if (!isValidSlug(requestedSlug)) {
       return json(400, { ok: false, error: 'invalid_slug' });
     }
-  } else {
-    requestedSlug = undefined;
+    customSlug = requestedSlug;
   }
 
   const validation = validateHtml(html);
@@ -469,18 +553,17 @@ async function handlePublish(request, env, deps) {
     return json(status, { ok: false, error: validation.code });
   }
 
-  // Never overwrite an existing published site. Reserve the key in this
-  // isolate before head/put so concurrent requests with the same slug cannot
-  // both pass the existence check.
-  let slug = requestedSlug || generateSlug(cryptoImpl);
-  let key = `sites/${slug}.html`;
+  // Never overwrite an existing published site. Supabase Storage is called with
+  // x-upsert:false, so a concurrent write from another isolate also fails.
+  let slug = customSlug || generateSlug(cryptoImpl);
+  let key = siteKey(slug);
   let reserved = false;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (!inflight.has(key)) {
       inflight.add(key);
       let existing;
       try {
-        existing = await env.SITES.head(key);
+        existing = await storage.head(key);
       } catch {
         inflight.delete(key);
         return json(503, { ok: false, error: 'storage_unavailable' });
@@ -490,43 +573,158 @@ async function handlePublish(request, env, deps) {
         break;
       }
       inflight.delete(key);
-      if (requestedSlug) {
+      if (customSlug) {
         return json(409, { ok: false, error: 'slug_taken' });
       }
       slug = generateSlug(cryptoImpl);
-      key = `sites/${slug}.html`;
+      key = siteKey(slug);
       continue;
     }
-    if (requestedSlug) {
+    if (customSlug) {
       return json(409, { ok: false, error: 'slug_taken' });
     }
     slug = generateSlug(cryptoImpl);
-    key = `sites/${slug}.html`;
+    key = siteKey(slug);
   }
   if (!reserved) {
     return json(503, { ok: false, error: 'slug_generation_failed' });
   }
 
   try {
-    await env.SITES.put(key, validation.bytes, {
-      httpMetadata: {
+    let put;
+    try {
+      put = await storage.put(key, validation.bytes, {
+        upsert: false,
         contentType: 'text/html; charset=utf-8',
-        cacheControl: 'public, max-age=300',
-      },
-      customMetadata: {
-        publishedAt: new Date(now()).toISOString(),
-      },
-    });
-  } catch {
-    return json(503, { ok: false, error: 'storage_unavailable' });
+      });
+    } catch {
+      return json(503, { ok: false, error: 'storage_unavailable' });
+    }
+    if (put && put.conflict) {
+      return json(409, { ok: false, error: 'slug_taken' });
+    }
   } finally {
     inflight.delete(key);
+  }
+
+  const editToken = generateEditToken(cryptoImpl);
+  const editTokenHash = await sha256Hex(editToken, cryptoImpl);
+  const timestamp = new Date(now()).toISOString();
+  const meta = {
+    slug,
+    version: 1,
+    publishedAt: timestamp,
+    updatedAt: timestamp,
+    editTokenHash,
+  };
+  try {
+    await storage.put(metaKey(slug), new TextEncoder().encode(JSON.stringify(meta)), {
+      upsert: true,
+      contentType: 'application/json',
+    });
+  } catch {
+    // Do not leave a published site without an edit token record.
+    try {
+      await storage.delete(key);
+    } catch {}
+    return json(503, { ok: false, error: 'storage_unavailable' });
   }
 
   return json(201, {
     ok: true,
     slug,
     url: `${contentOrigin}/${slug}`,
+    editToken,
+  });
+}
+
+async function handleSiteMutation(request, env, deps) {
+  const { fetchImpl, cryptoImpl, now, rateLimiter, contentOrigin, slug } = deps;
+
+  if (!contentOrigin || !/^https?:\/\//.test(contentOrigin)) {
+    return json(503, { ok: false, error: 'content_origin_not_configured' });
+  }
+
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (!rateLimiter(`edit:${ip}`)) {
+    return json(
+      429,
+      { ok: false, error: 'rate_limited' },
+      { 'Retry-After': String(Math.ceil(LIMITS.RATE_LIMIT_WINDOW_MS / 1000)) },
+    );
+  }
+
+  let storage;
+  try {
+    storage = getStorage(env, fetchImpl);
+  } catch {
+    return json(503, { ok: false, error: 'storage_unavailable' });
+  }
+
+  const suppliedToken = request.headers.get('X-Edit-Token') || '';
+  if (!suppliedToken || suppliedToken.length > 256) {
+    return json(403, { ok: false, error: 'invalid_edit_token' });
+  }
+
+  let meta;
+  try {
+    meta = await loadMeta(storage, slug);
+  } catch {
+    return json(503, { ok: false, error: 'storage_unavailable' });
+  }
+  if (!meta) {
+    return json(404, { ok: false, error: 'not_found' });
+  }
+  const suppliedHash = await sha256Hex(suppliedToken, cryptoImpl);
+  if (!constantTimeEqual(suppliedHash, meta.editTokenHash)) {
+    return json(403, { ok: false, error: 'invalid_edit_token' });
+  }
+
+  if (request.method === 'DELETE') {
+    try {
+      await storage.delete(siteKey(slug));
+      await storage.delete(metaKey(slug));
+    } catch {
+      return json(503, { ok: false, error: 'storage_unavailable' });
+    }
+    return json(200, { ok: true, slug, deleted: true });
+  }
+
+  // PUT: replace the HTML for this site (same secret edit token, version +1).
+  const parsed = await parseHtmlBody(request);
+  if (parsed.error) return parsed.error;
+  const validation = validateHtml(parsed.html);
+  if (!validation.ok) {
+    const status = validation.code === 'html_too_large' ? 413 : 400;
+    return json(status, { ok: false, error: validation.code });
+  }
+
+  try {
+    await storage.put(siteKey(slug), validation.bytes, {
+      upsert: true,
+      contentType: 'text/html; charset=utf-8',
+    });
+  } catch {
+    return json(503, { ok: false, error: 'storage_unavailable' });
+  }
+
+  const version = (Number.isFinite(Number(meta.version)) ? Number(meta.version) : 1) + 1;
+  const updatedMeta = { ...meta, version, updatedAt: new Date(now()).toISOString() };
+  try {
+    await storage.put(
+      metaKey(slug),
+      new TextEncoder().encode(JSON.stringify(updatedMeta)),
+      { upsert: true, contentType: 'application/json' },
+    );
+  } catch {
+    return json(503, { ok: false, error: 'storage_unavailable' });
+  }
+
+  return json(200, {
+    ok: true,
+    slug,
+    url: `${contentOrigin}/${slug}`,
+    version,
   });
 }
 
