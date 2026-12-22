@@ -5,6 +5,16 @@ on:
     branches:
       - feat/website-builder-phase-1-foundation
   workflow_dispatch:
+    inputs:
+      action:
+        description: 'preflight, diagnose, or deploy'
+        required: true
+        default: preflight
+        type: choice
+        options:
+          - preflight
+          - diagnose
+          - deploy
 
 permissions:
   contents: read
@@ -72,9 +82,7 @@ jobs:
             api_error_code="$(jq -r '.errors[0].code // "unknown"' "$response_file" 2>/dev/null || echo unknown)"
             echo "::error::Cloudflare token verification failed. HTTP status: $http_code; API error code: $api_error_code. Response body suppressed."
             exit 1
-          fi
-
-          echo "Cloudflare token is valid and active."
+          fi         echo "Cloudflare token is valid and active."
           echo "Token category: $token_kind"
           if [[ "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
             echo "Account ID is configured."
@@ -111,3 +119,43 @@ jobs:
           check_endpoint "Workers scripts" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts"
           check_endpoint "D1 databases" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database"
           echo "Read-only preflight completed. No Cloudflare resources were created or changed."
+
+  static-publisher:
+    name: Static Publisher diagnose or deploy
+    needs: verify
+    if: ${{ inputs.action == 'diagnose' || inputs.action == 'deploy' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+      CF_BUCKET_NAME: static-publisher-sites
+      CF_PANEL_WORKER: static-publisher-panel
+      CF_CONTENT_WORKER: static-publisher-content
+    steps:
+      - name: Checkout experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/chatgpt-static-publisher
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Unit tests
+        working-directory: standalone-static-publisher
+        run: |
+          set -euo pipefail
+          node --test test/worker.test.mjs test/qa.test.mjs test/preflight.test.mjs
+      - name: Diagnose Cloudflare resources (read-only)
+        if: ${{ inputs.action == 'diagnose' }}
+        working-directory: standalone-static-publisher
+        run: node scripts/deploy-cloudflare.mjs --diagnose
+      - name: Deploy and run live tests
+        if: ${{ inputs.action == 'deploy' }}
+        working-directory: standalone-static-publisher
+        run: |
+          set -euo pipefail
+          OPERATOR_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$OPERATOR_TOKEN"
+          SP_OPERATOR_TOKEN="$OPERATOR_TOKEN" SP_OPERATOR_TOKEN_EPHEMERAL=1 node scripts/deploy-cloudflare.mjs --deploy
