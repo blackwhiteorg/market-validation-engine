@@ -1,28 +1,27 @@
-# مثال تنظیمات Cloudflare Worker برای ChatGPT Static Publisher
-# این فایل فقط یک الگو است؛ در Issue #940 هیچ Worker/Bucket واقعی ساخته نشده است.
-# مقادیر واقعی account_id، bucket و دامنه‌ها باید قبل از Deploy توسط مالک پر شوند.
+# مثال تنظیمات Cloudflare Worker برای ChatGPT Static Publisher.
+# ذخیره‌سازی محتوا: Supabase Storage (Bucket مستقل و خصوصی)، نه R2.
+# مقادیر واقعی با اسکریپت Deploy یا توسط مالک پر می‌شوند.
 
 name = "static-publisher"
 main = "src/worker.mjs"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
-# R2 bucket برای فایل‌های HTML منتشرشده (فقط استاتیک؛ اجرای سمت سرور ندارد)
-[[r2_buckets]]
-binding = "SITES"
-bucket_name = "REPLACE_WITH_R2_BUCKET_NAME"
-
 [vars]
 # Origin عمومی و مجزای محتوا (بدون Cookie/نشست/API).
 # مثال: "https://static-publisher-content.example.workers.dev"
 # دامنه باید با دامنه پنل/API متفاوت باشد.
 CONTENT_ORIGIN = "https://REPLACE_WITH_CONTENT_ORIGIN"
-# Site key عمومی Turnstile (محرم نیست). Secret را با `wrangler secret put TURNSTILE_SECRET` بگذارید.
+# آدرس پروژه Supabase (عمومی است؛ کلید اینجا نوشته نمی‌شود).
+SUPABASE_URL = "https://hypvkvewzzbwnqoqokdx.supabase.co"
+SUPABASE_BUCKET = "static-publisher-sites"
+# Site key عمومی Turnstile (محرمانه نیست). Secret را با `wrangler secret put` بگذارید.
 TURNSTILE_SITE_KEY = "REPLACE_WITH_TURNSTILE_SITE_KEY"
 
 # Secretها را اینجا ننویسید. برای محیط محلی از .dev.vars استفاده کنید (در gitignore).
-# TURNSTILE_SECRET = ...   (wrangler secret put TURNSTILE_SECRET)
-# PUBLISH_TOKEN = ...      (فقط برای محیط محلی/اپراتور؛ wrangler secret put PUBLISH_TOKEN)
+# SUPABASE_SERVICE_ROLE_KEY = ...  (wrangler secret put SUPABASE_SERVICE_ROLE_KEY)
+# TURNSTILE_SECRET = ...           (wrangler secret put TURNSTILE_SECRET)
+# PUBLISH_TOKEN = ...              (فقط برای محیط محلی/اپراتور؛ wrangler secret put PUBLISH_TOKEN)
 
 # مسیرهای پیشنهادی (بعد از تأیید مالک):
 # 1) پنل/API روی یک دامنه یا workers.dev جدا

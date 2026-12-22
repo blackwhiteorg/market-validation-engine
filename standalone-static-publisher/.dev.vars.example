@@ -5,6 +5,11 @@
 # برای محیط محلی بدون Cloudflare account، یک توکن آزمایشی دلخواه بگذارید:
 PUBLISH_TOKEN=local-dev-token-not-a-secret
 
+# Supabase Storage (برای تست محلی واقعی؛ در تست‌های خودکار نیازی نیست):
+# SUPABASE_URL=https://hypvkvewzzbwnqoqokdx.supabase.co
+# SUPABASE_BUCKET=static-publisher-sites
+# SUPABASE_SERVICE_ROLE_KEY=local-fake-or-secret-value
+
 # در محیط واقعی به‌جای توکن، Turnstile را فعال کنید:
 # TURNSTILE_SECRET=
 # TURNSTILE_SITE_KEY=

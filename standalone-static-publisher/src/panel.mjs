@@ -126,6 +126,24 @@ export const PANEL_HTML = `<!doctype html>
         <button type="button" class="secondary" id="copy">کپی لینک</button>
         <a class="open" id="open" href="#" target="_blank" rel="noopener noreferrer">باز کردن سایت</a>
       </div>
+      <label style="margin-top:16px">کد ویرایش و حذف (محرمانه)</label>
+      <div class="result-url" id="result-token"></div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="secondary" id="copy-token">کپی کد ویرایش</button>
+      </div>
+      <p class="hint">این کد فقط یک بار نمایش داده می‌شود. آن را در جای امن نگه دارید؛ هر کس این کد را داشته باشد می‌تواند سایت را ویرایش یا حذف کند.</p>
+    </div>
+
+    <div class="card">
+      <label>ویرایش یا حذف سایت موجود</label>
+      <p class="hint" style="margin-top:0">کد HTML جدید را در کادر بالا بگذارید، سپس نشانی سایت و کد ویرایش را وارد کنید.</p>
+      <input id="edit-slug" type="text" placeholder="my-site" autocomplete="off" maxlength="32">
+      <input id="edit-token" type="text" placeholder="کد ویرایش ۶۴ نویسه‌ای" autocomplete="off" maxlength="64" style="margin-top:10px">
+      <div class="row" style="margin-top:12px">
+        <button type="button" id="update-site">به‌روزرسانی HTML</button>
+        <button type="button" class="secondary" id="delete-site">حذف سایت</button>
+      </div>
+      <div class="msg hidden" id="edit-msg"></div>
     </div>
   </main>
 
@@ -143,6 +161,13 @@ export const PANEL_HTML = `<!doctype html>
       var counterEl = document.getElementById('counter');
       var maxSizeEl = document.getElementById('maxSize');
       var turnstileCard = document.getElementById('turnstile-card');
+      var resultTokenEl = document.getElementById('result-token');
+      var copyTokenBtn = document.getElementById('copy-token');
+      var editSlugEl = document.getElementById('edit-slug');
+      var editTokenEl = document.getElementById('edit-token');
+      var updateBtn = document.getElementById('update-site');
+      var deleteBtn = document.getElementById('delete-site');
+      var editMsgEl = document.getElementById('edit-msg');
       var turnstileToken = '';
       var maxBytes = 512 * 1024;
 
@@ -162,8 +187,16 @@ export const PANEL_HTML = `<!doctype html>
         rate_limited: 'تعداد تلاش‌ها زیاد بود. کمی بعد دوباره تلاش کنید.',
         publishing_disabled: 'انتشار در حال حاضر غیرفعال است.',
         content_origin_not_configured: 'دامنه محتوای جداگانه تنظیم نشده است.',
+        invalid_edit_token: 'کد ویرایش نامعتبر است.',
+        not_found: 'سایت پیدا نشد.',
+        storage_unavailable: 'ذخیره‌سازی موقتاً در دسترس نیست.',
         network_error: 'ارتباط با سرور برقرار نشد.'
       };
+
+      function setEditMsg(text, kind) {
+        editMsgEl.textContent = text;
+        editMsgEl.className = 'msg ' + (kind || 'error');
+      }
 
       function setMsg(text, kind) {
         msgEl.textContent = text;
@@ -276,6 +309,7 @@ export const PANEL_HTML = `<!doctype html>
           .then(function (res) {
             if (res.status === 201 && res.data && res.data.url) {
               resultUrlEl.textContent = res.data.url;
+              resultTokenEl.textContent = res.data.editToken || '';
               openEl.href = res.data.url;
               resultEl.style.display = '';
               setMsg('سایت شما منتشر شد.', 'ok');
@@ -293,6 +327,65 @@ export const PANEL_HTML = `<!doctype html>
             publishBtn.disabled = false;
             publishBtn.textContent = 'انتشار';
           });
+      });
+
+      copyTokenBtn.addEventListener('click', function () {
+        var token = resultTokenEl.textContent || '';
+        if (!token) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(token).then(function () {
+            copyTokenBtn.textContent = 'کپی شد';
+            setTimeout(function () { copyTokenBtn.textContent = 'کپی کد ویرایش'; }, 1500);
+          }, function () {
+            setEditMsg('کپی خودکار ممکن نشد؛ کد را دستی انتخاب کنید.', 'error');
+          });
+        } else {
+          setEditMsg('کپی خودکار ممکن نشد؛ کد را دستی انتخاب کنید.', 'error');
+        }
+      });
+
+      updateBtn.addEventListener('click', function () {
+        var slug = editSlugEl.value.trim();
+        var token = editTokenEl.value.trim();
+        var html = htmlEl.value;
+        if (!slug || !token) { setEditMsg('نشانی سایت و کد ویرایش لازم است.', 'error'); return; }
+        if (!html || html.trim().length === 0) { setEditMsg(errors.empty_html, 'error'); return; }
+        updateBtn.disabled = true;
+        fetch('/api/sites/' + encodeURIComponent(slug), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'X-Edit-Token': token },
+          body: JSON.stringify({ html: html })
+        }).then(function (r) { return r.json().then(function (data) { return { status: r.status, data: data }; }); })
+          .then(function (res) {
+            if (res.status === 200 && res.data && res.data.ok) {
+              setEditMsg('سایت به‌روزرسانی شد. نسخه: ' + res.data.version, 'ok');
+            } else {
+              setEditMsg(errors[res.data && res.data.error] || 'به‌روزرسانی ناموفق بود.', 'error');
+            }
+          })
+          .catch(function () { setEditMsg(errors.network_error, 'error'); })
+          .then(function () { updateBtn.disabled = false; });
+      });
+
+      deleteBtn.addEventListener('click', function () {
+        var slug = editSlugEl.value.trim();
+        var token = editTokenEl.value.trim();
+        if (!slug || !token) { setEditMsg('نشانی سایت و کد ویرایش لازم است.', 'error'); return; }
+        if (!window.confirm('این سایت حذف شود؟ این کار برگشت‌پذیر نیست.')) return;
+        deleteBtn.disabled = true;
+        fetch('/api/sites/' + encodeURIComponent(slug), {
+          method: 'DELETE',
+          headers: { 'X-Edit-Token': token }
+        }).then(function (r) { return r.json().then(function (data) { return { status: r.status, data: data }; }); })
+          .then(function (res) {
+            if (res.status === 200 && res.data && res.data.deleted) {
+              setEditMsg('سایت حذف شد.', 'ok');
+            } else {
+              setEditMsg(errors[res.data && res.data.error] || 'حذف ناموفق بود.', 'error');
+            }
+          })
+          .catch(function () { setEditMsg(errors.network_error, 'error'); })
+          .then(function () { deleteBtn.disabled = false; });
       });
 
       updateCounter();

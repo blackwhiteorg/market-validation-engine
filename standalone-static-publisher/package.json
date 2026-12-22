@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "ChatGPT Static Publisher MVP — publish one self-contained index.html to R2 via a Cloudflare Worker",
+  "description": "ChatGPT Static Publisher MVP — publish one self-contained index.html via a Cloudflare Worker with an independent private Supabase Storage bucket",
   "scripts": {
     "test": "node --test test/worker.test.mjs test/qa.test.mjs",
+    "test:preflight": "node --test test/preflight.test.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   }
