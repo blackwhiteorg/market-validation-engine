@@ -5,7 +5,7 @@
   "type": "module",
   "description": "ChatGPT Static Publisher MVP — publish one self-contained index.html to R2 via a Cloudflare Worker",
   "scripts": {
-    "test": "node --test test/worker.test.mjs",
+    "test": "node --test test/worker.test.mjs test/qa.test.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   }
