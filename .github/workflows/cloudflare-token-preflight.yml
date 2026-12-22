@@ -43,9 +43,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Read-only preflight
+      - name: Unit tests
         working-directory: standalone-static-publisher
-        run: node scripts/cloudflare-preflight.mjs
+        run: node --test test/worker.test.mjs test/qa.test.mjs test/preflight.test.mjs
       - name: Diagnose Cloudflare resources (read-only)
         if: ${{ inputs.action == 'diagnose' }}
         working-directory: standalone-static-publisher
@@ -55,7 +55,6 @@ jobs:
         working-directory: standalone-static-publisher
         run: |
           set -euo pipefail
-          node --test test/worker.test.mjs test/qa.test.mjs test/preflight.test.mjs
           OPERATOR_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPERATOR_TOKEN"
           SP_OPERATOR_TOKEN="$OPERATOR_TOKEN" SP_OPERATOR_TOKEN_EPHEMERAL=1 node scripts/deploy-cloudflare.mjs --deploy
