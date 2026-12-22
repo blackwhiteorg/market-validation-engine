@@ -2,30 +2,38 @@
 
 محصول مستقل و کوچک برای انتشار **یک فایل HTML مستقل** (`index.html` با CSS و JS درونی) که کاربر در ChatGPT ساخته است.
 
-کاربر HTML را در یک صفحه فارسی می‌چسباند یا بارگذاری می‌کند، دکمه «انتشار» را می‌زند، Worker فایل را اعتبارسنجی و در R2 ذخیره می‌کند و یک URL عمومی برمی‌گرداند.
+کاربر HTML را در یک صفحه فارسی می‌چسباند یا بارگذاری می‌کند، دکمه «انتشار» را می‌زند، Worker فایل را اعتبارسنجی و در **Supabase Storage** (پروژه موجود `market-agent-gateway`، Bucket خصوصی و اختصاصی `chatgpt-static-publisher-sites`) ذخیره می‌کند و یک URL عمومی روی Origin محتوا برمی‌گرداند.
 
-این پوشه (`standalone-static-publisher/**`) کاملاً مستقل است و به `website-builder/**`، `sites/**`، `supabase/**`، Gateway قبلی، D1، GitHub Pages یا Skill مشترک وابسته نیست.
+این پوشه (`standalone-static-publisher/**`) کاملاً مستقل است و به `website-builder/**`، `sites/**`، `supabase/**`، جدول‌ها/مهاجرت‌ها/Policyهای موجود، Gateway قبلی، D1، GitHub Pages یا Skill مشترک وابسته نیست.
+
+> **تصمیم مالک (۲۰۲۶-۱۲-۲۲):** Cloudflare R2 منتفی است (خطای فعال‌سازی و نیاز به کارت بانکی). ذخیره‌سازی به Supabase Storage در همان پروژه موجود منتقل شد. Cloudflare Worker برای API، انتشار و سرو HTML روی Origin مستقل حفظ می‌شود. پروژه Supabase جدید ساخته نمی‌شود و هیچ Bucket/جدول/Policy موجودی تغییر نمی‌کند. جزئیات در [SUPABASE-STORAGE.md](SUPABASE-STORAGE.md).
 
 ## وضعیت
 
-- پیاده‌سازی MVP و تست‌های محلی کامل است (Issue #940).
-- هیچ Worker، R2 bucket، DNS، دامنه، Secret یا Deploy واقعی در این مرحله ساخته نشده است.
-- همه تست‌ها بدون هیچ Cloudflare credential با R2 mock اجرا می‌شوند.
+- انتقال کد Worker به Supabase Storage REST انجام شده و تست‌های محلی با mock پاس می‌شوند.
+- **Supabase Storage در محیط واقعی هنوز آماده نیست (`blocked`):** در این محیط دسترسی/credential واقعی Supabase وجود ندارد؛ بنابراین وجود/نبودن Bucket، سهمیه رایگان، خصوصی‌بودن و تنظیمات آن بررسی نشده و هیچ Bucket یا Secret واقعی ساخته/تغییر داده نشده است.
+- هیچ Worker، DNS، دامنه، Secret یا Deploy واقعی در این مرحله ساخته یا تغییر نکرده است.
+- همه تست‌ها بدون هیچ Cloudflare/Supabase credential و با mock اجرا می‌شوند.
 
 ## ساختار
 
 | فایل | نقش |
 |---|---|
-| `src/worker.mjs` | Worker: پنل، `POST /api/publish`، سرو `GET/HEAD /<slug>` روی origin محتوا |
+| `src/worker.mjs` | Worker: پنل، `POST /api/publish`، سرو `GET/HEAD /<slug>` روی Origin محتوا، آپلود/خواندن Supabase Storage |
 | `src/panel.mjs` | صفحه فارسی راست‌به‌چپ، واکنش‌گرا و بدون وابستگی build |
-| `test/worker.test.mjs` | تست‌های end-to-end و امنیتی با `node --test` و R2 mock |
+| `test/worker.test.mjs` | تست‌های end-to-end و امنیتی با `node --test` و mock Storage |
 | `test/qa.test.mjs` | تست‌های مستقل QA و رگرسیون امنیتی (Issue #941) |
-| `wrangler.toml` | الگوی config برای Deploy آینده (مقادیر placeholder) |
+| `test/storage.test.mjs` | تست‌های اختصاصی Storage: شکل درخواست، Bucket خصوصی، `x-upsert:false`، Duplicate، race دو isolate، خطاها و عدم افشای کلید |
+| `test/preflight.test.mjs` | تست‌های پیش‌بررسی فقط‌خواندنی Cloudflare (بدون R2) |
+| `scripts/deploy-cloudflare.mjs` | Deploy با تأیید مالک؛ Bucket Supabase را نمی‌سازد/تغییر نمی‌دهد |
+| `wrangler.toml` | الگوی config برای Deploy آینده (مقادیر placeholder، بدون binding R2) |
 | `.dev.vars.example` | نمونه متغیرهای محیط محلی |
 | `CHATGPT_PROMPT.md` | پرامپت کوتاه برای تولید HTML در ChatGPT |
 | `DEPLOYMENT.md` | جداسازی موفقیت تست محلی از نیازمندی‌های Deploy زنده |
-| `REPORT-940.md` | گزارش اجرای Issue #940 |
-| `QA-941.md` | گزارش QA مستقل و رگرسیون Issue #941 |
+| `SUPABASE-STORAGE.md` | گزارش تصمیم، مستندات رسمی، تنظیمات Bucket، تست‌ها و وضعیت آماده‌بودن |
+| `REPORT-940.md` | گزارش تاریخی اجرای Issue #940 (دوران R2؛ با یادداشت تاریخ‌دار) |
+| `QA-941.md` | گزارش تاریخی QA مستقل Issue #941 (دوران R2؛ با یادداشت تاریخ‌دار) |
+| `CLOUDFLARE-PREFLIGHT.md` | گزارش تاریخی پیش‌بررسی Issue #942 (دوران R2؛ با یادداشت تاریخ‌دار) |
 
 ## اجرای تست‌ها (بدون credential)
 
@@ -35,17 +43,16 @@
 cd standalone-static-publisher
 npm test
 # یا مستقیم:
-node --test test/worker.test.mjs test/qa.test.mjs
+node --test test/worker.test.mjs test/qa.test.mjs test/storage.test.mjs test/preflight.test.mjs
 ```
 
 ## اجرای محلی کل صفحه با `wrangler dev` (اختیاری)
 
-`wrangler` باید روی سیستم نصب باشد و R2 محلی شبیه‌سازی می‌شود. این حالت به حساب Cloudflare نیاز ندارد اما برای تست دستی صفحه است؛ تست‌های خودکار به آن وابسته نیستند.
+`wrangler` باید روی سیستم نصب باشد. برای تست دستی صفحه می‌توانید در `.dev.vars` مقادیر محلی بگذارید؛ برای خواندن/نوشتن واقعی Storage به دسترسی Supabase نیاز است. تست‌های خودکار به `wrangler` یا credential وابسته نیستند.
 
 ```bash
 cd standalone-static-publisher
 cp .dev.vars.example .dev.vars
-# در wrangler.toml مقدار CONTENT_ORIGIN را برای محلی روی host متفاوت با پنل بگذارید.
 npx wrangler dev
 ```
 
@@ -77,18 +84,27 @@ Worker بر اساس `Host` درخواست تصمیم می‌گیرد:
 
 ### جلوگیری از overwrite
 
-- پیش از هر `put`، کلید `sites/<slug>.html` با `head` چک می‌شود. اگر موجود باشد، `409 slug_taken` برگردانده می‌شود و محتوای قبلی دست نمی‌خورد. برای `slug` تصادفی هم در صورت برخورد دوباره تولید و در نهایت `503 slug_generation_failed` برمی‌گردد.
-- کلید در حال نوشتن در همان isolate رزرو می‌شود تا دو درخواست هم‌زمان با یک slug نتوانند هر دو از بررسی عبور کنند. (بین چند isolate، R2 شرطی برای `put` ندارد؛ این پنجره باقی می‌ماند و در `QA-941.md` ثبت شده است.)
+- پیش از هر `put`، کلید `sites/<slug>.html` با `HEAD` روی Storage چک می‌شود. اگر موجود باشد، `409 slug_taken` برگردانده می‌شود و محتوای قبلی دست نمی‌خورد. برای `slug` تصادفی هم در صورت برخورد دوباره تولید می‌شود و در نهایت `503 slug_generation_failed` برمی‌گردد.
+- **سمت سرور:** آپلود با `x-upsert: false` انجام می‌شود. اگر Supabase خطای Duplicate بدهد (HTTP 409 یا HTTP 400/422 با `statusCode:"409"`/Duplicate)، برای `slug` سفارشی `409 slug_taken` و برای `slug` تصادفی تلاش مجدد با slug جدید انجام می‌شود؛ محتوای قبلی بازنویسی نمی‌شود.
+- کلید در حال نوشتن در همان isolate رزرو می‌شود تا دو درخواست هم‌زمان با یک slug نتوانند هر دو از بررسی عبور کنند.
+
+### مدل ذخیره‌سازی (Supabase Storage)
+
+- Bucket: **خصوصی** و اختصاصی `chatgpt-static-publisher-sites` در پروژه موجود `market-agent-gateway`. هیچ دسترسی عمومی/Policy جدیدی ساخته نمی‌شود.
+- کلید: `sites/<slug>.html` با نوع `text/html; charset=utf-8` و `Cache-Control: public, max-age=300`.
+- آپلود: `POST {SUPABASE_URL}/storage/v1/object/{bucket}/sites/<slug>.html` با هدرهای `apikey` و `Authorization: Bearer` (فقط از Worker) و `x-upsert: false`.
+- بررسی وجود: `HEAD {SUPABASE_URL}/storage/v1/object/authenticated/{bucket}/sites/<slug>.html`؛ HTTP 200 یعنی موجود، HTTP 400/404 یعنی ناموجود، سایر خطاها `503 storage_unavailable`.
+- خواندن: `GET {SUPABASE_URL}/storage/v1/object/authenticated/{bucket}/sites/<slug>.html`؛ خطای ناموجود `404` و سایر خطاها `404` عمومی. هدرها/بدنه خطای Supabase هرگز به مرورگر لو نمی‌رود.
+- `SUPABASE_SERVICE_ROLE_KEY` فقط در Secret محیط امن Worker است؛ در کد، لاگ، HTML، مرورگر یا مخزن قرار نمی‌گیرد و هرگز در پاسخ خطا چاپ نمی‌شود.
+- اگر `SUPABASE_URL` نامعتبر/HTTPS نباشد یا Secret نباشد: publish با `503 storage_not_configured` و مسیر محتوا با `404` پاسخ می‌دهد.
+- timeout هر درخواست Storage برابر ۱۰ ثانیه است.
+- فقط فایل استاتیک ذخیره می‌شود؛ D1، KV، جداول یا دیتابیس دیگری استفاده نمی‌شود.
 
 ### هدرهای امنیتی محتوای منتشرشده
 
 - `Content-Security-Policy` شامل `sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads` و **بدون `allow-same-origin`** است؛ یعنی HTML/JS کاربر در یک origin مبهم اجرا می‌شود و به Cookie، localStorage، نشست یا API دسترسی ندارد.
 - `X-Content-Type-Options: nosniff`، `Referrer-Policy: no-referrer`، `Cross-Origin-Resource-Policy: same-origin`، `Permissions-Policy` محدود.
 - هیچ `Set-Cookie` اضافه نمی‌شود. پاسخ‌های `404` و `405` هم همین هدرها را دارند.
-
-### مدل ذخیره‌سازی
-
-فقط فایل استاتیک در R2 ذخیره می‌شود (`sites/<slug>.html`). هیچ اجرای کد سمت سرور یا پردازش قالب روی HTML کاربر انجام نمی‌شود. D1، KV، Supabase یا دیتابیس دیگری استفاده نمی‌شود.
 
 ## API
 
@@ -99,4 +115,4 @@ Worker بر اساس `Host` درخواست تصمیم می‌گیرد:
 | `POST` | `/api/publish` | بدنه JSON `{ html, slug?, turnstileToken? }` یا `text/html` + هدر `X-Publish-Token` → `201 { ok, slug, url }` |
 | `GET/HEAD` | `/<slug>` روی Origin محتوا | سرو دقیق HTML ذخیره‌شده |
 
-کدهای خطا: `400` ورودی نامعتبر (`invalid_json`, `invalid_html`, `empty_html`, `invalid_slug`, `unsupported_format`)، `401 unauthorized`، `403 turnstile_failed`، `405 method_not_allowed`، `408 request_timeout`، `409 slug_taken`، `413 request_too_large`/`html_too_large`، `415 unsupported_media_type`، `429 rate_limited`، `503 publishing_disabled`/`content_origin_not_configured`/`storage_unavailable`.
+کدهای خطا: `400` ورودی نامعتبر (`invalid_json`, `invalid_html`, `empty_html`, `invalid_slug`, `unsupported_format`)، `401 unauthorized`، `403 turnstile_failed`، `405 method_not_allowed`، `408 request_timeout`، `409 slug_taken`، `413 request_too_large`/`html_too_large`، `415 unsupported_media_type`، `429 rate_limited`، `503 publishing_disabled`/`content_origin_not_configured`/`slug_generation_failed`/`storage_unavailable`/`storage_not_configured`.
