@@ -44,8 +44,8 @@ export async function runLiveChecks({ panelOrigin, contentOrigin, siteKey, tsSec
     await sleep(2000);
   }
   const pubData = jsonOf(pub.text);
-  check('Publish with operator token stores HTML and returns URL (201)', pub.status === 201 && pubData.ok === true && pubData.slug === slug && pubData.url === `${contentOrigin}/${slug}`, `status ${pub.status}, error ${pubData.error || 'none'}`);
-  testObjects.push(`sites/${slug}.html`);
+  check('Publish with operator token stores HTML and returns URL (201)', pub.status === 201 && pubData.ok === true && pubData.slug === slug && pubData.url === `${contentOrigin}/${slug}` && /^[a-f0-9]{64}$/.test(pubData.editToken || ''), `status ${pub.status}, error ${pubData.error || 'none'}`);
+  testObjects.push(`sites/${slug}.html`, `meta/${slug}.json`);
 
   const siteUrl = `${contentOrigin}/${slug}`;
   const site = await parse(await req(siteUrl));
@@ -68,9 +68,56 @@ export async function runLiveChecks({ panelOrigin, contentOrigin, siteKey, tsSec
   const rand = jsonOf(randBody.text);
   check('Publish without slug returns 12-char random slug', randBody.status === 201 && /^[a-z0-9]{12}$/.test(rand.slug || '') && rand.url === `${contentOrigin}/${rand.slug}`, `status ${randBody.status}, error ${rand.error || 'none'}`);
   if (rand.slug) {
-    testObjects.push(`sites/${rand.slug}.html`);
+    testObjects.push(`sites/${rand.slug}.html`, `meta/${rand.slug}.json`);
     const rSite = await parse(await req(`${contentOrigin}/${rand.slug}`));
     check('Random-slug URL serves exact HTML', rSite.status === 200 && rSite.text === html, `status ${rSite.status}`);
+  }
+
+  // Real edit (owner edit token) on the published site.
+  const updatedHtml = html.replace('تست زنده انتشار', 'تست زنده ویرایش‌شده');
+  const upd = await parse(await req(`${panelOrigin}/api/sites/${slug}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Edit-Token': pubData.editToken },
+    body: JSON.stringify({ html: updatedHtml }),
+  }));
+  const updData = jsonOf(upd.text);
+  check('Owner update with edit token returns 200 and version 2', upd.status === 200 && updData.ok === true && updData.version === 2 && updData.url === `${contentOrigin}/${slug}`, `status ${upd.status}, error ${updData.error || 'none'}`);
+  const afterUpd = await parse(await req(siteUrl));
+  check('Updated HTML is served exactly at the same URL', afterUpd.status === 200 && afterUpd.text === updatedHtml, `status ${afterUpd.status}`);
+
+  // Isolation: another site and its edit token cannot change this site.
+  const slugB = `qa-iso-${suffix}`.slice(0, 32);
+  const pubB = await parse(await req(`${panelOrigin}/api/publish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Publish-Token': operatorToken },
+    body: JSON.stringify({ html, slug: slugB }),
+  }));
+  const pubBData = jsonOf(pubB.text);
+  check('Second site published with a distinct edit token', pubB.status === 201 && /^[a-f0-9]{64}$/.test(pubBData.editToken || '') && pubBData.editToken !== pubData.editToken, `status ${pubB.status}, error ${pubBData.error || 'none'}`);
+  testObjects.push(`sites/${slugB}.html`, `meta/${slugB}.json`);
+  const cross = await parse(await req(`${panelOrigin}/api/sites/${slug}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Edit-Token': pubBData.editToken },
+    body: JSON.stringify({ html: '<html><body>hijack</body></html>' }),
+  }));
+  check('Edit token from another site cannot update this site (403)', cross.status === 403 && jsonOf(cross.text).error === 'invalid_edit_token', `status ${cross.status}`);
+  const stillA = await parse(await req(siteUrl));
+  check('Cross-site edit attempt did not change content', stillA.status === 200 && stillA.text === updatedHtml, `status ${stillA.status}`);
+
+  // Delete with owner edit token; deleted URL must return 404.
+  const delB = await parse(await req(`${panelOrigin}/api/sites/${slugB}`, { method: 'DELETE', headers: { 'X-Edit-Token': pubBData.editToken } }));
+  check('Owner delete removes the site (200)', delB.status === 200 && jsonOf(delB.text).deleted === true, `status ${delB.status}`);
+  const goneB = await parse(await req(`${contentOrigin}/${slugB}`));
+  check('Deleted site URL returns 404', goneB.status === 404, `status ${goneB.status}`);
+  const crossDel = await parse(await req(`${panelOrigin}/api/sites/${slug}`, { method: 'DELETE', headers: { 'X-Edit-Token': pubBData.editToken } }));
+  check('Deleted site token cannot delete another site (403)', crossDel.status === 403, `status ${crossDel.status}`);
+  const delA = await parse(await req(`${panelOrigin}/api/sites/${slug}`, { method: 'DELETE', headers: { 'X-Edit-Token': pubData.editToken } }));
+  check('Owner can delete the main test site (200)', delA.status === 200, `status ${delA.status}`);
+  const goneA = await parse(await req(siteUrl));
+  check('Deleted main site URL returns 404', goneA.status === 404, `status ${goneA.status}`);
+  if (rand.slug) {
+    const delRand = await parse(await req(`${panelOrigin}/api/sites/${rand.slug}`, { method: 'DELETE', headers: { 'X-Edit-Token': rand.editToken } }));
+    check('Owner can delete the random-slug test site (200)', delRand.status === 200, `status ${delRand.status}`);
   }
 
   log('Part A live checks passed.');
