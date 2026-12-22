@@ -28,7 +28,7 @@ async function main() {
 
   const scripts = must(await api('GET', `${base}/workers/scripts`), 'List Workers');
   log(`Workers scripts: ${(scripts || []).map((s) => s.id || s.name).filter(Boolean).join(', ') || 'none'}`);
-  const subRes = await api('GET', `${base}/workers/subdomains`);
+  const subRes = await api('GET', `${base}/workers/subdomain`);
   let subdomain = subRes.ok && subRes.data?.success ? subRes.data.result?.subdomain || '' : '';
   log(`workers.dev subdomain: ${subdomain ? `${subdomain}.workers.dev` : `none (${subRes.ok ? 'not enabled' : apiErr(subRes)})`}`);
   const bucketsRes = await api('GET', `${base}/r2/buckets`);
@@ -44,22 +44,12 @@ async function main() {
     const wanted = String(process.env.CF_WORKERS_SUBDOMAIN || '').trim() || `static-publisher-${ACCOUNT_ID.slice(0, 8).toLowerCase()}`;
     safe(NAME_RE, wanted);
     log(`Enabling workers.dev subdomain: ${wanted}`);
-    const r = must(await api('PUT', `${base}/workers/subdomains`, { subdomain: wanted }), 'Enable workers.dev subdomain');
+    const r = must(await api('PUT', `${base}/workers/subdomain`, { subdomain: wanted }), 'Enable workers.dev subdomain');
     subdomain = r?.subdomain || wanted;
   }
   const panelHost = `${PANEL}.${subdomain}.workers.dev`;
   const panelOrigin = `https://${panelHost}`;
   const contentOrigin = `https://${CONTENT}.${subdomain}.workers.dev`;
-
-  if (!buckets.includes(BUCKET)) {
-    log(`Creating R2 bucket: ${BUCKET}`);
-    const r = await api('POST', `${base}/r2/buckets`, { name: BUCKET });
-    if (!r.ok || r.data?.success !== true) {
-      const re = await api('GET', `${base}/r2/buckets`);
-      const list = (re.data?.result?.buckets ?? re.data?.result) || [];
-      if (!(Array.isArray(list) && list.some((b) => b?.name === BUCKET))) throw new Error(`Create R2 bucket failed: ${apiErr(r)}`);
-    }
-  }
 
   let siteKey = String(process.env.TURNSTILE_SITE_KEY || '').trim();
   let tsSecret = String(process.env.TURNSTILE_SECRET || '').trim();
@@ -75,6 +65,16 @@ async function main() {
       tsSecret = String(r?.secret || '');
     }
     if (!siteKey || !tsSecret) throw new Error('Turnstile sitekey/secret missing; token may lack Turnstile Edit permission.');
+  }
+
+  if (!buckets.includes(BUCKET)) {
+    log(`Creating R2 bucket: ${BUCKET}`);
+    const r = await api('POST', `${base}/r2/buckets`, { name: BUCKET });
+    if (!r.ok || r.data?.success !== true) {
+      const re = await api('GET', `${base}/r2/buckets`);
+      const list = (re.data?.result?.buckets ?? re.data?.result) || [];
+      if (!(Array.isArray(list) && list.some((b) => b?.name === BUCKET))) throw new Error(`Create R2 bucket failed: ${apiErr(r)}`);
+    }
   }
 
   const cfg = (name, withSiteKey) => [
