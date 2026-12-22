@@ -1,113 +1,61 @@
-name: Cloudflare token preflight
+name: Cloudflare preflight and Static Publisher deploy
 
 on:
-  push:
-    branches:
-      - feat/website-builder-phase-1-foundation
   workflow_dispatch:
+    inputs:
+      action:
+        description: 'preflight, diagnose, or deploy'
+        required: true
+        default: preflight
+        type: choice
+        options:
+          - preflight
+          - diagnose
+          - deploy
 
 permissions:
   contents: read
 
 concurrency:
   group: cloudflare-token-preflight
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
     name: Verify Cloudflare credentials and read access
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+      CF_ZONE_NAME: chabooksaz.ir
+      CF_BUCKET_NAME: static-publisher-sites
+      CF_PANEL_WORKER: static-publisher-panel
+      CF_CONTENT_WORKER: static-publisher-content
+      CF_CHECK_TURNSTILE: '1'
     steps:
-      - name: Validate credentials and verify token
-        shell: bash
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Checkout experiment branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/chatgpt-static-publisher
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read-only preflight
+        working-directory: standalone-static-publisher
+        run: node scripts/cloudflare-preflight.mjs
+      - name: Diagnose Cloudflare resources (read-only)
+        if: ${{ inputs.action == 'diagnose' }}
+        working-directory: standalone-static-publisher
+        run: node scripts/deploy-cloudflare.mjs --diagnose
+      - name: Deploy and run live tests
+        if: ${{ inputs.action == 'deploy' }}
+        working-directory: standalone-static-publisher
         run: |
           set -euo pipefail
-          if [[ -z "$CF_TOKEN" ]]; then
-            echo "::error::GitHub Secret CLOUDFLARE_API_TOKEN is missing."
-            exit 1
-          fi
-
-          if [[ "$CF_TOKEN" == cfat_* ]]; then
-            if [[ ! "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
-              echo "::error::Account API token detected, but CLOUDFLARE_ACCOUNT_ID is missing or invalid. Add it as a repository Variable or Secret."
-              exit 1
-            fi
-            endpoint="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/tokens/verify"
-            token_kind="account-owned (cfat_)"
-          elif [[ "$CF_TOKEN" == cfut_* ]]; then
-            endpoint="https://api.cloudflare.com/client/v4/user/tokens/verify"
-            token_kind="user-owned (cfut_)"
-          else
-            endpoint="https://api.cloudflare.com/client/v4/user/tokens/verify"
-            token_kind="legacy/unprefixed"
-          fi
-
-          echo "Token category: $token_kind"
-          response_file="$(mktemp)"
-          trap 'rm -f "$response_file"' EXIT
-          http_code="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
-            --request GET "$endpoint" \
-            --header "Authorization: Bearer $CF_TOKEN")"
-
-          verified=false
-          if [[ "$http_code" == "200" ]] && jq -e '.success == true and .result.status == "active"' "$response_file" >/dev/null; then
-            verified=true
-          elif [[ "$token_kind" == "legacy/unprefixed" && "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
-            echo "Legacy token: retrying the account-owned verification endpoint."
-            endpoint="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/tokens/verify"
-            http_code="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
-              --request GET "$endpoint" \
-              --header "Authorization: Bearer $CF_TOKEN")"
-            if [[ "$http_code" == "200" ]] && jq -e '.success == true and .result.status == "active"' "$response_file" >/dev/null; then
-              verified=true
-              token_kind="legacy account-owned"
-            fi
-          fi
-
-          if [[ "$verified" != "true" ]]; then
-            api_error_code="$(jq -r '.errors[0].code // "unknown"' "$response_file" 2>/dev/null || echo unknown)"
-            echo "::error::Cloudflare token verification failed. HTTP status: $http_code; API error code: $api_error_code. Response body suppressed."
-            exit 1
-          fi
-
-          echo "Cloudflare token is valid and active."
-          echo "Token category: $token_kind"
-          if [[ "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
-            echo "Account ID is configured."
-            echo "CF_ACCOUNT_ID=$CF_ACCOUNT_ID" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No Account ID supplied. Token verified, but Workers and D1 account access checks will be skipped."
-          fi
-
-      - name: Check read-only Workers and D1 access
-        if: ${{ env.CF_ACCOUNT_ID != '' }}
-        shell: bash
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          check_endpoint() {
-            local label="$1"
-            local endpoint="$2"
-            local response_file
-            local http_code
-            response_file="$(mktemp)"
-            http_code="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
-              --request GET "$endpoint" \
-              --header "Authorization: Bearer $CF_TOKEN")"
-
-            if [[ "$http_code" == "200" ]] && jq -e '.success == true' "$response_file" >/dev/null; then
-              echo "$label: READ ACCESS OK (HTTP $http_code)"
-            else
-              echo "::warning::$label: access not confirmed (HTTP $http_code). Response body suppressed."
-            fi
-            rm -f "$response_file"
-          }
-
-          check_endpoint "Workers scripts" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts"
-          check_endpoint "D1 databases" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database"
-          echo "Read-only preflight completed. No Cloudflare resources were created or changed."
+          node --test test/worker.test.mjs test/qa.test.mjs test/preflight.test.mjs
+          OPERATOR_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$OPERATOR_TOKEN"
+          SP_OPERATOR_TOKEN="$OPERATOR_TOKEN" SP_OPERATOR_TOKEN_EPHEMERAL=1 node scripts/deploy-cloudflare.mjs --deploy
