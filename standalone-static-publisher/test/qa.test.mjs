@@ -20,36 +20,32 @@ class MockR2 {
     this.fail = { head: false, get: false, put: false };
   }
   async head(key) {
-    if (this.fail.head) throw new Error('r2 head unavailable');
+    if (this.fail.head) throw new Error('storage head unavailable');
     const obj = this.objects.get(key);
     if (!obj) return null;
     return { key, etag: obj.etag, size: obj.bytes.byteLength };
   }
   async get(key) {
-    if (this.fail.get) throw new Error('r2 get unavailable');
+    if (this.fail.get) throw new Error('storage get unavailable');
     const obj = this.objects.get(key);
     if (!obj) return null;
-    return {
-      key,
-      etag: obj.etag,
-      size: obj.bytes.byteLength,
-      body: new Response(obj.bytes).body,
-      async text() {
-        return new TextDecoder().decode(obj.bytes);
-      },
-    };
+    return { bytes: obj.bytes, etag: obj.etag, size: obj.bytes.byteLength };
   }
-  async put(key, value) {
+  async put(key, value, options = {}) {
     if (this.putDelayMs) {
       await new Promise((resolve) => setTimeout(resolve, this.putDelayMs));
     }
-    if (this.fail.put) throw new Error('r2 put unavailable');
+    if (this.fail.put) throw new Error('storage put unavailable');
+    if (!options.upsert && this.objects.has(key)) return { conflict: true };
     const bytes =
       typeof value === 'string' ? new TextEncoder().encode(value) : new Uint8Array(value);
     this.seq += 1;
     const etag = `"qa-etag-${this.seq}"`;
     this.objects.set(key, { bytes, etag });
-    return { key, etag };
+    return { conflict: false };
+  }
+  async delete(key) {
+    return { deleted: this.objects.delete(key) };
   }
 }
 
@@ -559,4 +555,243 @@ test('QA config: /api/config exposes only public config and panel stays on panel
   assert.equal(cfgOnContent.status, 404);
   const panelOnContent = await handle(new Request(`${CONTENT}/`), env);
   assert.equal(panelOnContent.status, 404);
+});
+
+test('QA edit/delete: owner edit token updates and deletes; cross-site token cannot touch another site', async () => {
+  const env = makeEnv();
+  const handle = createHandler({ rateLimiter: wideLimiter() });
+
+  const pubA = await handle(publishReq({ body: JSON.stringify({ html: PERSIAN_HTML, slug: 'qa-owner-a' }), ip: '198.51.100.61' }), env);
+  assert.equal(pubA.status, 201);
+  const dataA = await pubA.json();
+  assert.match(dataA.editToken, /^[a-f0-9]{64}$/);
+
+  const pubB = await handle(publishReq({ body: JSON.stringify({ html: PERSIAN_HTML, slug: 'qa-owner-b' }), ip: '198.51.100.62' }), env);
+  assert.equal(pubB.status, 201);
+  const dataB = await pubB.json();
+  assert.notEqual(dataA.editToken, dataB.editToken);
+
+  const edited = '<!doctype html><html lang="fa" dir="rtl"><body><h1>نسخه دوم</h1></body></html>';
+
+  // Missing token -> 403.
+  const noToken = await handle(new Request(`${PANEL}/api/sites/qa-owner-a`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.63' },
+    body: JSON.stringify({ html: edited }),
+  }), env);
+  assert.equal(noToken.status, 403);
+  assert.equal((await noToken.json()).error, 'invalid_edit_token');
+
+  // Owner token from another site cannot update this site.
+  const cross = await handle(new Request(`${PANEL}/api/sites/qa-owner-a`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Edit-Token': dataB.editToken, 'CF-Connecting-IP': '198.51.100.64' },
+    body: JSON.stringify({ html: '<html><body>hijack</body></html>' }),
+  }), env);
+  assert.equal(cross.status, 403);
+  assert.equal(await (await handle(contentReq('/qa-owner-a'), env)).text(), PERSIAN_HTML);
+
+  // Owner update succeeds and serves exact new bytes; version increments.
+  const ok = await handle(new Request(`${PANEL}/api/sites/qa-owner-a`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Edit-Token': dataA.editToken, 'CF-Connecting-IP': '198.51.100.65' },
+    body: JSON.stringify({ html: edited }),
+  }), env);
+  assert.equal(ok.status, 200);
+  const okData = await ok.json();
+  assert.equal(okData.ok, true);
+  assert.equal(okData.slug, 'qa-owner-a');
+  assert.equal(okData.url, `${CONTENT}/qa-owner-a`);
+  assert.equal(okData.version, 2);
+  assert.equal(await (await handle(contentReq('/qa-owner-a'), env)).text(), edited);
+  assert.equal(await (await handle(contentReq('/qa-owner-b'), env)).text(), PERSIAN_HTML);
+
+  // Cross-site delete fails; site stays.
+  const crossDel = await handle(new Request(`${PANEL}/api/sites/qa-owner-b`, {
+    method: 'DELETE', headers: { 'X-Edit-Token': dataA.editToken, 'CF-Connecting-IP': '198.51.100.66' },
+  }), env);
+  assert.equal(crossDel.status, 403);
+  assert.equal((await handle(contentReq('/qa-owner-b'), env)).status, 200);
+
+  // Owner delete removes content and metadata; content URL becomes 404.
+  const del = await handle(new Request(`${PANEL}/api/sites/qa-owner-a`, {
+    method: 'DELETE', headers: { 'X-Edit-Token': dataA.editToken, 'CF-Connecting-IP': '198.51.100.67' },
+  }), env);
+  assert.equal(del.status, 200);
+  assert.equal((await del.json()).deleted, true);
+  assert.equal((await handle(contentReq('/qa-owner-a'), env)).status, 404);
+  assert.equal(env.SITES.objects.has('sites/qa-owner-a.html'), false);
+  assert.equal(env.SITES.objects.has('meta/qa-owner-a.json'), false);
+
+  // Deleted site slug can be published again by a new owner.
+  const again = await handle(publishReq({ body: JSON.stringify({ html: PERSIAN_HTML, slug: 'qa-owner-a' }), ip: '198.51.100.68' }), env);
+  assert.equal(again.status, 201);
+  const againData = await again.json();
+  assert.notEqual(againData.editToken, dataA.editToken);
+  // Old edit token no longer works.
+  const oldToken = await handle(new Request(`${PANEL}/api/sites/qa-owner-a`, {
+    method: 'DELETE', headers: { 'X-Edit-Token': dataA.editToken, 'CF-Connecting-IP': '198.51.100.69' },
+  }), env);
+  assert.equal(oldToken.status, 403);
+});
+
+test('QA Supabase Storage adapter: HTTP mapping, private auth headers, conflict and no secret leak', async () => {
+  const { createSupabaseStorage, StorageError } = await import('../src/supabase-storage.mjs');
+  const KEY = 'test-service-role-key-very-secret';
+  const BASE = 'https://project-ref.supabase.co';
+  const calls = [];
+  const objects = new Map();
+  let forceStatus = null;
+
+  const fakeFetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method, headers: init.headers, body: init.body });
+    assert.equal(init.headers.Authorization, `Bearer ${KEY}`);
+    assert.equal(init.headers.apikey, KEY);
+    if (forceStatus) return new Response('upstream error', { status: forceStatus });
+    const prefix = `${BASE}/storage/v1/object/static-publisher-sites/`;
+    assert.ok(String(url).startsWith(prefix), String(url));
+    const key = decodeURIComponent(String(url).slice(prefix.length));
+    if (init.method === 'HEAD') {
+      const obj = objects.get(key);
+      if (!obj) return new Response(null, { status: 404 });
+      return new Response(null, { status: 200, headers: { 'content-length': String(obj.length), etag: '"obj-etag"' } });
+    }
+    if (init.method === 'GET') {
+      const obj = objects.get(key);
+      if (!obj) return new Response('not found', { status: 404 });
+      return new Response(obj, { status: 200 });
+    }
+    if (init.method === 'POST' || init.method === 'PUT') {
+      if (init.method === 'POST' && objects.has(key) && init.headers['x-upsert'] !== 'true') {
+        return new Response(JSON.stringify({ statusCode: '409', error: 'Duplicate', message: 'The resource already exists' }), { status: 400 });
+      }
+      const body = init.body instanceof Uint8Array ? init.body : new Uint8Array(init.body);
+      objects.set(key, body);
+      return Response.json({ Key: `static-publisher-sites/${key}` });
+    }
+    if (init.method === 'DELETE') {
+      const existed = objects.delete(key);
+      return new Response(null, { status: existed ? 200 : 404 });
+    }
+    return new Response('bad method', { status: 405 });
+  };
+
+  assert.throws(() => createSupabaseStorage({ env: { SUPABASE_URL: BASE } }), StorageError);
+  assert.throws(() => createSupabaseStorage({ env: { SUPABASE_SERVICE_ROLE_KEY: KEY } }), StorageError);
+  assert.throws(() => createSupabaseStorage({ env: { SUPABASE_URL: 'ftp://x', SUPABASE_SERVICE_ROLE_KEY: KEY } }), StorageError);
+  assert.throws(() => createSupabaseStorage({ env: { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: KEY, SUPABASE_BUCKET: 'Bad Bucket' } }), StorageError);
+
+  const storage = createSupabaseStorage({ env: { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: KEY }, fetchImpl: fakeFetch });
+  assert.equal(await storage.head('sites/abc-site.html'), null);
+  const bytes = new TextEncoder().encode('<html><body>سلام</body></html>');
+  assert.deepEqual(await storage.put('sites/abc-site.html', bytes, { upsert: false, contentType: 'text/html; charset=utf-8' }), { conflict: false });
+  const info = await storage.head('sites/abc-site.html');
+  assert.equal(info.size, bytes.byteLength);
+  const got = await storage.get('sites/abc-site.html');
+  assert.equal(new TextDecoder().decode(got.bytes), new TextDecoder().decode(bytes));
+  assert.ok(got.etag);
+  assert.equal(JSON.stringify(got).includes(KEY), false);
+
+  // No overwrite on create; upsert true replaces.
+  assert.deepEqual(await storage.put('sites/abc-site.html', new TextEncoder().encode('<html>2</html>'), { upsert: false }), { conflict: true });
+  assert.deepEqual(await storage.put('sites/abc-site.html', new TextEncoder().encode('<html>2</html>'), { upsert: true }), { conflict: false });
+  assert.equal(new TextDecoder().decode((await storage.get('sites/abc-site.html')).bytes), '<html>2</html>');
+  assert.equal(calls.some((c) => c.method === 'PUT' && c.headers['x-upsert'] === 'true'), true);
+  assert.equal(calls.some((c) => c.method === 'POST' && c.headers['x-upsert'] === 'false'), true);
+
+  // Invalid keys never call the API.
+  const before = calls.length;
+  for (const bad of ['../sites/x.html', 'other/x.html', 'sites/BAD.html', 'sites/x.js', '', null]) {
+    await assert.rejects(() => storage.get(bad), StorageError);
+  }
+  assert.equal(calls.length, before);
+
+  // Errors are generic and never contain the service key.
+  forceStatus = 500;
+  await assert.rejects(
+    () => storage.get('sites/abc-site.html'),
+    (err) => err instanceof StorageError && !String(err.message).includes(KEY) && !JSON.stringify(err).includes(KEY),
+  );
+  forceStatus = null;
+
+  assert.deepEqual(await storage.delete('sites/abc-site.html'), { deleted: true });
+  assert.deepEqual(await storage.delete('sites/abc-site.html'), { deleted: false });
+});
+
+test('QA Supabase end-to-end through Worker adapter: publish, edit, isolation, delete, no R2 binding', async () => {
+  const BASE = 'https://project-ref.supabase.co';
+  const SERVICE_KEY = 'test-service-role-key-hidden';
+  const objects = new Map();
+  const seenAuth = [];
+
+  const fakeFetch = async (url, init = {}) => {
+    const u = String(url);
+    if (!u.startsWith(`${BASE}/storage/v1/object/static-publisher-sites/`)) {
+      return new Response('not found', { status: 404 });
+    }
+    seenAuth.push(init.headers.Authorization);
+    const key = decodeURIComponent(u.slice(`${BASE}/storage/v1/object/static-publisher-sites/`.length));
+    if (init.method === 'HEAD') return new Response(null, { status: objects.has(key) ? 200 : 404, headers: objects.has(key) ? { 'content-length': String(objects.get(key).length) } : {} });
+    if (init.method === 'GET') {
+      if (!objects.has(key)) return new Response('not found', { status: 404 });
+      return new Response(objects.get(key), { status: 200 });
+    }
+    if (init.method === 'POST' || init.method === 'PUT') {
+      if (init.method === 'POST' && objects.has(key) && init.headers['x-upsert'] !== 'true') {
+        return new Response('Asset Already Exists', { status: 400 });
+      }
+      objects.set(key, init.body instanceof Uint8Array ? new Uint8Array(init.body) : new Uint8Array(init.body));
+      return Response.json({ ok: true });
+    }
+    if (init.method === 'DELETE') {
+      const existed = objects.delete(key);
+      return new Response(null, { status: existed ? 200 : 404 });
+    }
+    return new Response('bad', { status: 405 });
+  };
+
+  const env = {
+    SUPABASE_URL: BASE,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+    SUPABASE_BUCKET: 'static-publisher-sites',
+    CONTENT_ORIGIN: CONTENT,
+    PUBLISH_TOKEN: TOKEN,
+  };
+  const handle = createHandler({ fetchImpl: fakeFetch, rateLimiter: wideLimiter() });
+
+  const pub = await handle(publishReq({ body: JSON.stringify({ html: PERSIAN_HTML, slug: 'qa-supabase-site' }) }), env);
+  assert.equal(pub.status, 201);
+  const data = await pub.json();
+  assert.match(data.editToken, /^[a-f0-9]{64}$/);
+  assert.ok(objects.has('sites/qa-supabase-site.html'));
+  assert.ok(objects.has('meta/qa-supabase-site.json'));
+  assert.equal(JSON.stringify(data).includes(SERVICE_KEY), false);
+
+  const served = await handle(contentReq('/qa-supabase-site'), env);
+  assert.equal(served.status, 200);
+  assert.equal(await served.text(), PERSIAN_HTML);
+  assert.equal(served.headers.get('set-cookie'), null);
+  assert.equal(served.headers.get('access-control-allow-origin'), null);
+  assert.equal(JSON.stringify([...served.headers]).includes(SERVICE_KEY), false);
+
+  const nextHtml = '<!doctype html><html><body>ویرایش واقعی</body></html>';
+  const upd = await handle(new Request(`${PANEL}/api/sites/qa-supabase-site`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Edit-Token': data.editToken, 'CF-Connecting-IP': '198.51.100.80' },
+    body: JSON.stringify({ html: nextHtml }),
+  }), env);
+  assert.equal(upd.status, 200);
+  assert.equal(await (await handle(contentReq('/qa-supabase-site'), env)).text(), nextHtml);
+
+  const del = await handle(new Request(`${PANEL}/api/sites/qa-supabase-site`, {
+    method: 'DELETE',
+    headers: { 'X-Edit-Token': data.editToken, 'CF-Connecting-IP': '198.51.100.81' },
+  }), env);
+  assert.equal(del.status, 200);
+  assert.equal(objects.size, 0);
+  assert.equal((await handle(contentReq('/qa-supabase-site'), env)).status, 404);
+
+  // Missing Supabase secret fails closed with 503 and does not call storage.
+  const missing = makeEnv({ SITES: undefined, SUPABASE_URL: BASE, PUBLISH_TOKEN: TOKEN, CONTENT_ORIGIN: CONTENT });
+  const noSecret = await handle(publishReq({ body: JSON.stringify({ html: PERSIAN_HTML }), ip: '198.51.100.82' }), missing);
+  assert.equal(noSecret.status, 503);
+  assert.equal((await noSecret.json()).error, 'storage_unavailable');
+  assert.ok(seenAuth.every((h) => h === `Bearer ${SERVICE_KEY}`));
 });
