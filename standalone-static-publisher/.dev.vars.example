@@ -1,0 +1,10 @@
+# نمونه متغیرهای محیط محلی برای `wrangler dev`.
+# این فایل را به `.dev.vars` کپی کنید و مقادیر آزمایشی بگذارید.
+# مقادیر واقعی را هرگز commit نکنید.
+
+# برای محیط محلی بدون Cloudflare account، یک توکن آزمایشی دلخواه بگذارید:
+PUBLISH_TOKEN=local-dev-token-not-a-secret
+
+# در محیط واقعی به‌جای توکن، Turnstile را فعال کنید:
+# TURNSTILE_SECRET=
+# TURNSTILE_SITE_KEY=
