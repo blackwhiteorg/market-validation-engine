@@ -241,6 +241,9 @@ export function createHandler({
   now = () => Date.now(),
   rateLimiter = createRateLimiter({ now }),
 } = {}) {
+  // Keys currently being written by this isolate; guards concurrent requests
+  // with the same slug between the head check and the put.
+  const inflight = new Set();
   return async function handle(request, env) {
     const url = new URL(request.url);
     const contentOrigin = (env.CONTENT_ORIGIN || '').replace(/\/+$/, '');
@@ -260,6 +263,7 @@ export function createHandler({
       cryptoImpl,
       now,
       rateLimiter,
+      inflight,
       contentOrigin,
     });
   };
@@ -310,7 +314,7 @@ async function handleContent(request, env, url) {
 }
 
 async function handlePanel(request, env, url, deps) {
-  const { fetchImpl, cryptoImpl, now, rateLimiter, contentOrigin } = deps;
+  const { fetchImpl, cryptoImpl, now, rateLimiter, inflight, contentOrigin } = deps;
   const path = url.pathname;
 
   if (request.method === 'GET' && (path === '/' || path === '/index.html')) {
@@ -336,6 +340,7 @@ async function handlePanel(request, env, url, deps) {
       cryptoImpl,
       now,
       rateLimiter,
+      inflight,
       contentOrigin,
     });
   }
@@ -344,7 +349,7 @@ async function handlePanel(request, env, url, deps) {
 }
 
 async function handlePublish(request, env, deps) {
-  const { fetchImpl, cryptoImpl, now, rateLimiter, contentOrigin } = deps;
+  const { fetchImpl, cryptoImpl, now, rateLimiter, inflight, contentOrigin } = deps;
 
   if (!contentOrigin || !/^https?:\/\//.test(contentOrigin)) {
     return json(503, { ok: false, error: 'content_origin_not_configured' });
@@ -464,31 +469,59 @@ async function handlePublish(request, env, deps) {
     return json(status, { ok: false, error: validation.code });
   }
 
+  // Never overwrite an existing published site. Reserve the key in this
+  // isolate before head/put so concurrent requests with the same slug cannot
+  // both pass the existence check.
   let slug = requestedSlug || generateSlug(cryptoImpl);
   let key = `sites/${slug}.html`;
-
-  // Never overwrite an existing published site.
-  const existing = await env.SITES.head(key);
-  if (existing) {
+  let reserved = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!inflight.has(key)) {
+      inflight.add(key);
+      let existing;
+      try {
+        existing = await env.SITES.head(key);
+      } catch {
+        inflight.delete(key);
+        return json(503, { ok: false, error: 'storage_unavailable' });
+      }
+      if (!existing) {
+        reserved = true;
+        break;
+      }
+      inflight.delete(key);
+      if (requestedSlug) {
+        return json(409, { ok: false, error: 'slug_taken' });
+      }
+      slug = generateSlug(cryptoImpl);
+      key = `sites/${slug}.html`;
+      continue;
+    }
     if (requestedSlug) {
       return json(409, { ok: false, error: 'slug_taken' });
     }
-    // Random collision: regenerate once, then fail.
     slug = generateSlug(cryptoImpl);
     key = `sites/${slug}.html`;
-    const retry = await env.SITES.head(key);
-    if (retry) return json(503, { ok: false, error: 'slug_generation_failed' });
+  }
+  if (!reserved) {
+    return json(503, { ok: false, error: 'slug_generation_failed' });
   }
 
-  await env.SITES.put(key, validation.bytes, {
-    httpMetadata: {
-      contentType: 'text/html; charset=utf-8',
-      cacheControl: 'public, max-age=300',
-    },
-    customMetadata: {
-      publishedAt: new Date(now()).toISOString(),
-    },
-  });
+  try {
+    await env.SITES.put(key, validation.bytes, {
+      httpMetadata: {
+        contentType: 'text/html; charset=utf-8',
+        cacheControl: 'public, max-age=300',
+      },
+      customMetadata: {
+        publishedAt: new Date(now()).toISOString(),
+      },
+    });
+  } catch {
+    return json(503, { ok: false, error: 'storage_unavailable' });
+  } finally {
+    inflight.delete(key);
+  }
 
   return json(201, {
     ok: true,
