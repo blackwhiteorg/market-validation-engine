@@ -19,11 +19,13 @@
 | `src/worker.mjs` | Worker: پنل، `POST /api/publish`، سرو `GET/HEAD /<slug>` روی origin محتوا |
 | `src/panel.mjs` | صفحه فارسی راست‌به‌چپ، واکنش‌گرا و بدون وابستگی build |
 | `test/worker.test.mjs` | تست‌های end-to-end و امنیتی با `node --test` و R2 mock |
+| `test/qa.test.mjs` | تست‌های مستقل QA و رگرسیون امنیتی (Issue #941) |
 | `wrangler.toml` | الگوی config برای Deploy آینده (مقادیر placeholder) |
 | `.dev.vars.example` | نمونه متغیرهای محیط محلی |
 | `CHATGPT_PROMPT.md` | پرامپت کوتاه برای تولید HTML در ChatGPT |
 | `DEPLOYMENT.md` | جداسازی موفقیت تست محلی از نیازمندی‌های Deploy زنده |
 | `REPORT-940.md` | گزارش اجرای Issue #940 |
+| `QA-941.md` | گزارش QA مستقل و رگرسیون Issue #941 |
 
 ## اجرای تست‌ها (بدون credential)
 
@@ -33,7 +35,7 @@
 cd standalone-static-publisher
 npm test
 # یا مستقیم:
-node --test test/worker.test.mjs
+node --test test/worker.test.mjs test/qa.test.mjs
 ```
 
 ## اجرای محلی کل صفحه با `wrangler dev` (اختیاری)
@@ -75,7 +77,8 @@ Worker بر اساس `Host` درخواست تصمیم می‌گیرد:
 
 ### جلوگیری از overwrite
 
-- پیش از هر `put`، کلید `sites/<slug>.html` با `head` چک می‌شود. اگر موجود باشد، `409 slug_taken` برگردانده می‌شود و محتوای قبلی دست نمی‌خورد. برای `slug` تصادفی هم در صورت برخورد یک بار بازتولید و در نهایت `503` برمی‌گردد.
+- پیش از هر `put`، کلید `sites/<slug>.html` با `head` چک می‌شود. اگر موجود باشد، `409 slug_taken` برگردانده می‌شود و محتوای قبلی دست نمی‌خورد. برای `slug` تصادفی هم در صورت برخورد دوباره تولید و در نهایت `503 slug_generation_failed` برمی‌گردد.
+- کلید در حال نوشتن در همان isolate رزرو می‌شود تا دو درخواست هم‌زمان با یک slug نتوانند هر دو از بررسی عبور کنند. (بین چند isolate، R2 شرطی برای `put` ندارد؛ این پنجره باقی می‌ماند و در `QA-941.md` ثبت شده است.)
 
 ### هدرهای امنیتی محتوای منتشرشده
 
@@ -96,4 +99,4 @@ Worker بر اساس `Host` درخواست تصمیم می‌گیرد:
 | `POST` | `/api/publish` | بدنه JSON `{ html, slug?, turnstileToken? }` یا `text/html` + هدر `X-Publish-Token` → `201 { ok, slug, url }` |
 | `GET/HEAD` | `/<slug>` روی Origin محتوا | سرو دقیق HTML ذخیره‌شده |
 
-کدهای خطا: `400` ورودی نامعتبر (`invalid_json`, `invalid_html`, `empty_html`, `invalid_slug`, `unsupported_format`)، `401 unauthorized`، `403 turnstile_failed`، `405 method_not_allowed`، `408 request_timeout`، `409 slug_taken`، `413 request_too_large`/`html_too_large`، `415 unsupported_media_type`، `429 rate_limited`، `503 publishing_disabled`/`content_origin_not_configured`.
+کدهای خطا: `400` ورودی نامعتبر (`invalid_json`, `invalid_html`, `empty_html`, `invalid_slug`, `unsupported_format`)، `401 unauthorized`، `403 turnstile_failed`، `405 method_not_allowed`، `408 request_timeout`، `409 slug_taken`، `413 request_too_large`/`html_too_large`، `415 unsupported_media_type`، `429 rate_limited`، `503 publishing_disabled`/`content_origin_not_configured`/`storage_unavailable`.
