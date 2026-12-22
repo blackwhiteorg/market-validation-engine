@@ -1,0 +1,12 @@
+{
+  "name": "standalone-static-publisher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ChatGPT Static Publisher MVP — publish one self-contained index.html to R2 via a Cloudflare Worker",
+  "scripts": {
+    "test": "node --test test/worker.test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  }
+}
