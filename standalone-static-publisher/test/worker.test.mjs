@@ -31,20 +31,10 @@ class MockR2Bucket {
     const obj = this.objects.get(key);
     if (!obj) return null;
     const bytes = obj.bytes;
-    return {
-      key,
-      etag: obj.etag,
-      size: bytes.byteLength,
-      body: new Response(bytes).body,
-      async text() {
-        return new TextDecoder().decode(bytes);
-      },
-      async arrayBuffer() {
-        return bytes.buffer;
-      },
-    };
+    return { bytes, etag: obj.etag, size: bytes.byteLength };
   }
   async put(key, value, options = {}) {
+    if (!options.upsert && this.objects.has(key)) return { conflict: true };
     const bytes =
       typeof value === 'string'
         ? new TextEncoder().encode(value)
@@ -53,7 +43,10 @@ class MockR2Bucket {
           : new TextEncoder().encode(String(value));
     const etag = this.makeEtag();
     this.objects.set(key, { bytes, options, etag });
-    return { key, etag };
+    return { conflict: false };
+  }
+  async delete(key) {
+    return { deleted: this.objects.delete(key) };
   }
 }
 
@@ -349,7 +342,9 @@ test('anti-abuse: fails closed without credentials, rejects bad token and Turnst
     turnstileEnv,
   );
   assert.equal(passed.status, 201);
-  assert.equal(turnstileEnv.SITES.objects.size, 1);
+  const passedData = await passed.json();
+  assert.ok(turnstileEnv.SITES.objects.has(`sites/${passedData.slug}.html`));
+  assert.ok(turnstileEnv.SITES.objects.has(`meta/${passedData.slug}.json`));
 });
 
 test('rate limit blocks anonymous abuse after the configured maximum', async () => {
