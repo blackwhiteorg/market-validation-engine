@@ -45,7 +45,10 @@ jobs:
           node-version: '22'
       - name: Unit tests
         working-directory: standalone-static-publisher
-        run: node --test test/worker.test.mjs test/qa.test.mjs test/preflight.test.mjs
+        run: |
+          set -euo pipefail
+          node --test test/worker.test.mjs test/qa.test.mjs test/preflight.test.mjs > /tmp/unit.log 2>&1 || { tail -100 /tmp/unit.log; exit 1; }
+          tail -8 /tmp/unit.log
       - name: Diagnose Cloudflare resources (read-only)
         if: ${{ inputs.action == 'diagnose' }}
         working-directory: standalone-static-publisher
