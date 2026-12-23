@@ -24,7 +24,6 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SUPABASE_URL: https://hypvkvewzzbwnqoqokdx.supabase.co
       SUPABASE_BUCKET: chatgpt-static-publisher-sites
-      # Include the immutable run ID to avoid overwriting any existing Worker.
       PANEL_NAME: chatgpt-static-publisher-test-panel-${{ github.run_id }}
       CONTENT_NAME: chatgpt-static-publisher-test-content-${{ github.run_id }}
       WRANGLER_SEND_METRICS: "false"
@@ -44,38 +43,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           [[ -n "$CLOUDFLARE_API_TOKEN" ]] || { echo "::error::Missing GitHub secret CLOUDFLARE_API_TOKEN"; exit 1; }
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Missing/invalid GitHub variable or secret CLOUDFLARE_ACCOUNT_ID"; exit 1; }
           [[ -n "$SUPABASE_SERVICE_ROLE_KEY" ]] || { echo "::error::Missing GitHub secret SUPABASE_SERVICE_ROLE_KEY"; exit 1; }
-
           api="https://api.cloudflare.com/client/v4"
           body="$(mktemp)"
           trap 'rm -f "$body"' EXIT
-
-          code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")"
+          code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")"
           if [[ "$code" != "200" ]] || ! jq -e '.success == true' "$body" >/dev/null; then
             echo "::error::Could not read the existing workers.dev subdomain. No subdomain will be created automatically."
             exit 1
           fi
           subdomain="$(jq -r '.result.subdomain // empty' "$body")"
-          [[ -n "$subdomain" ]] || { echo "::error::workers.dev is not enabled for this account; stopping without changing account settings."; exit 1; }
-
-          code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
+          [[ -n "$subdomain" ]] || { echo "::error::workers.dev is not enabled; stopping without changing account settings."; exit 1; }
+          code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
           if [[ "$code" != "200" ]] || ! jq -e '.success == true and (.result | type == "array")' "$body" >/dev/null; then
             echo "::error::Could not list existing Workers; refusing to deploy without collision checks."
             exit 1
           fi
-          if jq -e --arg p "$PANEL_NAME" --arg c "$CONTENT_NAME" \
-            '.result | any(.[]; .id == $p or .id == $c)' "$body" >/dev/null; then
+          if jq -e --arg p "$PANEL_NAME" --arg c "$CONTENT_NAME" '.result | any(.[]; .id == $p or .id == $c)' "$body" >/dev/null; then
             echo "::error::A test Worker with this run's unique target name already exists. Nothing will be overwritten."
             exit 1
           fi
-
           echo "SUBDOMAIN=$subdomain" >> "$GITHUB_ENV"
           echo "Existing workers.dev subdomain confirmed; both unique test Worker names are unused."
 
@@ -87,26 +76,17 @@ jobs:
           api="https://api.cloudflare.com/client/v4"
           panel_host="${PANEL_NAME}.${SUBDOMAIN}.workers.dev"
           widget_name="ChatGPT Static Publisher Test ${GITHUB_RUN_ID}"
-          payload="$(jq -n --arg name "$widget_name" --arg host "$panel_host" \
-            '{name:$name,domains:[$host],mode:"managed"}')"
+          payload="$(jq -n --arg name "$widget_name" --arg host "$panel_host" '{name:$name,domains:[$host],mode:"managed"}')"
           response="$(mktemp)"
           trap 'rm -f "$response"' EXIT
-
-          code="$(curl --silent --show-error --output "$response" --write-out '%{http_code}' \
-            --request POST \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --header "Content-Type: application/json" \
-            --data "$payload" \
-            "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/challenges/widgets")"
+          code="$(curl --silent --show-error --output "$response" --write-out '%{http_code}' --request POST --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --header "Content-Type: application/json" --data "$payload" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/challenges/widgets")"
           if [[ "$code" != "200" ]] || ! jq -e '.success == true' "$response" >/dev/null; then
             echo "::error::Could not create a new Turnstile widget. Existing widgets were not changed."
             exit 1
           fi
-
           site_key="$(jq -r '.result.sitekey // empty' "$response")"
           site_secret="$(jq -r '.result.secret // empty' "$response")"
           [[ -n "$site_key" && -n "$site_secret" ]] || { echo "::error::Cloudflare did not return the new Turnstile credentials."; exit 1; }
-
           echo "::add-mask::$site_secret"
           echo "TURNSTILE_SITE_KEY=$site_key" >> "$GITHUB_ENV"
           echo "TURNSTILE_SECRET=$site_secret" >> "$GITHUB_ENV"
@@ -119,41 +99,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           cat > .wrangler-test-content.toml <<EOF
           name = "$CONTENT_NAME"
           main = "src/worker.mjs"
           compatibility_date = "2026-12-23"
           workers_dev = true
           account_id = "$CLOUDFLARE_ACCOUNT_ID"
-
           [vars]
           CONTENT_ORIGIN = "$CONTENT_ORIGIN"
           SUPABASE_URL = "$SUPABASE_URL"
           SUPABASE_BUCKET = "$SUPABASE_BUCKET"
           EOF
-
           cat > .wrangler-test-panel.toml <<EOF
           name = "$PANEL_NAME"
           main = "src/worker.mjs"
           compatibility_date = "2026-12-23"
           workers_dev = true
           account_id = "$CLOUDFLARE_ACCOUNT_ID"
-
           [vars]
           CONTENT_ORIGIN = "$CONTENT_ORIGIN"
           SUPABASE_URL = "$SUPABASE_URL"
           SUPABASE_BUCKET = "$SUPABASE_BUCKET"
           TURNSTILE_SITE_KEY = "$TURNSTILE_SITE_KEY"
           EOF
-
           npx --yes wrangler@4 deploy --config .wrangler-test-content.toml
           printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY --config .wrangler-test-content.toml
-
           npx --yes wrangler@4 deploy --config .wrangler-test-panel.toml
           printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY --config .wrangler-test-panel.toml
           printf '%s' "$TURNSTILE_SECRET" | npx --yes wrangler@4 secret put TURNSTILE_SECRET --config .wrangler-test-panel.toml
-
           rm -f .wrangler-test-content.toml .wrangler-test-panel.toml
 
       - name: Verify the public panel and content origin
@@ -162,16 +135,32 @@ jobs:
           set -euo pipefail
           config="$(mktemp)"
           page="$(mktemp)"
-          trap 'rm -f "$config" "$page"' EXIT
+          probe="$(mktemp)"
+          trap 'rm -f "$config" "$page" "$probe"' EXIT
 
-          curl --fail --silent --show-error "$PANEL_ORIGIN/" --output "$page"
-          curl --fail --silent --show-error "$PANEL_ORIGIN/api/config" --output "$config"
-          jq -e --arg key "$TURNSTILE_SITE_KEY" --arg origin "$CONTENT_ORIGIN" \
-            '.turnstileSiteKey == $key and .contentOrigin == $origin' "$config" >/dev/null
+          # Workers.dev routing can lag behind a successful deploy. Retry and
+          # report the exact endpoint/status rather than failing on first 404.
+          panel_ok=false
+          for attempt in $(seq 1 12); do
+            page_status="$(curl --silent --show-error --output "$page" --write-out '%{http_code}' "$PANEL_ORIGIN/" || true)"
+            config_status="$(curl --silent --show-error --output "$config" --write-out '%{http_code}' "$PANEL_ORIGIN/api/config" || true)"
+            if [[ "$page_status" == "200" && "$config_status" == "200" ]] && jq -e --arg key "$TURNSTILE_SITE_KEY" --arg origin "$CONTENT_ORIGIN" '.turnstileSiteKey == $key and .contentOrigin == $origin' "$config" >/dev/null; then
+              panel_ok=true
+              break
+            fi
+            echo "Panel propagation attempt $attempt/12: /=$page_status, /api/config=$config_status"
+            sleep 5
+          done
+          [[ "$panel_ok" == "true" ]] || { echo "::error::Panel did not become ready; last HTTP statuses: /=$page_status, /api/config=$config_status"; exit 1; }
 
-          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-            "$CONTENT_ORIGIN/__publisher_probe_not_found__")"
-          [[ "$status" == "404" ]] || { echo "::error::Content Worker did not return the expected 404 probe response (HTTP $status)."; exit 1; }
+          content_ok=false
+          for attempt in $(seq 1 12); do
+            status="$(curl --silent --show-error --output "$probe" --write-out '%{http_code}' "$CONTENT_ORIGIN/__publisher_probe_not_found__" || true)"
+            if [[ "$status" == "404" ]]; then content_ok=true; break; fi
+            echo "Content propagation attempt $attempt/12: HTTP $status"
+            sleep 5
+          done
+          [[ "$content_ok" == "true" ]] || { echo "::error::Content Worker did not return expected 404 after retries; last HTTP status: $status"; exit 1; }
 
           {
             echo "## ChatGPT Static Publisher test deployment"
@@ -182,5 +171,4 @@ jobs:
             echo
             echo "Open the panel, paste one complete HTML document, complete the Turnstile check, and press Publish."
           } >> "$GITHUB_STEP_SUMMARY"
-
           echo "TEST DEPLOYMENT READY: $PANEL_ORIGIN"
