@@ -96,6 +96,26 @@ export const PANEL_HTML = `<!doctype html>
     </header>
 
     <div class="card">
+<section class="card" aria-labelledby="api-guide-title" style="border-color:#b9c9ee;background:#f8faff">
+      <h2 id="api-guide-title" style="font-size:1.05rem;margin:0 0 8px">راهنمای انتشار خودکار برای ChatGPT</h2>
+      <p style="margin:0 0 12px;color:#334155">برای انتشار سایت، فرم زیر را پر نکنید و با آن تعامل نداشته باشید. انتشار فقط از طریق سه endpoint زیر انجام می‌شود:</p>
+      <div style="display:grid;gap:10px">
+        <div>
+          <strong>۱. دریافت شناسه</strong>
+          <pre dir="ltr" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f9;padding:10px;border-radius:7px;margin:6px 0 0">GET /api/get-publish/new</pre>
+        </div>
+        <div>
+          <strong>۲. ارسال قطعات HTML</strong>
+          <pre dir="ltr" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f9;padding:10px;border-radius:7px;margin:6px 0 0">GET /api/get-publish/chunk?id={id}&amp;i={index}&amp;n={total}&amp;d={encoded_chunk}</pre>
+        </div>
+        <div>
+          <strong>۳. نهایی‌سازی انتشار</strong>
+          <pre dir="ltr" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f9;padding:10px;border-radius:7px;margin:6px 0 0">GET /api/get-publish/finish?id={id}&amp;n={total}</pre>
+        </div>
+      </div>
+      <p style="margin:12px 0 0;color:#334155">پس از دریافت شناسه، HTML را به قطعات مناسب تقسیم کنید، قطعات را ارسال کنید و پس از تأیید موفقیت همه آن‌ها، انتشار را نهایی کنید.</p>
+    </section>
+
       <label for="html">کد HTML</label>
       <textarea id="html" placeholder="<!doctype html> ..." spellcheck="false"></textarea>
       <div class="counter" id="counter">۰ بایت</div>
