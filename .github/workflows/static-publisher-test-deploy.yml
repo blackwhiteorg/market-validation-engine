@@ -1,0 +1,185 @@
+name: One-time deploy ChatGPT Static Publisher
+on:
+  push:
+    branches:
+      - deploy/chatgpt-static-publisher-test-20261223
+    paths:
+      - "standalone-static-publisher/**"
+      - ".github/workflows/static-publisher-test-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatgpt-static-publisher-one-time-test
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: \${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: https://hypvkvewzzbwnqoqokdx.supabase.co
+      SUPABASE_BUCKET: chatgpt-static-publisher-sites
+      PANEL_NAME: chatgpt-static-publisher-test-panel
+      CONTENT_NAME: chatgpt-static-publisher-test-content
+      WRANGLER_SEND_METRICS: "false"
+
+    steps:
+      - name: Checkout isolated deploy branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: deploy/chatgpt-static-publisher-test-20261223
+
+      - name: Run project tests
+        working-directory: standalone-static-publisher
+        run: npm test
+
+      - name: Validate credentials and confirm no name collisions
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          [[ -n "$CLOUDFLARE_API_TOKEN" ]] || { echo "::error::Missing GitHub secret CLOUDFLARE_API_TOKEN"; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Missing/invalid GitHub variable or secret CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          [[ -n "$SUPABASE_SERVICE_ROLE_KEY" ]] || { echo "::error::Missing GitHub secret SUPABASE_SERVICE_ROLE_KEY"; exit 1; }
+
+          api="https://api.cloudflare.com/client/v4"
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+
+          code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")"
+          if [[ "$code" != "200" ]] || ! jq -e '.success == true' "$body" >/dev/null; then
+            echo "::error::Could not read the existing workers.dev subdomain. No subdomain will be created automatically."
+            exit 1
+          fi
+          subdomain="$(jq -r '.result.subdomain // empty' "$body")"
+          [[ -n "$subdomain" ]] || { echo "::error::workers.dev is not enabled for this account; stopping without changing account settings."; exit 1; }
+
+          code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
+          if [[ "$code" != "200" ]] || ! jq -e '.success == true and (.result | type == "array")' "$body" >/dev/null; then
+            echo "::error::Could not list existing Workers; refusing to deploy without collision checks."
+            exit 1
+          fi
+          if jq -e --arg p "$PANEL_NAME" --arg c "$CONTENT_NAME" \
+            '.result | any(.[]; .id == $p or .id == $c)' "$body" >/dev/null; then
+            echo "::error::A test Worker with the target name already exists. Nothing will be overwritten."
+            exit 1
+          fi
+
+          echo "SUBDOMAIN=$subdomain" >> "$GITHUB_ENV"
+          echo "Existing workers.dev subdomain confirmed; both test Worker names are unused."
+
+      - name: Create a new, isolated Turnstile widget
+        id: turnstile
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4"
+          panel_host="\${PANEL_NAME}.\${SUBDOMAIN}.workers.dev"
+          widget_name="ChatGPT Static Publisher Test \${GITHUB_RUN_ID}"
+          payload="$(jq -n --arg name "$widget_name" --arg host "$panel_host" \
+            '{name:$name,domains:[$host],mode:"managed"}')"
+          response="$(mktemp)"
+          trap 'rm -f "$response"' EXIT
+
+          code="$(curl --silent --show-error --output "$response" --write-out '%{http_code}' \
+            --request POST \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data "$payload" \
+            "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/challenges/widgets")"
+          if [[ "$code" != "200" ]] || ! jq -e '.success == true' "$response" >/dev/null; then
+            echo "::error::Could not create a new Turnstile widget. Existing widgets were not changed."
+            exit 1
+          fi
+
+          site_key="$(jq -r '.result.sitekey // empty' "$response")"
+          site_secret="$(jq -r '.result.secret // empty' "$response")"
+          [[ -n "$site_key" && -n "$site_secret" ]] || { echo "::error::Cloudflare did not return the new Turnstile credentials."; exit 1; }
+
+          echo "::add-mask::$site_secret"
+          echo "TURNSTILE_SITE_KEY=$site_key" >> "$GITHUB_ENV"
+          echo "TURNSTILE_SECRET=$site_secret" >> "$GITHUB_ENV"
+          echo "PANEL_ORIGIN=https://\${panel_host}" >> "$GITHUB_ENV"
+          echo "CONTENT_ORIGIN=https://\${CONTENT_NAME}.\${SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "A new Turnstile widget was created; no existing widget was rotated or edited."
+
+      - name: Deploy separate content and panel Workers
+        working-directory: standalone-static-publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cat > .wrangler-test-content.toml <<EOF
+          name = "$CONTENT_NAME"
+          main = "src/worker.mjs"
+          compatibility_date = "2026-12-23"
+          workers_dev = true
+          account_id = "$CLOUDFLARE_ACCOUNT_ID"
+
+          [vars]
+          CONTENT_ORIGIN = "$CONTENT_ORIGIN"
+          SUPABASE_URL = "$SUPABASE_URL"
+          SUPABASE_BUCKET = "$SUPABASE_BUCKET"
+          EOF
+
+          cat > .wrangler-test-panel.toml <<EOF
+          name = "$PANEL_NAME"
+          main = "src/worker.mjs"
+          compatibility_date = "2026-12-23"
+          workers_dev = true
+          account_id = "$CLOUDFLARE_ACCOUNT_ID"
+
+          [vars]
+          CONTENT_ORIGIN = "$CONTENT_ORIGIN"
+          SUPABASE_URL = "$SUPABASE_URL"
+          SUPABASE_BUCKET = "$SUPABASE_BUCKET"
+          TURNSTILE_SITE_KEY = "$TURNSTILE_SITE_KEY"
+          EOF
+
+          npx --yes wrangler@4 deploy --config .wrangler-test-content.toml
+          printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY --config .wrangler-test-content.toml
+
+          npx --yes wrangler@4 deploy --config .wrangler-test-panel.toml
+          printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY --config .wrangler-test-panel.toml
+          printf '%s' "$TURNSTILE_SECRET" | npx --yes wrangler@4 secret put TURNSTILE_SECRET --config .wrangler-test-panel.toml
+
+          rm -f .wrangler-test-content.toml .wrangler-test-panel.toml
+
+      - name: Verify the public panel and content origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          config="$(mktemp)"
+          page="$(mktemp)"
+          trap 'rm -f "$config" "$page"' EXIT
+
+          curl --fail --silent --show-error "$PANEL_ORIGIN/" --output "$page"
+          curl --fail --silent --show-error "$PANEL_ORIGIN/api/config" --output "$config"
+          jq -e --arg key "$TURNSTILE_SITE_KEY" --arg origin "$CONTENT_ORIGIN" \
+            '.turnstileSiteKey == $key and .contentOrigin == $origin' "$config" >/dev/null
+
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            "$CONTENT_ORIGIN/__publisher_probe_not_found__")"
+          [[ "$status" == "404" ]] || { echo "::error::Content Worker did not return the expected 404 probe response (HTTP $status)."; exit 1; }
+
+          {
+            echo "## ChatGPT Static Publisher test deployment"
+            echo
+            echo "- Panel: $PANEL_ORIGIN"
+            echo "- Content origin: $CONTENT_ORIGIN"
+            echo "- Supabase bucket: $SUPABASE_BUCKET (private)"
+            echo
+            echo "Open the panel, paste one complete HTML document, complete the Turnstile check, and press Publish."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "TEST DEPLOYMENT READY: $PANEL_ORIGIN"
