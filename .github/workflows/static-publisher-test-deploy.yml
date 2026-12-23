@@ -173,3 +173,54 @@ jobs:
             echo "Open the panel, paste one complete HTML document, complete the Turnstile check, and press Publish."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "TEST DEPLOYMENT READY: $PANEL_ORIGIN"
+
+      - name: Live GET chunk publishing end-to-end test
+        shell: bash
+        env:
+          PANEL_ORIGIN: ${{ env.PANEL_ORIGIN }}
+          CONTENT_ORIGIN: ${{ env.CONTENT_ORIGIN }}
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("$root")
+          html = (
+              '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">'
+              '<title>آزمایش انتشار GET</title></head><body><h1>انتشار آزمایشی موفق</h1><p>'
+              + ('این یک متن آزمایشی فارسی برای بررسی ارسال قطعه‌ای HTML است؛ نمادها: & ? # 😀. ' * 45)
+              + '</p></body></html>'
+          )
+          (root / "original.html").write_text(html, encoding="utf-8")
+          for i in range(0, len(html), 500):
+              (root / f"chunk-{i//500:04d}.txt").write_text(html[i:i+500], encoding="utf-8")
+          PY
+          new_response="$(curl --fail-with-body --silent --show-error "$PANEL_ORIGIN/api/get-publish/new")"
+          id="$(jq -er '.id | select(test("^[a-f0-9]{32}$"))' <<< "$new_response")"
+          mapfile -t chunks < <(find "$root" -maxdepth 1 -name 'chunk-*.txt' -type f | sort)
+          total="${#chunks[@]}"
+          [[ "$total" -ge 2 && "$total" -le 600 ]]
+          for i in "${!chunks[@]}"; do
+            response="$(curl --fail-with-body --silent --show-error --get \
+              "$PANEL_ORIGIN/api/get-publish/chunk" \
+              --data-urlencode "id=$id" --data-urlencode "i=$i" \
+              --data-urlencode "n=$total" --data-urlencode "d@${chunks[$i]}")"
+            jq -e --argjson index "$i" '.ok == true and .index == $index' <<< "$response" >/dev/null
+          done
+          finish="$(curl --fail-with-body --silent --show-error --get \
+            "$PANEL_ORIGIN/api/get-publish/finish" \
+            --data-urlencode "id=$id" --data-urlencode "n=$total")"
+          published_url="$(jq -er '.url' <<< "$finish")"
+          [[ "$published_url" == "$CONTENT_ORIGIN/$id" ]]
+          curl --fail-with-body --silent --show-error "$published_url" -o "$root/published.html"
+          cmp "$root/original.html" "$root/published.html"
+          {
+            echo "## Live GET chunk publishing test: PASS"
+            echo
+            echo "- Upload ID: `$id`"
+            echo "- Chunks uploaded with GET: `$total`"
+            echo "- Public URL: $published_url"
+            echo "- Final HTML matches the original byte-for-byte."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "LIVE GET PUBLISH SUCCESS: $published_url"
