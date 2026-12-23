@@ -121,6 +121,7 @@ jobs:
           SUPABASE_URL = "$SUPABASE_URL"
           SUPABASE_BUCKET = "$SUPABASE_BUCKET"
           TURNSTILE_SITE_KEY = "$TURNSTILE_SITE_KEY"
+          GET_PUBLISH_ENABLED = "true"
           EOF
           npx --yes wrangler@4 deploy --config .wrangler-test-content.toml
           printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | npx --yes wrangler@4 secret put SUPABASE_SERVICE_ROLE_KEY --config .wrangler-test-content.toml
