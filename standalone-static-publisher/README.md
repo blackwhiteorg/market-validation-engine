@@ -11,9 +11,11 @@
 ## وضعیت
 
 - انتقال کد Worker به Supabase Storage REST انجام شده و تست‌های محلی با mock پاس می‌شوند.
-- **Supabase Storage در محیط واقعی هنوز آماده نیست (`blocked`):** در این محیط دسترسی/credential واقعی Supabase وجود ندارد؛ بنابراین وجود/نبودن Bucket، سهمیه رایگان، خصوصی‌بودن و تنظیمات آن بررسی نشده و هیچ Bucket یا Secret واقعی ساخته/تغییر داده نشده است.
-- هیچ Worker، DNS، دامنه، Secret یا Deploy واقعی در این مرحله ساخته یا تغییر نکرده است.
-- همه تست‌ها بدون هیچ Cloudflare/Supabase credential و با mock اجرا می‌شوند.
+- Bucket خصوصی اختصاصی در Supabase ساخته و از طریق SELECT تأیید شده است.
+- اجرای زنده GitHub Actions شماره ۶، دو Worker آزمایشی مستقل و یک Turnstile جدید ساخت و Secretهای Supabase را روی Workerها ثبت کرد.
+- مرحله Deploy هر دو Worker موفق بود؛ مرحله بررسی عمومی بلافاصله پس از Deploy با HTTP 404 شکست خورد. علت دقیق هنوز مشخص نشده و انتشار واقعی یک سایت HTML هنوز آزمایش نشده است.
+- این منابع آزمایشی روی شاخه مجزای تست ساخته شده‌اند؛ هیچ Worker قبلی، دامنه/DNS قبلی، Worker اصلی یا شاخه‌های `main` و `gh-pages` تغییر نکرده‌اند.
+- تست‌های خودکار با mock اجرا می‌شوند و به‌تنهایی صحت اتصال زنده Storage را ثابت نمی‌کنند.
 
 ## ساختار
 
@@ -70,7 +72,7 @@ Worker بر اساس `Host` درخواست تصمیم می‌گیرد:
 ### محافظت در برابر سوءاستفاده
 
 - **بدون CORS برای `/api/publish`**: پاسخ هیچ هدر `Access-Control-Allow-Origin` ندارد؛ صفحه از Origin دیگری نمی‌تواند این API را فراخوانی کند.
-- **Fail closed**: اگر نه `TURNSTILE_SECRET` و نه `PUBLISH_TOKEN` تنظیم شده باشد، انتشار با `503 publishing_disabled` رد می‌شود. سرویس هیچ endpoint نوشتن ناشناس بدون کنترل ندارد.
+- **Fail closed**: اگر نه `TURNSTILE_SECRET` و نه `PUBLISH_TOKEN` تنظیم نشده باشد، انتشار با `503 publishing_disabled` رد می‌شود. سرویس هیچ endpoint نوشتن ناشناس بدون کنترل ندارد.
 - **Turnstile یا Token**: در محیط واقعی Turnstile استفاده می‌شود (`TURNSTILE_SECRET` + `TURNSTILE_SITE_KEY`). برای محیط محلی/اپراتور می‌توان از `PUBLISH_TOKEN` و هدر `X-Publish-Token` استفاده کرد. شکست شبکه یا timeout در بررسی Turnstile هم fail closed است.
 - **محدودیت نرخ**: محدودیت درون‌حافظه‌ای بر اساس IP (`CF-Connecting-IP`) با پیش‌فرض ۱۰ انتشار در ۱۰ دقیقه. این محدودیت به‌ازای هر isolate است و باید در محیط واقعی با Cloudflare Rate Limiting/WAF کنار آن پشتیبانی شود.
 - **محدودیت حجم**: حداکثر HTML برابر `512 KiB` و حداکثر بدنه درخواست برابر `528 KiB`؛ هم هدر `Content-Length` و هم در حین خواندن stream چک می‌شود. timeout خواندن بدنه ۱۵ ثانیه است.
