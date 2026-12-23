@@ -7,6 +7,7 @@ import {
   generateSlug,
   isValidSlug,
   LIMITS,
+  GET_PUBLISH_LIMITS,
 } from '../src/worker.mjs';
 
 const PANEL = 'https://panel.example';
@@ -47,6 +48,11 @@ class MockSupabaseStorage {
     let rest = url.slice(prefix.length);
     const authenticated = rest.startsWith('authenticated/');
     if (authenticated) rest = rest.slice('authenticated/'.length);
+    if (method === 'DELETE' && rest === this.bucket) {
+      const payload = typeof init.body === 'string' ? JSON.parse(init.body) : {};
+      for (const item of payload.prefixes || []) this.objects.delete(item);
+      return Response.json({ message: 'deleted' }, { status: 200 });
+    }
     const bucketPrefix = `${this.bucket}/`;
     if (!rest.startsWith(bucketPrefix)) {
       return Response.json({ statusCode: '404', error: 'Bucket not found' }, { status: 400 });
@@ -575,4 +581,91 @@ test('generateSlug produces unguessable lowercase slugs and contentHeaders build
   assert.equal(h.ETag, '"etag-1"');
   assert.match(h['Content-Security-Policy'], /^sandbox /);
   assert.equal('Set-Cookie' in h, false);
+});
+
+
+function getPublishRequest(path, params = {}, ip = '203.0.113.70') {
+  const url = new URL(`${PANEL}${path}`);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
+  return new Request(url, { method: 'GET', headers: { 'CF-Connecting-IP': ip } });
+}
+
+test('GET chunk publishing stores UTF-8 chunks and serves exact published HTML', async () => {
+  const env = makeEnv({ GET_PUBLISH_ENABLED: 'true' });
+  const handle = mkHandler(env);
+  const created = await handle(getPublishRequest('/api/get-publish/new'), env);
+  assert.equal(created.status, 200);
+  const session = await created.json();
+  assert.equal(session.ok, true);
+  assert.match(session.id, /^[a-f0-9]{32}$/);
+  assert.equal(session.chunkMaxChars, GET_PUBLISH_LIMITS.MAX_CHUNK_CHARS);
+
+  const chars = Array.from(SAMPLE_HTML);
+  const chunks = [];
+  for (let i = 0; i < chars.length; i += session.chunkMaxChars) {
+    chunks.push(chars.slice(i, i + session.chunkMaxChars).join(''));
+  }
+  for (let i = 0; i < chunks.length; i++) {
+    const saved = await handle(getPublishRequest('/api/get-publish/chunk', {
+      id: session.id, i, n: chunks.length, d: chunks[i],
+    }), env);
+    assert.equal(saved.status, 200);
+    assert.equal((await saved.json()).ok, true);
+  }
+  const finished = await handle(getPublishRequest('/api/get-publish/finish', {
+    id: session.id, n: chunks.length,
+  }), env);
+  assert.equal(finished.status, 201);
+  const published = await finished.json();
+  assert.equal(published.url, `${CONTENT}/${session.id}`);
+  assert.equal(published.bytes, new TextEncoder().encode(SAMPLE_HTML).byteLength);
+  const served = await handle(contentRequest(`/${session.id}`), env);
+  assert.equal(served.status, 200);
+  assert.equal(await served.text(), SAMPLE_HTML);
+  for (let i = 0; i < chunks.length; i++) {
+    assert.equal(env.__supa.objects.has(`staging/${session.id}/${String(i).padStart(4, '0')}.part`), false);
+  }
+  const repeated = await handle(getPublishRequest('/api/get-publish/finish', {
+    id: session.id, n: chunks.length,
+  }), env);
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).alreadyPublished, true);
+});
+
+test('GET chunk publishing rejects missing, conflicting, malformed and oversized input', async () => {
+  const env = makeEnv({ GET_PUBLISH_ENABLED: 'true' });
+  const handle = mkHandler(env);
+  const id = 'a'.repeat(32);
+  const missing = await handle(getPublishRequest('/api/get-publish/finish', { id, n: 1 }), env);
+  assert.equal(missing.status, 409);
+  assert.equal((await missing.json()).missingIndex, 0);
+  const invalid = await handle(getPublishRequest('/api/get-publish/chunk', {
+    id: 'bad-id', i: 0, n: 1, d: SAMPLE_HTML,
+  }), env);
+  assert.equal(invalid.status, 400);
+  const first = await handle(getPublishRequest('/api/get-publish/chunk', {
+    id, i: 0, n: 1, d: SAMPLE_HTML,
+  }), env);
+  assert.equal(first.status, 200);
+  const conflict = await handle(getPublishRequest('/api/get-publish/chunk', {
+    id, i: 0, n: 1, d: '<html>different</html>',
+  }), env);
+  assert.equal(conflict.status, 409);
+  const tooMany = await handle(getPublishRequest('/api/get-publish/finish', {
+    id, n: GET_PUBLISH_LIMITS.MAX_CHUNKS + 1,
+  }), env);
+  assert.equal(tooMany.status, 400);
+});
+
+test('GET publishing is disabled by default and rejects non-GET methods', async () => {
+  const disabled = makeEnv();
+  const disabledHandle = mkHandler(disabled);
+  const hidden = await disabledHandle(getPublishRequest('/api/get-publish/new'), disabled);
+  assert.equal(hidden.status, 404);
+  const enabled = makeEnv({ GET_PUBLISH_ENABLED: 'true' });
+  const enabledHandle = mkHandler(enabled);
+  const wrongMethod = await enabledHandle(new Request(`${PANEL}/api/get-publish/new`, {
+    method: 'POST',
+  }), enabled);
+  assert.equal(wrongMethod.status, 405);
 });
