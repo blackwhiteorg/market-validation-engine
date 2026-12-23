@@ -116,6 +116,3 @@ Worker بر اساس `Host` درخواست تصمیم می‌گیرد:
 | `GET/HEAD` | `/<slug>` روی Origin محتوا | سرو دقیق HTML ذخیره‌شده |
 
 کدهای خطا: `400` ورودی نامعتبر (`invalid_json`, `invalid_html`, `empty_html`, `invalid_slug`, `unsupported_format`)، `401 unauthorized`، `403 turnstile_failed`، `405 method_not_allowed`، `408 request_timeout`، `409 slug_taken`، `413 request_too_large`/`html_too_large`، `415 unsupported_media_type`، `429 rate_limited`، `503 publishing_disabled`/`content_origin_not_configured`/`slug_generation_failed`/`storage_unavailable`/`storage_not_configured`.
-
-
-<!-- One-time GitHub Actions deployment retry trigger. -->
