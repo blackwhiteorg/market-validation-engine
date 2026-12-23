@@ -1,4 +1,4 @@
-name: One-time deploy ChatGPT Static Publisher
+name: One-time deploy ChatGPT Static Publisher # retry after credentials setup
 on:
   push:
     branches:
