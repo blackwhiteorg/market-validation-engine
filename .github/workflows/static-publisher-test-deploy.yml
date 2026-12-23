@@ -24,8 +24,9 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SUPABASE_URL: https://hypvkvewzzbwnqoqokdx.supabase.co
       SUPABASE_BUCKET: chatgpt-static-publisher-sites
-      PANEL_NAME: chatgpt-static-publisher-test-panel
-      CONTENT_NAME: chatgpt-static-publisher-test-content
+      # Include the immutable run ID to avoid overwriting any existing Worker.
+      PANEL_NAME: chatgpt-static-publisher-test-panel-${{ github.run_id }}
+      CONTENT_NAME: chatgpt-static-publisher-test-content-${{ github.run_id }}
       WRANGLER_SEND_METRICS: "false"
 
     steps:
@@ -71,12 +72,12 @@ jobs:
           fi
           if jq -e --arg p "$PANEL_NAME" --arg c "$CONTENT_NAME" \
             '.result | any(.[]; .id == $p or .id == $c)' "$body" >/dev/null; then
-            echo "::error::A test Worker with the target name already exists. Nothing will be overwritten."
+            echo "::error::A test Worker with this run's unique target name already exists. Nothing will be overwritten."
             exit 1
           fi
 
           echo "SUBDOMAIN=$subdomain" >> "$GITHUB_ENV"
-          echo "Existing workers.dev subdomain confirmed; both test Worker names are unused."
+          echo "Existing workers.dev subdomain confirmed; both unique test Worker names are unused."
 
       - name: Create a new, isolated Turnstile widget
         id: turnstile
