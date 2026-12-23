@@ -684,8 +684,10 @@ async function handleContent(request, env, url, fetchImpl) {
 }
 
 async function handlePanel(request, env, url, deps) {
-  const { fetchImpl, storageFetchImpl, cryptoImpl, now, rateLimiter, inflight, contentOrigin } =
-    deps;
+  const {
+    fetchImpl, storageFetchImpl, cryptoImpl, now, rateLimiter, inflight, contentOrigin,
+    getNewLimiter, getChunkLimiter, getFinishLimiter,
+  } = deps;
   const path = url.pathname;
 
   if (request.method === 'GET' && (path === '/' || path === '/index.html')) {
