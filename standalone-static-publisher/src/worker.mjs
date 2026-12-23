@@ -23,6 +23,15 @@ export const LIMITS = {
   RATE_LIMIT_WINDOW_MS: 10 * 60 * 1000,
 };
 
+export const GET_PUBLISH_LIMITS = Object.freeze({
+  MAX_CHUNK_CHARS: 1000,
+  MAX_CHUNKS: 600,
+  NEW_MAX: 10,
+  CHUNK_MAX: 600,
+  FINISH_MAX: 10,
+  WINDOW_MS: 10 * 60 * 1000,
+});
+
 export const DEFAULT_STORAGE_BUCKET = 'chatgpt-static-publisher-sites';
 const BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
@@ -153,6 +162,37 @@ async function storagePut(fetchImpl, config, objectKey, bytes, cacheControl) {
   throw new Error(`storage_put_${res.status}`);
 }
 
+async function storagePutRaw(fetchImpl, config, objectKey, bytes) {
+  const res = await storageFetch(fetchImpl, storageObjectPath(config, objectKey), {
+    method: 'POST',
+    headers: storageHeaders(config, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      'x-upsert': 'false',
+    }),
+    body: bytes,
+  });
+  if (res.ok) return { ok: true, duplicate: false };
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (isDuplicateUpload(res, data)) return { ok: false, duplicate: true };
+  throw new Error(`storage_put_raw_${res.status}`);
+}
+
+async function storageRemove(fetchImpl, config, paths) {
+  if (!paths.length) return true;
+  const res = await storageFetch(
+    fetchImpl,
+    `${config.url}/storage/v1/object/${config.bucket}`,
+    {
+      method: 'DELETE',
+      headers: storageHeaders(config, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ prefixes: paths }),
+    },
+  );
+  return res.ok;
+}
+
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/;
 const SLUG_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
 const SLUG_LENGTH = 12;
@@ -170,6 +210,178 @@ export function generateSlug(cryptoImpl = crypto) {
   let out = '';
   for (const b of bytes) out += SLUG_ALPHABET[b % SLUG_ALPHABET.length];
   return out;
+}
+
+function generateGetUploadId(cryptoImpl = crypto) {
+  const bytes = new Uint8Array(16);
+  cryptoImpl.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function getPublishJson(status, body, extraHeaders = {}) {
+  return json(status, body, {
+    'Cache-Control': 'no-store, private, max-age=0',
+    'X-Robots-Tag': 'noindex, nofollow, noarchive',
+    'Referrer-Policy': 'no-referrer',
+    ...extraHeaders,
+  });
+}
+
+function parseGetUpload(url) {
+  const id = url.searchParams.get('id') || '';
+  const total = Number(url.searchParams.get('n'));
+  if (!/^[a-f0-9]{32}$/.test(id)) return { ok: false, error: 'invalid_upload_id' };
+  if (!Number.isSafeInteger(total) || total < 1 || total > GET_PUBLISH_LIMITS.MAX_CHUNKS) {
+    return { ok: false, error: 'invalid_chunk_count' };
+  }
+  return { ok: true, id, total };
+}
+
+async function handleGetPublish(request, env, url, deps) {
+  const {
+    storageFetchImpl, cryptoImpl, getNewLimiter, getChunkLimiter,
+    getFinishLimiter, contentOrigin,
+  } = deps;
+  const storage = getStorageConfig(env);
+  if (!storage) return getPublishJson(503, { ok: false, error: 'storage_not_configured' });
+  if (!contentOrigin || !/^https:\/\//i.test(contentOrigin)) {
+    return getPublishJson(503, { ok: false, error: 'content_origin_not_configured' });
+  }
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+
+  if (url.pathname === '/api/get-publish/new') {
+    if (!getNewLimiter(ip)) {
+      return getPublishJson(429, { ok: false, error: 'rate_limited' }, {
+        'Retry-After': String(Math.ceil(GET_PUBLISH_LIMITS.WINDOW_MS / 1000)),
+      });
+    }
+    return getPublishJson(200, {
+      ok: true,
+      id: generateGetUploadId(cryptoImpl),
+      chunkMaxChars: GET_PUBLISH_LIMITS.MAX_CHUNK_CHARS,
+      maxChunks: GET_PUBLISH_LIMITS.MAX_CHUNKS,
+      encoding: 'UTF-8; URL-encode each text chunk in query parameter d',
+      endpoints: {
+        chunk: '/api/get-publish/chunk?id={id}&i={index}&n={total}&d={encoded_chunk}',
+        finish: '/api/get-publish/finish?id={id}&n={total}',
+      },
+    });
+  }
+
+  if (url.pathname === '/api/get-publish/chunk') {
+    if (!getChunkLimiter(ip)) {
+      return getPublishJson(429, { ok: false, error: 'rate_limited' }, {
+        'Retry-After': String(Math.ceil(GET_PUBLISH_LIMITS.WINDOW_MS / 1000)),
+      });
+    }
+    const parsed = parseGetUpload(url);
+    if (!parsed.ok) return getPublishJson(400, { ok: false, error: parsed.error });
+    const index = Number(url.searchParams.get('i'));
+    const chunk = url.searchParams.get('d');
+    if (!Number.isSafeInteger(index) || index < 0 || index >= parsed.total) {
+      return getPublishJson(400, { ok: false, error: 'invalid_chunk_index' });
+    }
+    if (typeof chunk !== 'string' || chunk.length === 0 ||
+        Array.from(chunk).length > GET_PUBLISH_LIMITS.MAX_CHUNK_CHARS ||
+        chunk.includes('\u0000')) {
+      return getPublishJson(400, { ok: false, error: 'invalid_chunk_data' });
+    }
+    const bytes = new TextEncoder().encode(chunk);
+    if (bytes.byteLength > GET_PUBLISH_LIMITS.MAX_CHUNK_CHARS * 4) {
+      return getPublishJson(413, { ok: false, error: 'chunk_too_large' });
+    }
+    const objectKey = `staging/${parsed.id}/${String(index).padStart(4, '0')}.part`;
+    try {
+      const put = await storagePutRaw(storageFetchImpl, storage, objectKey, bytes);
+      if (put.duplicate) {
+        const existing = await storageGet(storageFetchImpl, storage, objectKey);
+        if (!existing) return getPublishJson(503, { ok: false, error: 'storage_unavailable' });
+        const oldBytes = new Uint8Array(await new Response(existing.body).arrayBuffer());
+        const identical = oldBytes.byteLength === bytes.byteLength &&
+          oldBytes.every((value, offset) => value === bytes[offset]);
+        if (!identical) return getPublishJson(409, { ok: false, error: 'chunk_conflict', index });
+        return getPublishJson(200, { ok: true, index, duplicate: true });
+      }
+      return getPublishJson(200, { ok: true, index, duplicate: false });
+    } catch {
+      return getPublishJson(503, { ok: false, error: 'storage_unavailable' });
+    }
+  }
+
+  if (url.pathname === '/api/get-publish/finish') {
+    if (!getFinishLimiter(ip)) {
+      return getPublishJson(429, { ok: false, error: 'rate_limited' }, {
+        'Retry-After': String(Math.ceil(GET_PUBLISH_LIMITS.WINDOW_MS / 1000)),
+      });
+    }
+    const parsed = parseGetUpload(url);
+    if (!parsed.ok) return getPublishJson(400, { ok: false, error: parsed.error });
+    const slug = parsed.id;
+    const finalKey = `sites/${slug}.html`;
+    try {
+      const alreadyPublished = await storageHead(storageFetchImpl, storage, finalKey);
+      if (alreadyPublished.exists) {
+        return getPublishJson(200, {
+          ok: true, slug, url: `${contentOrigin}/${slug}`, alreadyPublished: true,
+        });
+      }
+    } catch {
+      return getPublishJson(503, { ok: false, error: 'storage_unavailable' });
+    }
+
+    const chunks = [];
+    const stagingPaths = [];
+    let totalBytes = 0;
+    for (let index = 0; index < parsed.total; index++) {
+      const key = `staging/${parsed.id}/${String(index).padStart(4, '0')}.part`;
+      let object;
+      try { object = await storageGet(storageFetchImpl, storage, key); }
+      catch { return getPublishJson(503, { ok: false, error: 'storage_unavailable' }); }
+      if (!object) {
+        return getPublishJson(409, { ok: false, error: 'missing_chunk', missingIndex: index });
+      }
+      const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
+      if (!bytes.byteLength || bytes.byteLength > GET_PUBLISH_LIMITS.MAX_CHUNK_CHARS * 4) {
+        return getPublishJson(400, { ok: false, error: 'invalid_stored_chunk', index });
+      }
+      totalBytes += bytes.byteLength;
+      if (totalBytes > LIMITS.MAX_HTML_BYTES) {
+        return getPublishJson(413, { ok: false, error: 'html_too_large' });
+      }
+      chunks.push(bytes);
+      stagingPaths.push(key);
+    }
+
+    const joined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.byteLength; }
+    let html;
+    try { html = new TextDecoder('utf-8', { fatal: true }).decode(joined); }
+    catch { return getPublishJson(400, { ok: false, error: 'invalid_utf8' }); }
+    const validation = validateHtml(html);
+    if (!validation.ok) {
+      return getPublishJson(validation.code === 'html_too_large' ? 413 : 400, {
+        ok: false, error: validation.code,
+      });
+    }
+
+    try {
+      const put = await storagePut(
+        storageFetchImpl, storage, finalKey, validation.bytes, 'public, max-age=300',
+      );
+      if (put.duplicate) {
+        const exists = await storageHead(storageFetchImpl, storage, finalKey);
+        if (!exists.exists) return getPublishJson(503, { ok: false, error: 'storage_unavailable' });
+      }
+    } catch {
+      return getPublishJson(503, { ok: false, error: 'storage_unavailable' });
+    }
+    try { await storageRemove(storageFetchImpl, storage, stagingPaths); } catch {}
+    return getPublishJson(201, {
+      ok: true, slug, url: `${contentOrigin}/${slug}`, bytes: totalBytes,
+    });
+  }
+  return getPublishJson(404, { ok: false, error: 'not_found' });
 }
 
 function json(status, body, extraHeaders = {}) {
@@ -383,6 +595,15 @@ export function createHandler({
   // Keys currently being written by this isolate; guards concurrent requests
   // with the same slug between the head check and the put.
   const inflight = new Set();
+  const getNewLimiter = createRateLimiter({
+    max: GET_PUBLISH_LIMITS.NEW_MAX, windowMs: GET_PUBLISH_LIMITS.WINDOW_MS, now,
+  });
+  const getChunkLimiter = createRateLimiter({
+    max: GET_PUBLISH_LIMITS.CHUNK_MAX, windowMs: GET_PUBLISH_LIMITS.WINDOW_MS, now,
+  });
+  const getFinishLimiter = createRateLimiter({
+    max: GET_PUBLISH_LIMITS.FINISH_MAX, windowMs: GET_PUBLISH_LIMITS.WINDOW_MS, now,
+  });
   return async function handle(request, env) {
     const url = new URL(request.url);
     const contentOrigin = (env.CONTENT_ORIGIN || '').replace(/\/+$/, '');
@@ -405,6 +626,9 @@ export function createHandler({
       rateLimiter,
       inflight,
       contentOrigin,
+      getNewLimiter,
+      getChunkLimiter,
+      getFinishLimiter,
     });
   };
 }
@@ -474,6 +698,18 @@ async function handlePanel(request, env, url, deps) {
       turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
       maxHtmlBytes: LIMITS.MAX_HTML_BYTES,
       contentOrigin: contentOrigin || null,
+    });
+  }
+
+  if (path.startsWith('/api/get-publish/')) {
+    if (request.method !== 'GET') {
+      return getPublishJson(405, { ok: false, error: 'method_not_allowed' }, { Allow: 'GET' });
+    }
+    if (env.GET_PUBLISH_ENABLED !== 'true') {
+      return getPublishJson(404, { ok: false, error: 'not_found' });
+    }
+    return handleGetPublish(request, env, url, {
+      storageFetchImpl, cryptoImpl, getNewLimiter, getChunkLimiter, getFinishLimiter, contentOrigin,
     });
   }
 
