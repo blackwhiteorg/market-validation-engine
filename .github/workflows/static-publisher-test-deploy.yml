@@ -19,9 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: \${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       SUPABASE_URL: https://hypvkvewzzbwnqoqokdx.supabase.co
       SUPABASE_BUCKET: chatgpt-static-publisher-sites
       PANEL_NAME: chatgpt-static-publisher-test-panel
@@ -84,8 +84,8 @@ jobs:
         run: |
           set -euo pipefail
           api="https://api.cloudflare.com/client/v4"
-          panel_host="\${PANEL_NAME}.\${SUBDOMAIN}.workers.dev"
-          widget_name="ChatGPT Static Publisher Test \${GITHUB_RUN_ID}"
+          panel_host="${PANEL_NAME}.${SUBDOMAIN}.workers.dev"
+          widget_name="ChatGPT Static Publisher Test ${GITHUB_RUN_ID}"
           payload="$(jq -n --arg name "$widget_name" --arg host "$panel_host" \
             '{name:$name,domains:[$host],mode:"managed"}')"
           response="$(mktemp)"
@@ -109,8 +109,8 @@ jobs:
           echo "::add-mask::$site_secret"
           echo "TURNSTILE_SITE_KEY=$site_key" >> "$GITHUB_ENV"
           echo "TURNSTILE_SECRET=$site_secret" >> "$GITHUB_ENV"
-          echo "PANEL_ORIGIN=https://\${panel_host}" >> "$GITHUB_ENV"
-          echo "CONTENT_ORIGIN=https://\${CONTENT_NAME}.\${SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "PANEL_ORIGIN=https://${panel_host}" >> "$GITHUB_ENV"
+          echo "CONTENT_ORIGIN=https://${CONTENT_NAME}.${SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "A new Turnstile widget was created; no existing widget was rotated or edited."
 
       - name: Deploy separate content and panel Workers
