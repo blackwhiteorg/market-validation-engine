@@ -1,0 +1,82 @@
+name: Live GET chunk publishing E2E test
+
+on:
+  push:
+    branches:
+      - deploy/chatgpt-static-publisher-test-20261223
+    paths:
+      - ".github/workflows/static-publisher-get-e2e.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  live-get-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Create a multi-chunk UTF-8 HTML test document
+        id: fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/get-publish-chunks
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("/tmp/get-publish-chunks")
+          html = (
+              '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">'
+              '<title>آزمایش انتشار GET</title></head><body><h1>انتشار آزمایشی موفق</h1><p>'
+              + ('این یک متن آزمایشی فارسی برای بررسی ارسال قطعه‌ای HTML است؛ نمادها: & ? # 😀. ' * 45)
+              + '</p></body></html>'
+          )
+          (root / "original.html").write_text(html, encoding="utf-8")
+          chunks = [html[i:i+500] for i in range(0, len(html), 500)]
+          for i, chunk in enumerate(chunks):
+              (root / f"chunk-{i:04d}.txt").write_text(chunk, encoding="utf-8")
+          print(f"Prepared {len(chunks)} UTF-8 chunks, {len(html.encode('utf-8'))} bytes")
+          PY
+
+      - name: Publish using GET requests only and verify exact public HTML
+        shell: bash
+        env:
+          PANEL_ORIGIN: https://chatgpt-static-publisher-test-panel-51321626158.mortt0tteza.workers.dev
+          CONTENT_ORIGIN: https://chatgpt-static-publisher-test-content-51321626158.mortt0tteza.workers.dev
+        run: |
+          set -euo pipefail
+          root=/tmp/get-publish-chunks
+          new_response="$(curl --fail-with-body --silent --show-error "$PANEL_ORIGIN/api/get-publish/new")"
+          id="$(jq -er '.id | select(test("^[a-f0-9]{32}$"))' <<< "$new_response")"
+          mapfile -t chunk_files < <(find "$root" -maxdepth 1 -name 'chunk-*.txt' -type f | sort)
+          total="${#chunk_files[@]}"
+          [[ "$total" -ge 2 && "$total" -le 600 ]]
+
+          for i in "${!chunk_files[@]}"; do
+            response="$(curl --fail-with-body --silent --show-error --get \
+              "$PANEL_ORIGIN/api/get-publish/chunk" \
+              --data-urlencode "id=$id" \
+              --data-urlencode "i=$i" \
+              --data-urlencode "n=$total" \
+              --data-urlencode "d@${chunk_files[$i]}")"
+            jq -e --argjson index "$i" '.ok == true and .index == $index' <<< "$response" >/dev/null
+          done
+
+          finish="$(curl --fail-with-body --silent --show-error --get \
+            "$PANEL_ORIGIN/api/get-publish/finish" \
+            --data-urlencode "id=$id" \
+            --data-urlencode "n=$total")"
+          published_url="$(jq -er '.url' <<< "$finish")"
+          [[ "$published_url" == "$CONTENT_ORIGIN/$id" ]]
+
+          curl --fail-with-body --silent --show-error "$published_url" -o "$root/published.html"
+          cmp "$root/original.html" "$root/published.html"
+
+          {
+            echo "## Live GET chunk publishing test: PASS"
+            echo
+            echo "- Upload ID: `$id`"
+            echo "- Chunks uploaded with GET: `$total`"
+            echo "- Public URL: $published_url"
+            echo "- Final HTML matches the original byte-for-byte."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "LIVE GET PUBLISH SUCCESS: $published_url"
