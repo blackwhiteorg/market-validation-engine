@@ -176,16 +176,16 @@ jobs:
 
       - name: Live GET chunk publishing end-to-end test
         shell: bash
-        env:
-          PANEL_ORIGIN: ${{ env.PANEL_ORIGIN }}
-          CONTENT_ORIGIN: ${{ env.CONTENT_ORIGIN }}
         run: |
           set -euo pipefail
+          PANEL_ORIGIN="https://${PANEL_NAME}.${SUBDOMAIN}.workers.dev"
+          CONTENT_ORIGIN="https://${CONTENT_NAME}.${SUBDOMAIN}.workers.dev"
           root="$(mktemp -d)"
           trap 'rm -rf "$root"' EXIT
-          python3 - <<'PY'
+          ROOT_DIR="$root" python3 - <<'PY'
+          from os import environ
           from pathlib import Path
-          root = Path("$root")
+          root = Path(environ["ROOT_DIR"])
           html = (
               '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">'
               '<title>آزمایش انتشار GET</title></head><body><h1>انتشار آزمایشی موفق</h1><p>'
